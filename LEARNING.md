@@ -2,7 +2,7 @@
 
 ## Phase 1 — exercise identity
 
-The only implemented phase is the catalog. No application script imports it.
+The 54 catalog IDs are frozen. No application script imports the learning layer.
 The asset packer includes all files under web, so a build includes catalog.js
 and changes the service worker build hash. The current engine, safety checks,
 log keys, storage format, prescriptions and screens are unchanged.
@@ -69,30 +69,153 @@ model.next with its sign reversed. Only then parse a leading setup or old
 test note. A missing depth stays null. A prescribed or note-derived depth
 is not evidence that the athlete actually achieved it.
 
-### Backup audit
+## Phase 2 — read-only ledgers and data quality
 
-Phase 1 closed with no prior training history to migrate. Phase 2 owns
-the automatic audit once logs exist.
-The optional read-only check visits active and saved plans, counting stored
-records rather than unique sessions. Snapshots are a subset of logs.
-Unknown labels are grouped by section. Unnamed records, including some
-positional retests, are reported separately. Either condition exits nonzero
-for review. Keep private backups and audit data outside the repository.
+The pure modules in web/learn.js and web/learning-*.js do not run in the
+training UI. The Node adapter loads the existing engine functions without
+modifying engine.js. There are no writes to the training state or the backup.
+Run `node scripts/test-learning.mjs` to reproduce the synthetic checks.
 
-## Agreed design for later phases
+```js
+import { doseLedger, outcomeLedger, dataQualityReport } from './scripts/learning-node.mjs'
 
-These are constraints for future work. There is no learning or proposal code
-in this commit. Stop after each phase for review. Keep existing safety rules
-authoritative, including pauses at discomfort ≥5/10 or worse mornings,
-return stages, elbow protocol, equipment limits and no cramming.
+const weeks = doseLedger(state)
+const periods = outcomeLedger(state)
+const quality = dataQualityReport(state) // also accepts { active, saved }
+```
 
-2. **Ledgers and audit.** Preserve raw RIR, dates, readiness, joint checks,
-   setup, bodyweight, hard sets (0–4 RIR), exposures, per-period costs,
-   priorities, time, available days and shared joint budgets. Record rehab,
-   return, deficit, deload and setup changes separately. Keep pulling in
-   Protect during rehab and exclude rehab from healthy estimates. Record prior
-   dose, direction, weeks since change, post-deload flag and entering trend.
-   Audit missingness before modelling.
+The report accepts one plan or an exported document. It automatically
+runs the catalog audit if any plan has logs. The audit visits logs,
+snapshots, tests, imports and retests, listing missing names separately
+from unknown labels. A snapshot belongs to its log. Saved plans may be
+copies, so coverage is per plan in export order. Never sum them as unique
+history. The report does not collect data in the background.
+
+For a future local audit run
+`node scripts/learning-report.mjs /path/to/setform-YYYY-MM-DD.json`.
+The CLI exits nonzero for unknown or unnamed records. Run it outside
+the app, keeping private backups and report output out of source control.
+
+### Dose and context
+
+- A session is one week-day. Within a pattern, multiple exercise slots
+  count as one exposure. Dates are workout dates, never submission times.
+  Calendar gaps × 24 approximate hours. Missing or conflicting dates break
+  the sequence. Do not fit recovery intervals from these estimates.
+- Each positive number in actual reps or seconds counts as one performed
+  set. When actual is blank, completion may confirm the snapshot set count,
+  marked inferredSets. A checkmark alone is insufficient. Neither a missing
+  log nor an unreviewed import means skipped work.
+- hardSets is a lower bound with RIR 0–4. hardSetsUpper includes unmeasured
+  sets and is null for unknown volume. Count endpoints once, preserve raw
+  RIR including 5+, and never interpolate. Intensity zones are effort bands
+  (0–1, 2–4, 5+, unknown). Accessory totals stay keyed by exercise ID.
+- jointSets is performed sets × joint weights. jointLoad also scales system
+  load by (current bodyweight + external kg) / initial bodyweight, or by
+  external kg / initial bodyweight for implements. Bodyweight skills use
+  the bodyweight ratio. Bands and unloaded motion use only the proxy.
+  Neither assistance nor the fraction of bodyweight on the hands is
+  measured. Mixed or missing kg are flagged and omitted from load sums.
+  Caps are shared across patterns. No caps are invented. Never treat these
+  proxies as safe loads.
+- Raw work and symptom costs survive every exclusion. Return-only IDs,
+  protected returns, elbow holds and rehab stay outside healthy comparisons.
+  The current elbow hold is a conservative fallback because the app has
+  no dated history of every hold. A pulling restriction does not exclude
+  unrelated pressing. Deficit is an optional nutritional context, never
+  inferred from weight loss or an HSPU deficit.
+- Optional analysis inputs live under state.learning. The current UI does
+  not write them. Priority is an ordered list. sessionMinutes, availableDays
+  and jointCaps are budgets. Only availableDays defaults to c.days. Weekly
+  overrides and assigned weekly hard sets can be supplied as below.
+
+```json
+{
+  "priority": ["vertical-push", "vertical-pull"],
+  "sessionMinutes": 55,
+  "availableDays": 3,
+  "jointCaps": { "elbow": 15 },
+  "weeks": {
+    "4": { "dose": { "vertical-push": 10 } },
+    "5": { "dose": { "vertical-push": 12 }, "deficit": false }
+  },
+  "sessions": { "5-1": { "patterns": ["vertical-push"] } }
+}
+```
+
+These are fictional inputs. Weekly fields also accept rehab, returnToPull
+and setupChange. Store the assigned baseline through deload weeks. A change
+requires adjacent known assignments. The changed week has age zero.
+Missing assignments leave change direction and age unknown. Previous
+observed hard-set ranges remain separate. Rest, Light or explicit skip
+choices with no logged or supplied pattern remain unassigned.
+
+### Outcomes
+
+- Each four-week period has shared costs and budgets plus separate lifts
+  by ID and setup. Keep original test key, grip, support and hand height.
+  Use observationReason, then reject protected, nonstandard, mixed, Light,
+  incomplete, undated or unmodelled work. Keep one point per session and
+  lift. Exclude deload and the first week after an assigned dose change.
+- Raw capacity is first reps + first RIR. Use the first eligible snapshot's
+  rate (engine conversion in kg or cm per rep) and difficulty as the fixed
+  series reference. Add (observed difficulty − reference difficulty) / rate.
+  Pull difficulty includes bodyweight. Wall difficulty negates signed depth.
+  Box difficulty is vest kg at a fixed setup. Never regress on rollingCapacity.
+  Benchmark capacity is separate supporting evidence, never a substitute
+  for a missing training slope. Holds and unsupported lifts get no rep slope.
+- Fit least squares against elapsed weeks using raw normalized observations.
+  Fewer than two distinct dates yields null. The four-week equivalent is
+  a scaled slope, not a measured four-week gain. slopeSE is the within-period
+  residual standard error of the weekly slope with at least three points.
+  Between-period uncertainty, equivalence and decision rules wait for later
+  phases. enteringTrend records the previous comparable block only.
+- Each setup change, stage change or bodyweight swing over 2 kg halves
+  descriptive evidence weight, a provisional heuristic. Protected periods
+  and unavailable slopes receive zero healthy weight. Budget failures remain
+  separate from this weight. No learned actions or weighted scores exist.
+- Count distinct sessions per strain, joint, reserveDrop and verdict signal.
+  A Pause, two joint-flag days, two reserve-drop days or an exceeded shared
+  cap flags the period. Missing load data or pending checks prevent a clean
+  budget verdict. A partial period is descriptive only. Existing safety
+  gates always prevail.
+
+### Synthetic audit and logging friction
+
+The Track fixture in scripts/test-learning.mjs intentionally leaves the
+last morning pending. Three sessions generated 13 exercise logs. All
+three have valid dates, paired main-lift RIR and confirmed main setups.
+Two have complete morning checks and eligible training observations.
+None has measured RIR for every set. The audit resolved all 13 logs,
+their 13 snapshots and four tests. Separate fixtures cover saved copies,
+imports, unknown names, setbacks, mixed loads and changed setups. These
+counts describe tests, not the athlete.
+
+Proposals only, with no UI or engine changes:
+
+1. The manual accessory load increment is required for accessoryProgress.
+   It adds no independent performance or safety evidence. Show the previous
+   valid step as an editable default and ask only on first use or change.
+   The current form already prefills it. Avoid adding another confirmation.
+2. The required workout date matters. Manual feedback repeats it per lift.
+   Reuse one confirmed session date with an edit option. Track already does.
+3. Keep target completion, form, slowing, clearance and morning checks.
+   They feed verdict, observationReason or safety. A single explicit clean
+   confirmation could fill the three manual training answers with individual
+   overrides. The separate speed comparison is optional. Preserve its
+   Slower signal if simplifying the form.
+4. Keep first and last RIR optional. For a single set, one answer could
+   cover both endpoints with explicit provenance. Do not add a middle-set
+   RIR requirement just to obtain a narrower volume estimate.
+
+## Remaining order
+
+The simulator is next. Historical replay waits for roughly 8–12 weeks of
+real logs. The simulator and replay are outside this commit. Stop after
+each phase for review. Existing safety rules including symptom pauses,
+return stages, elbow protocol, vest and station limits and no cramming
+remain authoritative.
+
 3. **Simulator.** Simulate one pattern and volume only in Node, about
    100 athletes over two years, with fitness-fatigue and separate tissue
    tolerance/hazard generators. Hold out one family and seeds. Include typical,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { catalog, exerciseName, resolveExercise, resolveExerciseId } from '../web/catalog.js'
+import { catalog, resolveExercise, resolveExerciseId } from '../web/catalog.js'
 
 // Use the same classic scripts as the app without starting its browser UI.
 const engine = readFileSync('web/engine.js', 'utf8')
@@ -277,76 +277,3 @@ assert.deepEqual(Object.keys(logs), ['1-0-1'])
 assert.deepEqual([...seen].sort(), [...byId.keys()].sort())
 console.log('Catalog passed:', seen.size, 'IDs,', configurations, 'configurations,',
   combinations.size, 'distinct generated name/note pairs')
-
-// Optional read-only audit of a Setform 1 backup. Snapshots get their own
-// coverage line but are part of logs, so never sum the two as exercise sets.
-function auditExport(doc) {
-  assert.ok(doc && (doc.active || Array.isArray(doc.saved)), 'Expected a Dead Strict backup')
-  const plans = [doc.active, ...(doc.saved ?? []).map(copy => copy.state)].filter(Boolean)
-  const counts = {}
-  const unresolved = new Map()
-  for (const section of ['logs', 'snapshots', 'tests', 'imported', 'benchmarks']) {
-    counts[section] = { total: 0, resolved: 0, unknown: 0, unnamed: 0 }
-  }
-  function inspect(section, row) {
-    const count = counts[section]
-    count.total++
-    if (resolveExerciseId(row)) {
-      count.resolved++
-      return
-    }
-    const label = exerciseName(row)
-    if (!label) {
-      count.unnamed++
-      return
-    }
-    count.unknown++
-    const key = section + ' / ' + label
-    unresolved.set(key, (unresolved.get(key) ?? 0) + 1)
-  }
-  for (const plan of plans) {
-    for (const log of Object.values(plan.logs ?? {})) {
-      inspect('logs', log)
-      if (log?.snapshot) inspect('snapshots', log.snapshot)
-    }
-    for (const tests of Object.values(plan.tests ?? {})) {
-      for (const [movement, result] of Object.entries(tests)) {
-        inspect('tests', { ...result, movement })
-      }
-    }
-    for (const record of Object.values(plan.imported ?? {})) inspect('imported', record)
-    for (const record of Object.values(plan.benchmarks ?? {})) inspect('benchmarks', record)
-  }
-  return { plans: plans.length, counts, unresolved: Object.fromEntries(unresolved) }
-}
-
-const fictionalExport = {
-  format: 'Setform 1',
-  active: {
-    logs: { '1-0-1': { snapshot: partial }, '1-0-2': { n: 'Strict chin-up' } },
-    tests: { 1: { 'Box HSPU • 11 cm deficit': { max: 7 }, 'Unknown exercise': {} } },
-    imported: { '1-1-2': { title: 'Ring push-up · Day 2 Press' } },
-    benchmarks: { '4-0': { skip: true } }
-  },
-  saved: [{ state: {
-    logs: { '1-0-1': { snapshot: { n: 'Feet-assisted bar pull' } } },
-    imported: { '4-1': { title: 'Weighted pull-up retest · Day 3' } }
-  } }]
-}
-const original = structuredClone(fictionalExport)
-const audit = auditExport(fictionalExport)
-assert.deepEqual(fictionalExport, original)
-assert.equal(audit.plans, 2)
-assert.equal(audit.counts.logs.resolved, 3)
-assert.equal(audit.counts.snapshots.resolved, 2)
-assert.equal(audit.counts.tests.resolved, 1)
-assert.equal(audit.counts.imported.resolved, 2)
-assert.equal(audit.counts.benchmarks.unnamed, 1)
-assert.deepEqual(audit.unresolved, { 'tests / Unknown exercise': 1 })
-assert.throws(() => auditExport({}), /Expected a Dead Strict backup/)
-
-if (process.argv[2]) {
-  const report = auditExport(JSON.parse(readFileSync(process.argv[2], 'utf8')))
-  console.log(JSON.stringify(report, null, 2))
-  if (Object.values(report.counts).some(row => row.unknown || row.unnamed)) process.exitCode = 1
-}
