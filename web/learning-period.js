@@ -51,10 +51,13 @@ export function loadingWeight(state, start, rows) {
     readings.push({ week: 1, kg: baseline, source: 'cycleBaseline' })
   }
   const values = readings.map(reading => reading.kg)
-  // A gradual drift can straddle the threshold even if adjacent means do not.
+  // Three carried weeks support a comparison, not three independent readings.
+  const sustainedDeloadKg = carriedWeeks.length === 3 && carriedWeeks.every(row => row.source === 'deload')
+    ? deloadWeight : null
   const [a, b, c] = values
-  const drift = values.length === 3 && (b - a) * (c - b) > 0 && Math.abs(c - a) > 2
-  return { readings, carriedWeeks, mean: average(values), drift }
+  const drift = values.length >= 2 && (values.length < 3 || (b - a) * (c - b) >= 0) &&
+    Math.abs(values.at(-1) - a) > 2
+  return { readings, carriedWeeks, sustainedDeloadKg, mean: average(values), drift }
 }
 
 // Prescription is a pattern-level target. A skipped day has no known
@@ -76,6 +79,7 @@ export function periodVolume(groups) {
     weeks.push({
       week: group.week, prescribedHardSets: prescribed, snapshotSets, confirmedSets: performed,
       hardSets: knownHard, hardSetsUpper: group.records.length ? group.hardSetsUpper : null,
+      boundedHardSets: confirmed.reduce((sum, row) => sum + row.boundedHardSets, 0),
       missingSetCounts: missing,
       skippedSessions, skippedSets: skippedSessions.length ? null : 0,
       unaccountedHardSets: prescribed === null ? null : Math.max(0, prescribed - knownHard),

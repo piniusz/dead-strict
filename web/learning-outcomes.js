@@ -213,10 +213,11 @@ function liftOutcome(state, start, rows, groups, memory, rules, retests) {
   const protectedPeriod = protectedBlock(state, start, groups, first.pattern, rules)
   const eligible = !partial && !protectedPeriod && trend.repsPerWeek !== null
   const bodyweight = loadingWeight(state, start, rows)
+  const comparisonKg = bodyweight.mean ?? bodyweight.sustainedDeloadKg
   const previousMean = prior?.start === sequenceStart - 4 ? prior.mean : null
   const flags = []
   if (!protectedPeriod && (bodyweight.drift ||
-      (previousMean != null && bodyweight.mean !== null && Math.abs(bodyweight.mean - previousMean) > 2))) {
+      (previousMean != null && comparisonKg !== null && Math.abs(comparisonKg - previousMean) > 2))) {
     flags.push('Bodyweight shift')
   }
   const override = [start, start + 1, start + 2, start + 3].some(week => state.learning?.weeks?.[week]?.setupChange)
@@ -224,7 +225,7 @@ function liftOutcome(state, start, rows, groups, memory, rules, retests) {
   if (rows.some(row => row.context.stageChange)) flags.push('Stage change')
   memory.series.set(series, {
     reference: eligible ? reference : prior?.reference ?? null,
-    mean: !partial && !protectedPeriod ? bodyweight.mean : null,
+    mean: !partial && !protectedPeriod ? (comparisonKg ?? previousMean) : null,
     trend: eligible ? trend.repsPerWeek : null, start: sequenceStart
   })
   return {

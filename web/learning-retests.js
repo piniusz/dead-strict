@@ -16,7 +16,7 @@ function storedMovement(plan, week, index, record, rules) {
     if (record.depth != null && candidate.name !== 'Wall HSPU partials') return null
     if (record.vest != null && candidate.name !== 'Box HSPU') return null
     if (record.kg != null && !candidate.weighted) return null
-    if (record.grip && baseline.grip && record.grip !== baseline.grip) return null
+    if (record.grip && !candidate.weighted) return null
     return candidate
   } catch {
     // A partial or damaged historical configuration cannot establish identity.

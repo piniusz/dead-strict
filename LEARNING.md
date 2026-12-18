@@ -99,7 +99,8 @@ engine-bound audit. Each benchmark includes its plan ID, original key and
 For unnamed v34 Week 4, 8 and 16 retests only, use the stored cycle's
 movement index at that week with its own configuration and matching
 baseline. Reject missing slots, mismatched weeks, impossible days and
-conflicting load, grip or setup evidence. A valid match is marked
+conflicting load or setup evidence. A weighted retest can change grip.
+A grip on an unweighted candidate prevents reconstruction. A valid match is marked
 `reconstructed`. Reconstruction cannot prove the original setup if the
 configuration was edited in place. Never borrow another plan's configuration.
 Unresolved records stay unnamed or unknown. A confirmed match can support
@@ -208,7 +209,7 @@ choices with no logged or supplied pattern remain unassigned.
 ### Phase 2.1 evidence boundaries
 
 - In each period, `volume[pattern]` reports loading weeks. Assigned hard
-  sets, snapshot set targets, confirmed performed sets and bounded hard sets
+  sets, snapshot set targets, confirmed performed sets and `boundedHardSets`
   stay separate. `loggingCoverage` is the lower bound of assigned hard sets
   accounted for by confirmed work, capped at one. Without a positive
   assignment it is null. A gap is unaccounted work, never evidence of a
@@ -274,10 +275,13 @@ context and plan identity with the original cycle.
 - Use loading-week weigh-ins, falling back to logged model snapshots and,
   for the first block only, the cycle baseline. Weigh-ins have week precision.
   A repeated snapshot or carried deload measurement adds no independent
-  reading. Track these separately under `carriedWeeks`. Compare the mean
-  with the adjacent complete, unprotected series mean. Flag a change above
-  2 kg or a strictly monotonic drift above 2 kg across three loading weeks.
-  Deload outliers alone cannot trigger the flag. Each bodyweight, stage or
+  reading. Track these separately under `carriedWeeks`. When all three loading
+  weeks carry the deload value, use it once as `sustainedDeloadKg` for comparison
+  without adding a weigh-in. Otherwise a complete, unprotected block without
+  a mean retains the previous adjacent comparison weight. A partial or
+  protected block breaks the chain. Flag a change above 2 kg between blocks
+  or a non-reversing endpoint shift above 2 kg across two or three readings.
+  A deload spike followed by a return to baseline is ignored. Each bodyweight, stage or
   setup flag halves descriptive weight. These are provisional heuristics.
   Budget failures remain separate. No learned actions or weighted scores exist.
 - Count distinct sessions per strain, joint, reserveDrop and verdict signal.

@@ -180,7 +180,7 @@ const weighted = combined.lifts.find(lift => lift.id === 'pull-up')
 assert.equal(weighted.repsPerWeek, 2)
 assert.equal(weighted.partial, true)
 assert.equal(weighted.healthyWeight, 0)
-assert.deepEqual(weighted.flags, [])
+assert.deepEqual(weighted.flags, ['Bodyweight shift'])
 const rehab = structuredClone(mixed)
 rehab.c.rehab = true
 const protectedPull = outcomeLedger(rehab)[0].lifts.find(lift => lift.id === 'pull-up')
@@ -233,7 +233,7 @@ const setups = outcomeLedger(changed)[0].lifts
 assert.equal(setups.length, 2)
 assert.equal(setups[1].partial, true)
 assert.equal(setups[1].healthyWeight, 0)
-assert.deepEqual(setups[1].flags, ['Setup change'])
+assert.deepEqual(setups[1].flags, ['Bodyweight shift', 'Setup change'])
 assert.equal(outcomeLedger(changed)[1].lifts[0].flags[0], 'Stage change')
 assert.equal(dataQualityReport(changed).coverage[0].pairedRir, 8)
 const onlyRest = {
@@ -499,6 +499,14 @@ for (const week of [4, 8, 16]) {
         model: { kind: 'box', key: 'box-volume-11', rate: 2, bw: 99 } }
     })
   }
+  if (week === 4) {
+    const pull = retests.find(card => card.b.weighted)
+    assert.ok(pull)
+    state.benchmarks[pull.id].grip = 'Rings'
+    const wrongGrip = structuredClone(state)
+    wrongGrip.benchmarks[boxTest.id].grip = 'Rings'
+    assert.equal(auditExport({ active: wrongGrip }).counts.benchmarks.unnamed, 1)
+  }
   const backup = { active: { c: { ...c, push: 'dip', p: 3 } }, saved: [{ state }] }
   const beforeAudit = structuredClone(backup)
   const result = auditExport(backup)
@@ -542,6 +550,8 @@ coveragePlan.logs['2-0-0'].actual = ''
 const [eight, inferred] = outcomeLedger(coveragePlan)[0].volume[push]
 assert.equal(eight.prescribedHardSets, 12)
 assert.equal(eight.confirmedSets, 8)
+assert.equal(eight.boundedHardSets, 6)
+assert.equal(inferred.boundedHardSets, 0)
 assert.equal(eight.snapshotSets, 8)
 assert.equal(eight.loggingCoverage, 8 / 12)
 assert.equal(eight.unaccountedHardSets, 4)

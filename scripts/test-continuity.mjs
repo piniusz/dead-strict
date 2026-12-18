@@ -253,3 +253,35 @@ assert.equal(carryWeight.mean, null)
 assert.equal(carryWeight.carriedWeeks.length, 3)
 assert.equal(carryWeight.carriedWeeks[0].source, 'deload')
 console.log('Verified layoffs, overlaps, partial periods, dates, fit diagnostics and loading weights')
+
+function weightSeries(weighIns, snapshots) {
+  const state = { c: { kg: 100 }, weighIns, logs: {} }
+  for (const [i, kg] of snapshots.entries()) {
+    const week = 1 + i + Math.floor(i / 3)
+    const log = press(new Date(Date.UTC(2026, 0, 5 + 7 * (week - 1))).toISOString().slice(0, 10))
+    log.snapshot.model.bw = kg
+    state.logs[week + '-0-0'] = log
+  }
+  return outcomeLedger(state).map(period => period.lifts[0])
+}
+
+for (const middle of [100, 103, null]) {
+  const blocks = weightSeries({ 1: 100, 4: middle ?? 100, 9: 103 },
+    [100, 100, 100, middle, middle, middle, 103, 103, 103])
+  assert.equal(blocks[1].bodyweight.readings.length, 0)
+  assert.deepEqual(blocks.map(lift => lift.flags.includes('Bodyweight shift')),
+    middle === 103 ? [false, true, false] : [false, false, true])
+}
+const reverted = weightSeries({ 1: 100, 4: 103, 7: 100 }, [100, 100, 100, 103, 103, 100])
+assert.deepEqual(reverted[1].flags, [])
+for (const [values, expected] of [
+  [[100, 103, 103], true], [[100, 100, 103.5], true], [[100, null, 103], true],
+  [[103, 100, 100], true], [[100, 103, 100], false], [[100, 101, 102], false]
+]) {
+  const [a, b, c] = values
+  const [lift] = weightSeries({ 1: a, 2: b, 3: c }, values)
+  assert.equal(lift.bodyweight.drift, expected)
+  assert.equal(lift.flags.includes('Bodyweight shift'), expected)
+  assert.equal(lift.healthyWeight, expected ? 0.5 : 1)
+}
+console.log('Verified sustained deload shifts, missing means, steps, reversals and two-point drift')
