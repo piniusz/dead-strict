@@ -330,8 +330,7 @@ the athlete's first block. Leave logging unchanged during the block.
 
 ## Remaining order
 
-The simulator is next. Historical replay waits for roughly 8–12 weeks of
-real logs. The simulator and replay are outside this commit. Stop after
+Historical replay waits for roughly 8–12 weeks of real logs. Stop after
 each phase for review. Existing safety rules including symptom pauses,
 return stages, elbow protocol, vest and station limits and no cramming
 remain authoritative.
@@ -367,3 +366,54 @@ remain authoritative.
    Show supported, equivalent, worse, over budget, untested or insufficient
    evidence. Prefer the lowest supported or equivalent dose. No prescription
    changes without explicit opt-in.
+
+## Phase 3 simulator protocol
+
+Run `node scripts/test-simulator.mjs`. Node only. No account data, app
+imports, real prescriptions or learned policy. The 96 fictional athletes
+each train 26 four-week blocks. Eight seeds per profile per family cover
+typical, flat, already optimal, delayed, rebound and changing responses.
+Fitness-fatigue uses a quadratic gain and a fast fatigue state. The holdout
+family uses saturation, accumulated tissue overload and a nonlinear hazard.
+Its disjoint seeds and outcomes must stay out of parameter selection. The
+test runs both for reporting. No generator is a validated physiological model.
+
+Pre-drawn weekly shocks are paired across policies. Stress, temporary plateaus,
+a step in the changing optimum, persistent reporting bias and fatigue-related
+missing logs perturb observations. A missing log still has a training effect.
+Integer reps (1–20) and integer first RIR (0–4) enter the real outcome ledger.
+Only the wall lift is measured, once weekly. The other two box sessions count
+toward pattern volume only. Local weeks 5–8 with a prior assigned week 3
+exercise the real deload bridge. Week 4 is always recovery. Week 1 after
+each change, including the return to baseline, is excluded. A complete trial
+has n = 2 and zero residual degrees of freedom. Missing loading weeks or a
+pause invalidate a comparison. The illustrative 95% interval uses a 0.65
+rep session SD floor and 0.35 rep period SD, scaled by the actual sample
+spacing. These are synthetic inputs. Coverage tests the underlying weeks
+2–3 capacity slope scaled to four weeks, not a causal effect.
+
+The probe alternates above and below ten weekly vertical-push sets, with
+one or two baseline blocks between trials. Integer rounding permits 12 or
+9 so the return also stays within ±20% of the previous pattern total.
+The step limit applies before distributing work across sessions. A simulated
+5/10 symptom or worse morning stops all remaining work in that block,
+even for a missing log. Clearance before the next block is assumed for
+the fixture only. No pulling, vest, station or rehab actions are generated.
+
+Report trial count per total blocks, interval coverage, pauses and any work
+after a stop. Count active loading weeks more than one set from the optimum,
+excluding flat periods. Adaptation requires two consecutive uninterrupted
+blocks within one set after the week 53 shift. Report unreached cases.
+Regret is comparator minus probe cumulative latent rep gain per athlete.
+The reference oracle knows the nominal optimum and follows bounded steps.
+It is not a global optimum over future shocks. The engine comparator repeats
+the actual three-day wall forecast at fixed benchmarks, not a dynamic replay
+of user decisions. Both use the same simulated stop rule.
+
+A diagnostic A–B–A contrast compares B with the average adjacent A slopes
+using independent errors. Count a direction only if the entire interval
+clears the practical margin. Check against realized latent block gain
+differences. Missing triplets are excluded and inconclusive results reported.
+This intentionally simple probe never adopts a dose. Adjacent comparisons
+can share baselines. Do not interpret them as independent votes or use
+these runs to select a cooldown or make an athlete recommendation.
