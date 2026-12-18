@@ -1,31 +1,71 @@
 import { resolveExerciseId } from './catalog.js'
 import { dateOrNull, numberOrNull } from './learning-records.js'
 
+function countSignals(events) {
+  const counts = {}
+  for (const signal of ['pauses', 'jointFlags', 'reserveDrops', 'pending', 'worseMornings',
+    'reduces', 'strainDays', 'light', 'rest', 'skipped']) {
+    const days = new Set()
+    for (const event of events) {
+      if (event.signals.includes(signal)) days.add(event.session)
+    }
+    counts[signal] = days.size
+  }
+  return counts
+}
+
+function countsBy(events, field) {
+  const buckets = new Map()
+  for (const event of events) {
+    const label = event[field] || 'unreported'
+    if (!buckets.has(label)) buckets.set(label, [])
+    buckets.get(label).push(event)
+  }
+  return Object.fromEntries([...buckets].map(([label, rows]) => [label, countSignals(rows)]))
+}
+
 function costSignals(state, groups, start, rules) {
   const stress = rules.strain(state, start)
-  const rows = stress.rows
-  const days = selected => new Set(selected.map(row => row.day)).size
-  const choices = new Map()
+  const flagged = new Set(stress.flagged.map(row => row.id))
+  const records = new Map()
+  const events = []
   for (const group of groups) {
-    for (const [day, value] of Object.entries(group.readiness)) choices.set(day, value)
+    for (const record of group.records) records.set(record.key, record)
+    for (const [session, choice] of Object.entries(group.readiness)) {
+      if (!['light', 'rest', 'skip'].includes(choice)) continue
+      events.push({
+        session, pattern: group.pattern, location: null,
+        signals: [choice === 'skip' ? 'skipped' : choice]
+      })
+    }
   }
-  const readinessCount = value => [...choices.values()].filter(choice => choice === value).length
-  const pauses = days(rows.filter(row => row.v === 'Pause'))
-  const jointFlags = days(rows.filter(row => row.pain > 0 || row.a.joints === 'worse' || row.a.unusual))
-  const reserveDrops = days(rows.filter(rules.reserveDrop))
-  const pending = days(rows.filter(row => !row.a.joints))
+  for (const row of stress.rows) {
+    const record = records.get(row.id)
+    const signals = []
+    if (row.v === 'Pause') signals.push('pauses')
+    if (row.v === 'Reduce') signals.push('reduces')
+    if (row.pain > 0 || row.a.joints === 'worse' || row.a.unusual) signals.push('jointFlags')
+    if (!row.a.joints) signals.push('pending')
+    if (row.a.joints === 'worse') signals.push('worseMornings')
+    if (flagged.has(row.id)) signals.push('strainDays')
+    if (rules.reserveDrop(row)) signals.push('reserveDrops')
+    events.push({
+      key: row.id, session: row.day, pattern: record?.pattern ?? 'unknown',
+      exerciseId: record?.id ?? null, protected: record?.context.protect ?? null,
+      location: row.location || null, signals
+    })
+  }
+  // Program totals count distinct sessions, never the sum of overlapping
+  // pattern and joint buckets. Keep the intersection on the source event.
+  const totals = countSignals(events)
   const failures = []
-  if (pauses) failures.push('Pause')
-  if (jointFlags >= 2) failures.push('Joint flags')
-  if (reserveDrops >= 2) failures.push('Reserve drops')
+  if (totals.pauses) failures.push('Pause')
+  if (totals.jointFlags >= 2) failures.push('Joint flags')
+  if (totals.reserveDrops >= 2) failures.push('Reserve drops')
   return {
-    pauses, jointFlags, reserveDrops, pending,
-    worseMornings: days(rows.filter(row => row.a.joints === 'worse')),
-    reduces: days(rows.filter(row => row.v === 'Reduce')),
-    strainDays: days(stress.flagged), strainPatterns: stress.patterns,
-    widespread: stress.widespread, areas: stress.areas,
-    rest: readinessCount('rest'), skipped: readinessCount('skip'), light: readinessCount('light'),
-    failures, budget: failures.length ? 'over budget' : pending || !rows.length ? 'unknown' : 'within budget'
+    ...totals, strainPatterns: stress.patterns, widespread: stress.widespread, areas: stress.areas,
+    byPattern: countsBy(events, 'pattern'), byLocation: countsBy(events, 'location'), events,
+    failures, budget: failures.length ? 'over budget' : totals.pending || !stress.rows.length ? 'unknown' : 'within budget'
   }
 }
 
@@ -36,7 +76,7 @@ function fitPeriod(points, reference) {
   for (const point of points) {
     const { raw, difficulty } = point.capacity
     samples.push({
-      key: point.key, session: point.session, date: point.date,
+      planId: point.planId, key: point.key, session: point.session, date: point.date,
       raw, reps: raw + (difficulty - reference.difficulty) / reference.rate
     })
   }
@@ -108,6 +148,7 @@ function loadBudget(groups) {
 
 function liftOutcome(state, start, rows, groups, memory, rules) {
   const first = rows[0]
+  const sequenceStart = rules.blockStart(groups[0].sequenceWeek)
   const series = JSON.stringify([first.id, first.setup])
   const prior = memory.series.get(series)
   const patternWeeks = groups.filter(group => group.pattern === first.pattern)
@@ -124,11 +165,11 @@ function liftOutcome(state, start, rows, groups, memory, rules) {
   let reference = prior?.reference ?? null
   if (!reference && samples.length) {
     const { difficulty, rate } = samples[0].capacity
-    reference = { difficulty, rate, key: samples[0].key }
+    reference = { difficulty, rate, planId: samples[0].planId, key: samples[0].key }
   }
   const trend = fitPeriod(samples, reference)
   const weights = rows.map(row => row.bodyweight).filter(value => value > 0)
-  if (prior?.lastWeight && prior.start === start - 4) weights.unshift(prior.lastWeight)
+  if (prior?.lastWeight && prior.start === sequenceStart - 4) weights.unshift(prior.lastWeight)
   const flags = []
   if (weights.length && Math.max(...weights) - Math.min(...weights) > 2) flags.push('Bodyweight shift')
   if (patternWeeks.some(group => group.records.some(row => row.id === first.id && row.context.setupChange))) {
@@ -137,11 +178,11 @@ function liftOutcome(state, start, rows, groups, memory, rules) {
   if (rows.some(row => row.context.stageChange)) flags.push('Stage change')
   const protectedPeriod = patternWeeks.some(group => group.contexts.includes('protect'))
   const eligible = trend.repsPerWeek !== null && !protectedPeriod
-  memory.series.set(series, { reference, lastWeight: weights.at(-1), trend: eligible ? trend.repsPerWeek : null, start })
+  memory.series.set(series, { reference, lastWeight: weights.at(-1), trend: eligible ? trend.repsPerWeek : null, start: sequenceStart })
   return {
     id: first.id, pattern: first.pattern, setup: first.setup, testKey: first.testKey,
     reference, unit: 'reps at reference setup', ...trend, excluded, flags,
-    enteringTrend: prior?.start === start - 4 ? prior.trend : null,
+    enteringTrend: prior?.start === sequenceStart - 4 ? prior.trend : null,
     protected: protectedPeriod, healthyWeight: eligible ? 0.5 ** flags.length : 0,
     benchmarks: benchmarkEvidence(state, start, first, rules),
     dose: patternWeeks.map(group => ({
@@ -153,8 +194,7 @@ function liftOutcome(state, start, rows, groups, memory, rules) {
   }
 }
 
-export function periodOutcomes(state, weeks, rules) {
-  const memory = { series: new Map() }
+export function periodOutcomes(state, weeks, rules, memory = { series: new Map() }) {
   const result = []
   const blocks = new Set(weeks.map(group => group.block))
   for (const start of blocks) {
@@ -176,6 +216,7 @@ export function periodOutcomes(state, weeks, rules) {
       costs.budget = 'over budget'
     }
     result.push({
+      planId: groups[0].planId, sequenceStart: rules.blockStart(groups[0].sequenceWeek),
       start, end: start + 3, costs, budgets,
       lifts: [...lifts.values()].map(rows => liftOutcome(state, start, rows, groups, memory, rules))
     })

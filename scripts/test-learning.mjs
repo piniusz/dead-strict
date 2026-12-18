@@ -83,7 +83,7 @@ assert.equal(weeks[0].exposures, 2)
 assert.deepEqual(weeks[0].hoursBetweenExposures, [72])
 assert.deepEqual(weeks[1].hoursBetweenExposures, [96])
 assert.equal(weeks[0].sets, 9)
-assert.equal(weeks[0].hardSets, 6)
+assert.equal(weeks[0].hardSets, 9)
 assert.equal(weeks[0].hardSetsUpper, 9)
 assert.equal(weeks[0].intensity.unknown, 3)
 assert.equal(weeks[0].jointLoad.elbow, 6.75)
@@ -214,7 +214,7 @@ assert.equal(quality.audit.unresolved['snapshots / Unknown lift'], 1)
 
 assert.equal(doseLedger(rehab).at(-1).healthyHardSets, 0)
 assert.equal(doseLedger(rehab).at(-1).protectedSets, 3)
-assert.deepEqual(weeks[1].previousObservedRange, [6, 9])
+assert.deepEqual(weeks[1].previousObservedRange, [9, 9])
 const changed = structuredClone(athlete)
 changed.logs['2-0-0'].snapshot.handHeight = 12
 changed.logs['3-0-0'].snapshot.handHeight = 12

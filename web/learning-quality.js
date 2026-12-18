@@ -1,9 +1,10 @@
+import { planHistory } from './learning-plans.js'
 import { exerciseName, resolveExerciseId } from './catalog.js'
 import { trainingRecords } from './learning-records.js'
 
 export function auditExport(doc) {
   if (!doc || (!doc.active && !Array.isArray(doc.saved))) throw new Error('Expected a Dead Strict backup')
-  const plans = [doc.active, ...(doc.saved ?? []).map(copy => copy.state)].filter(Boolean)
+  const plans = planHistory(doc)
   const counts = {}
   const unresolved = new Map()
   for (const section of ['logs', 'snapshots', 'tests', 'imported', 'benchmarks']) {
@@ -25,7 +26,7 @@ export function auditExport(doc) {
     const key = section + ' / ' + label
     unresolved.set(key, (unresolved.get(key) ?? 0) + 1)
   }
-  for (const plan of plans) {
+  for (const { state: plan } of plans) {
     for (const log of Object.values(plan.logs ?? {})) {
       inspect('logs', log)
       if (log?.snapshot) inspect('snapshots', log.snapshot)
@@ -82,11 +83,13 @@ function sessionCoverage(state, rules) {
   }
 }
 
-// A saved plan may be a copy of the active one. Report each independently.
+// Audit the same unique plans as the ledgers and expose every skipped copy.
 export function qualityReport(input, rules) {
   const doc = input.active !== undefined || Array.isArray(input.saved) ? input : { active: input }
-  const plans = [doc.active, ...(doc.saved ?? []).map(copy => copy.state)].filter(Boolean)
-  const coverage = plans.map(plan => sessionCoverage(plan, rules))
+  const plans = planHistory(doc)
+  const coverage = plans.map(({ state, source, planId, duplicates }) => ({
+    planId, source, duplicates, ...sessionCoverage(state, rules)
+  }))
   const hasLogs = coverage.some(plan => plan.logs > 0)
   return { coverage, audit: hasLogs ? auditExport(doc) : null }
 }

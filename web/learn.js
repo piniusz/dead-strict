@@ -1,3 +1,4 @@
+import { planHistory } from './learning-plans.js'
 import { trainingRecords, numberOrNull } from './learning-records.js'
 import { periodOutcomes } from './learning-outcomes.js'
 import { qualityReport } from './learning-quality.js'
@@ -19,7 +20,7 @@ function weeklyGroup(state, week, pattern, rules) {
     budget: budgets(state, week),
     assignedDose: numberOrNull(state.learning?.weeks?.[week]?.dose?.[pattern]),
     records: [], readiness: {}, accessories: {},
-    hardSets: 0, sets: 0, missingSets: 0, protectedSets: 0, healthyHardSets: 0,
+    hardSets: 0, boundedHardSets: 0, sets: 0, missingSets: 0, protectedSets: 0, healthyHardSets: 0,
     intensity: { nearLimit: 0, moderate: 0, easy: 0, unknown: 0 },
     jointLoad: { shoulder: 0, elbow: 0, wrist: 0 },
     jointSets: { shoulder: 0, elbow: 0, wrist: 0 },
@@ -33,6 +34,7 @@ function addWork(group, row) {
   if (row.sets === null) group.missingSets++
   group.sets += row.sets ?? 0
   group.hardSets += row.hardSets
+  group.boundedHardSets += row.boundedHardSets
   if (row.context.protect) group.protectedSets += row.sets ?? 0
   else if (!row.context.deload) group.healthyHardSets += row.hardSets
   for (const zone of Object.keys(group.intensity)) group.intensity[zone] += row.zones[zone]
@@ -63,7 +65,7 @@ function describeWeek(group, state, clocks, rules) {
   group.contexts = [...new Set(rows.flatMap(row =>
     Object.keys(row.context).filter(flag => row.context[flag] === true)))]
   group.exposures = days.size
-  group.hardSetsUpper = group.missingSets ? null : group.hardSets + group.intensity.unknown
+  group.hardSetsUpper = group.missingSets ? null : group.hardSets + group.intensity.unknown - group.boundedHardSets
   group.hoursBetweenExposures = []
   // Saved workout dates have day precision. Include the gap from the
   // preceding week, and break the chain when a date cannot be placed.
@@ -84,23 +86,27 @@ function describeWeek(group, state, clocks, rules) {
 
 // Assigned dose is independent of observed performance. A missed session,
 // a planned wave or an unreported RIR must not start a fictitious experiment.
-function attachCarryover(groups) {
-  const history = new Map()
+function attachCarryover(groups, history) {
   for (const group of groups) {
     const prior = history.get(group.pattern)
     const dose = group.assignedDose
-    const known = dose !== null && prior?.dose != null && prior.week === group.week - 1
-    group.previousDose = known ? prior.dose : null
-    group.previousObservedRange = prior?.week === group.week - 1 ? prior.range : null
+    const elapsed = group.sequenceWeek - prior?.week
+    // A deload can have no work for this pattern. Bridge only that one
+    // scheduled gap, never an omitted loading week.
+    const adjacent = elapsed === 1 || (elapsed === 2 && group.postDeload)
+    const known = dose !== null && prior?.dose != null && adjacent
+    group.previousDose = adjacent ? prior.dose : null
+    group.previousObservedRange = adjacent ? prior.range : null
     group.changeDirection = null
     group.weeksSinceChange = null
     if (known) {
       group.changeDirection = dose === prior.dose ? 'same' : dose > prior.dose ? 'up' : 'down'
       if (dose !== prior.dose) group.weeksSinceChange = 0
-      else if (prior.age !== null) group.weeksSinceChange = prior.age + 1
+      else if (prior.age !== null) group.weeksSinceChange = prior.age + elapsed
     }
+    if (group.deload && dose === null) continue
     history.set(group.pattern, {
-      week: group.week, dose, age: group.weeksSinceChange,
+      week: group.sequenceWeek, dose, age: group.weeksSinceChange,
       range: group.records.length ? [group.hardSets, group.hardSetsUpper] : null
     })
   }
@@ -128,22 +134,54 @@ function weeklyDoses(state, rows, rules) {
     }
   }
   const result = [...groups.values()].sort((a, b) => a.week - b.week || a.pattern.localeCompare(b.pattern))
-  const clocks = new Map()
-  for (const group of result) describeWeek(group, state, clocks, rules)
-  attachCarryover(result)
   return result
 }
 
 // Inject existing classic-script functions. No browser, clock, store, network
 // or source evaluation is needed inside the analysis.
 export function createLearningLayer(rules) {
-  function doseLedger(input) {
-    const state = { c: {}, ...input }
-    return weeklyDoses(state, trainingRecords(state, rules), rules)
+  function analyze(input, includeOutcomes) {
+    const doses = []
+    const periods = []
+    let offset = 0
+    let previousEnd = null
+    let completedLoadingWeeks = false
+    let memory
+    for (const { state: plan, planId, start, end } of planHistory(input)) {
+      const state = { c: {}, ...plan }
+      // Ambiguous or overlapping dates cannot establish temporal continuity.
+      if (!previousEnd || !start || start <= previousEnd) {
+        memory = { clocks: new Map(), dose: new Map(), series: new Map(), tracks: new Map() }
+      }
+      const records = trainingRecords(state, rules, memory.tracks)
+      const weeks = weeklyDoses(state, records, rules)
+      if (!weeks.length) continue
+      for (const group of weeks) {
+        group.planId = planId
+        group.sequenceWeek = offset + group.week
+        if (group.week === 1 && completedLoadingWeeks && previousEnd && start > previousEnd) group.postDeload = true
+        for (const row of group.records) {
+          row.planId = planId
+          row.context.postDeload = group.postDeload
+        }
+        describeWeek(group, state, memory.clocks, rules)
+      }
+      attachCarryover(weeks, memory.dose)
+      doses.push(...weeks)
+      if (includeOutcomes) periods.push(...periodOutcomes(state, weeks, rules, memory))
+      offset += weeks.at(-1).block + 3
+      completedLoadingWeeks = weeks.at(-1).week >= weeks.at(-1).block + 2
+      previousEnd = end
+    }
+    return { doses, periods }
   }
 
-  function outcomeLedger(state) {
-    return periodOutcomes(state, doseLedger(state), rules)
+  function doseLedger(input) {
+    return analyze(input, false).doses
+  }
+
+  function outcomeLedger(input) {
+    return analyze(input, true).periods
   }
 
   function dataQualityReport(input) {

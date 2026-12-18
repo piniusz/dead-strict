@@ -31,27 +31,58 @@ function performedSets(log) {
   return values.split(/[,\s]+/).map(Number)
 }
 
-function work(log) {
-  const reps = performedSets(log)
+// A conditional counting assumption for straight sets. Never manufacture
+// an exact RIR, override a measured endpoint or extrapolate through a drop.
+function canBound(log, reps, mixed) {
+  if (!reps || reps.length < 2 || !(reps[0] > 0) || mixed) return false
+  if (!['nearLimit', 'moderate'].includes(rirZone(log.firstRir))) return false
+  if (rirZone(log.lastRir) === 'easy' || log.snapshot?.modified || log.snapshot?.modification) return false
+  if (log.resumed || log.snapshot?.returning || log.snapshot?.rehab) return false
+  if (String(log.snapshot?.r ?? '').endsWith('s')) return false
+  return reps.every(value => value >= reps[0])
+}
+
+function mixedLoad(log, reps) {
+  if (/Per set ·/.test(log.notes ?? '')) return true
+  if (log.setLoads == null) return false
+  if (!Array.isArray(log.setLoads) || log.setLoads.length !== reps?.length) return true
+  const loads = log.setLoads.map(numberOrNull)
+  return loads[0] === null || loads.some(load => load !== loads[0])
+}
+
+function work(log, reps, mixed) {
   const target = numberOrNull(log.snapshot?.s)
   const confirmed = !String(log.actual ?? '').trim() && log.complete === 'yes'
   const count = reps?.length ?? (confirmed && Number.isInteger(target) && target > 0 ? target : null)
   const zones = { nearLimit: 0, moderate: 0, easy: 0, unknown: 0 }
+  const bound = canBound(log, reps, mixed)
+  const zoneSource = []
+  let boundedHardSets = 0
   let sets = 0
   for (let i = 0; i < count; i++) {
-    if (reps?.[i] === 0) continue
+    if (reps?.[i] === 0) {
+      zoneSource.push('unperformed')
+      continue
+    }
     sets++
     const first = i === 0 ? log.firstRir : null
     const last = i === count - 1 ? log.lastRir : null
     let zone = rirZone(first)
     if (zone === 'unknown') zone = rirZone(last)
     else if (rirZone(last) !== 'unknown' && rirZone(last) !== zone) zone = 'unknown'
+    if (bound && i > 0 && zone === 'unknown' && (last == null || last === '')) {
+      boundedHardSets++
+      zoneSource.push('boundedByFirst')
+    } else {
+      zoneSource.push(zone === 'unknown' ? 'unknown' : 'reported')
+    }
     zones[zone]++
   }
   return {
     sets: count === null ? null : sets,
     inferredSets: !reps && count !== null,
-    hardSets: zones.nearLimit + zones.moderate,
+    hardSets: zones.nearLimit + zones.moderate + boundedHardSets,
+    boundedHardSets, zoneSource,
     zones, firstRir: log.firstRir ?? null, lastRir: log.lastRir ?? null
   }
 }
@@ -122,7 +153,7 @@ function capacityObservation(state, log, row, rules) {
 
 // Each row retains the immutable source key. The current plan is never used
 // to reconstruct a previous exercise or fill in missing performance data.
-export function trainingRecords(input, rules) {
+export function trainingRecords(input, rules, tracks = new Map()) {
   const state = { c: {}, ...input }
   const records = []
   for (const [key, log] of Object.entries(state.logs ?? {})) {
@@ -137,13 +168,21 @@ export function trainingRecords(input, rules) {
     const role = log.aux || snapshot.n === 'Two-arm pull-up' ? 'accessory' : entry?.role
     const bodyweight = numberOrNull(model?.bw) ?? numberOrNull(rules.bodyAt(state, week))
     const load = numberOrNull(log.actualLoad ?? (model && model.kind !== 'depth' ? log.modelValue : null))
-    const mixed = /Per set ·/.test(log.notes ?? '')
-    const volume = work(log)
+    const reps = performedSets(log)
+    const mixed = mixedLoad(log, reps)
+    const volume = work(log, reps, mixed)
     const reference = numberOrNull(state.c.kg) ?? bodyweight
     const exposure = jointExposure(entry, volume.sets, bodyweight, reference, load, mixed)
     const date = dateOrNull(log.workoutDate ?? log.date)
     const context = logContext(state, week, entry, log, rules)
-    const axis = snapshot.testKey ?? model?.key
+    // Rollover rewrites the target and vest text in some benchmark keys.
+    // Keep the original label on the row but compare by the physical setup.
+    let axis = snapshot.testKey ?? model?.key
+    if (movement?.id === 'wall-hspu' && typeof axis === 'string' && axis) {
+      axis = axis.startsWith('Box HSPU') ? model?.key ?? axis : 'wall-primary'
+    } else if (movement?.id === 'box-hspu' && typeof axis === 'string' && axis) {
+      axis = axis.split(' · ')[0] + (axis.includes('cm deficit · ') ? ' strength' : '')
+    }
     const setup = [axis, snapshot.boxSetup, snapshot.grip, snapshot.handHeight]
     const readiness = state.readiness?.[session] ?? 'normal'
     if (readiness !== 'normal') context.normal = false
@@ -162,7 +201,6 @@ export function trainingRecords(input, rules) {
     records.push(row)
   }
   const ordered = records.sort((a, b) => a.week - b.week || a.key.localeCompare(b.key, 'en', { numeric: true }))
-  const tracks = new Map()
   for (const row of ordered) {
     if (row.role === 'main' && !row.context.protect && !row.context.deload) {
       markTransitions(row, tracks)

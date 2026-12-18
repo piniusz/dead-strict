@@ -40,6 +40,8 @@ output, not a finite list of all possible numeric loads or user text.
   keeps its ordinary pull-up identity. The one-arm chain starts at assisted
   singles. Pike, depth-based wall presses and full ROM form the wall chain.
   Unweighted and weighted variations of the same movement share a stage.
+  `chain(family)` lists ordinary entries in stage order.
+  `chain('pull-up', { returnOnly: true })` lists only the return stages.
 - **Return barrier.** All five return drills have dedicated IDs, family
   `pull-up` and `returnOnly: true`, with stages 0–4 matching the engine.
   Even Bodyweight pull-up in this protocol stays separate from Strict
@@ -74,27 +76,54 @@ is not evidence that the athlete actually achieved it.
 The pure modules in web/learn.js and web/learning-*.js do not run in the
 training UI. The Node adapter loads the existing engine functions without
 modifying engine.js. There are no writes to the training state or the backup.
-Run `node scripts/test-learning.mjs` to reproduce the synthetic checks.
+After `bash scripts/build.sh`, run `node scripts/test-learning.mjs`,
+`node scripts/test-continuity.mjs` and `node scripts/test-learning-storage.mjs`
+to reproduce the synthetic checks.
 
 ```js
 import { doseLedger, outcomeLedger, dataQualityReport } from './scripts/learning-node.mjs'
 
 const weeks = doseLedger(state)
 const periods = outcomeLedger(state)
-const quality = dataQualityReport(state) // also accepts { active, saved }
+const quality = dataQualityReport(state)
 ```
 
-The report accepts one plan or an exported document. It automatically
+All three functions accept one plan or an export with `active` and
+`saved` entries containing `state`. The report automatically
 runs the catalog audit if any plan has logs. The audit visits logs,
 snapshots, tests, imports and retests, listing missing names separately
-from unknown labels. A snapshot belongs to its log. Saved plans may be
-copies, so coverage is per plan in export order. Never sum them as unique
-history. The report does not collect data in the background.
+from unknown labels. A snapshot belongs to its log. Synthetic data did
+not require retest reconstruction. If the first real audit finds unnamed
+positional retests, propose a read-only reconstruction then. The report
+does not collect data in the background.
 
 For a future local audit run
 `node scripts/learning-report.mjs /path/to/setform-YYYY-MM-DD.json`.
 The CLI exits nonzero for unknown or unnamed records. Run it outside
 the app, keeping private backups and report output out of source control.
+
+### Cycle continuity
+
+- Read plans in order of first workout date. Use `planId` or
+  `learning.planId` when supplied. Otherwise derive an analysis ID from
+  the model cycle and first date, adding a suffix on collision. A source
+  record is identified by plan ID and original week-day-slot key. A
+  corrected first workout date can change a derived ID.
+- Equal explicit IDs identify copies. For legacy plans in the same cycle,
+  require the smaller snapshot's records to be present in the larger one.
+  Compare position, workout date and exercise name, falling back to the
+  recorded timestamp or exact record for undated entries. Fully undated
+  plans require matching logs and analysis metadata. Keep the most logs,
+  then prefer active, then the newest save. Coverage lists omitted sources
+  in `duplicates`. This is a snapshot selection rule. It never merges
+  edits or writes back to the export.
+- Keep local weeks intact. `sequenceWeek` and `sequenceStart` continue
+  from the last observed four-week block, including early restarts.
+  Ordered, non-overlapping plans share dose history, exposure dates,
+  comparable setup references and the previous period's entering trend.
+  Missing or overlapping plan dates break continuity. A new wall target
+  or vest load alone does not reset a comparable series. Keep the original
+  benchmark key for evidence lookup.
 
 ### Dose and context
 
@@ -106,10 +135,18 @@ the app, keeping private backups and report output out of source control.
   set. When actual is blank, completion may confirm the snapshot set count,
   marked inferredSets. A checkmark alone is insufficient. Neither a missing
   log nor an unreviewed import means skipped work.
-- hardSets is a lower bound with RIR 0–4. hardSetsUpper includes unmeasured
-  sets and is null for unknown volume. Count endpoints once, preserve raw
-  RIR including 5+, and never interpolate. Intensity zones are effort bands
-  (0–1, 2–4, 5+, unknown). Accessory totals stay keyed by exercise ID.
+- hardSets counts measured RIR 0–4 plus `boundedHardSets`. For straight
+  sets assume later RIR cannot exceed first RIR at the same load with at
+  least as many reps. Treat a single logged load as constant unless mixed
+  work is indicated. Require actual reps, first RIR 0–4, no rep drop below
+  the first set and no contradictory easy endpoint. Skip the bound for
+  timed, modified, resumed or rehab snapshots. This is a counting assumption.
+  `zoneSource` marks each inferred set as `boundedByFirst`. Its exact
+  effort band stays unknown and it earns no measured RIR coverage. Preserve
+  raw endpoints including 5+. Never interpolate. With 5,5,5,5 reps and
+  endpoint RIR 2 and 1, both bounds are four, with two inferred sets.
+  hardSetsUpper adds only remaining unknowns, or is null for unknown
+  volume. Accessory totals stay keyed by exercise ID.
 - jointSets is performed sets × joint weights. jointLoad also scales system
   load by (current bodyweight + external kg) / initial bodyweight, or by
   external kg / initial bodyweight for implements. Bodyweight skills use
@@ -145,10 +182,22 @@ the app, keeping private backups and report output out of source control.
 
 These are fictional inputs. Weekly fields also accept rehab, returnToPull
 and setupChange. Store the assigned baseline through deload weeks. A change
-requires adjacent known assignments. The changed week has age zero.
+requires adjacent known assignments, allowing a single omitted scheduled
+deload between loading weeks. The changed week has age zero.
 Missing assignments leave change direction and age unknown. Previous
 observed hard-set ranges remain separate. Rest, Light or explicit skip
 choices with no logged or supplied pattern remain unassigned.
+
+### Settings persistence and Phase 6
+
+The local save/read and two-device sync tests preserve `state.learning`
+on active and saved plans through the real sync code and Worker with a
+local SQLite stand-in for D1. No live account was used. At rollover,
+`prepareBlockReview` preserves the archive but creates a fresh active
+plan without the key. Phase 6 should add a small settings form for priority
+order, session minutes, available days and shared weekly joint caps. Carry
+those preferences into new plans. Keep weekly assignments, per-session
+context and plan identity with the original cycle.
 
 ### Outcomes
 
@@ -163,7 +212,9 @@ choices with no logged or supplied pattern remain unassigned.
   Pull difficulty includes bodyweight. Wall difficulty negates signed depth.
   Box difficulty is vest kg at a fixed setup. Never regress on rollingCapacity.
   Benchmark capacity is separate supporting evidence, never a substitute
-  for a missing training slope. Holds and unsupported lifts get no rep slope.
+  for a missing training slope. **Known limitation** — planche, front-lever
+  and handstand holds have no capacity series in the MVP. Their logged
+  exposure and symptoms remain visible. Unsupported lifts get no rep slope.
 - Fit least squares against elapsed weeks using raw normalized observations.
   Fewer than two distinct dates yields null. The four-week equivalent is
   a scaled slope, not a measured four-week gain. slopeSE is the within-period
@@ -179,6 +230,13 @@ choices with no logged or supplied pattern remain unassigned.
   cap flags the period. Missing load data or pending checks prevent a clean
   budget verdict. A partial period is descriptive only. Existing safety
   gates always prevail.
+- `costs.events` keeps pattern and reported joint location together on
+  each exercise event. `byPattern` and `byLocation` count distinct sessions
+  per signal within each bucket. A session may appear in several buckets.
+  Never add the buckets to recover program totals. Missing locations remain
+  `unreported`. Readiness without a known pattern remains `unassigned`.
+  The program budget is still descriptive. Phase 5 decides how attributed
+  costs affect experiments, subject to all existing safety constraints.
 
 ### Synthetic audit and logging friction
 
@@ -191,7 +249,8 @@ their 13 snapshots and four tests. Separate fixtures cover saved copies,
 imports, unknown names, setbacks, mixed loads and changed setups. These
 counts describe tests, not the athlete.
 
-Proposals only, with no UI or engine changes:
+The four proposals below are approved for a separate UI change after
+the athlete's first block. Leave logging unchanged during the block.
 
 1. The manual accessory load increment is required for accessoryProgress.
    It adds no independent performance or safety evidence. Show the previous
