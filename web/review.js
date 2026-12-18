@@ -138,8 +138,7 @@ function bindCoach(start){
   if(!confirm('Clear all remembered exercise and elbow exclusions? Logs, past results and current recovery restrictions will stay in place.'))return
   const next={...state,athleteMemory:structuredClone(state.athleteMemory||{trials:[]})}
   resetIrritants(next)
-  if(!write('active',next))return
-  state=next
+  if(!persist(next))return
   trainingReview(start)
   $('#memoryHistory').open=true
   $('#memoryHistory').scrollIntoView({block:'nearest'})

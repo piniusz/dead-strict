@@ -99,7 +99,7 @@ let state=stateBefore,stored=null,canSave=false
 const elements={},$=id=>elements[id]??={close(){},showModal(){}}
 const read=()=>stored,write=(key,value)=>{stored=value;return true}
 const localStorage={removeItem:key=>{assert.equal(key,'setform2-live-workout');stored=null}}
-const persist=()=>canSave,esc=String,show=()=>{},alert=()=>{},confirm=()=>true,render=()=>{}
+const persist=next=>{if(canSave)state=next;return canSave},esc=String,show=()=>{},alert=()=>{},confirm=()=>true,render=()=>{}
 const setInterval=()=>0,localDate=()=>'2026-03-02',sessionWeek=()=>[{day:'Day 1',list:[]}]
 drawTrack=()=>{}
 trackScreen=()=>{}
@@ -130,5 +130,20 @@ assert.equal(stored,null)
 assert.equal(state.recoveredWorkouts.length,1)
 resume()
 assert.equal(stored.v,1)
+// Dismiss only the selected note after a successful save
+state.recoveredWorkouts.push('Another workout')
+renderTrackHome()
+const home=$('#trackHome')
+assert.match(home.innerHTML,/data-dismiss-note="1"/)
+const dismiss=()=>home.onclick({target:{dataset:{dismissNote:'0'}}})
+canSave=false
+dismiss()
+assert.equal(state.recoveredWorkouts.length,2)
+canSave=true
+dismiss()
+assert.deepEqual(state.recoveredWorkouts,['Another workout'])
+assert.doesNotMatch(home.innerHTML,/17 reps/)
+dismiss()
+assert.doesNotMatch(home.innerHTML,/Recovered workout notes/)
 console.log('Draft version, recovery as notes, failed save and discard passed')
 `)(assert,{addEventListener(){}},{addEventListener(){}})

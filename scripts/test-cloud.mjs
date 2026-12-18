@@ -4,7 +4,7 @@ import vm from 'node:vm'
 import test from 'node:test'
 
 const source=name=>readFileSync('web/'+name+'.js','utf8')
-const app=source('app'),cloud=source('cloud'),coach=source('coach')
+const track=source('track'),app=source('app'),cloud=source('cloud'),coach=source('coach')
 const plan={c:{days:3},week:1,checks:{},logs:{},tests:{},v:1}
 const plain=value=>JSON.parse(JSON.stringify(value))
 
@@ -42,6 +42,7 @@ function device(active=plan,saved=[]){
  ctx.window=ctx
  vm.runInContext(app.slice(app.indexOf('function read('),app.indexOf('const name='))+
   app.slice(app.indexOf('function archiveCurrent('),app.indexOf("$('#saved').onclick"))+
+  track.slice(track.indexOf('function trackCommit('),track.indexOf('function renderTrackHome('))+
   coach.slice(coach.indexOf('function commitBlock('),coach.indexOf('function transitionFields('))+
   ';'+cloud.replace('paint();if(meta.owner)sync()',`
    window.api={sync,replace,canRefresh,combine,openCloud,localDoc,
@@ -65,6 +66,24 @@ test('quota after plan save keeps upload pending',async()=>{
  assert.equal(api.meta.dirty,false)
 })
 
+test('full metadata storage retains uploaded revision without polling',async()=>{
+ const {ctx,api,calls,storage,$}=device()
+ ctx.write('active',{...plan,week:2})
+ storage.fail='setform2-cloud'
+ await api.sync()
+ assert.equal(api.meta.revision,2)
+ assert.equal(api.meta.dirty,false)
+ assert.equal(ctx.read('cloud').revision,1)
+ assert.equal($('#cloudLabel').textContent,'Storage full · Export JSON')
+ await api.sync()
+ assert.equal(calls.length,1)
+ storage.fail=null
+ await api.sync()
+ assert.equal(ctx.read('cloud').revision,2)
+ assert.equal(ctx.read('cloud').dirty,false)
+ assert.equal(calls.length,1)
+})
+
 test('combine ignores timestamps and missing active plans',()=>{
  let tick=0
  const combine=new Function('date',cloud.slice(cloud.indexOf('function combine('),cloud.indexOf('async function openCloud'))+';return combine')(()=>++tick)
@@ -77,6 +96,32 @@ test('combine ignores timestamps and missing active plans',()=>{
  const copies={saved:[{title:'different',state:plan}]}
  assert.equal(combine(restored,copies).saved.length,1)
  assert.equal(combine(copies,copies).saved.length,1)
+})
+
+test('combine keeps first copy and distinct titles',()=>{
+ const {api}=device()
+ const a={saved:[{state:plan,title:'A',tag:1}]}
+ const b={saved:[{state:plan,title:'B',tag:2}]}
+ const result=api.combine(api.combine(a,b),a)
+ assert.deepEqual(plain(result.saved),[{state:plan,title:'A / B',tag:1}])
+ assert.equal(a.saved[0].title,'A')
+})
+
+test('persist, trackCommit and commitBlock match stored active JSON',()=>{
+ const {ctx,api,storage}=device()
+ const same=()=>assert.equal(JSON.stringify(api.state),storage.getItem('setform2-active'))
+ delete api.state.v
+ delete api.state.logs
+ api.state.week='2'
+ assert.equal(ctx.persist(),true)
+ same()
+ assert.equal(api.state.week,2)
+ assert.equal(ctx.trackCommit({c:plan.c,week:'3'}),true)
+ same()
+ assert.equal(api.state.v,1)
+ assert.equal(ctx.commitBlock({next:{c:plan.c,week:'4'}},false),true)
+ same()
+ assert.equal(api.state.week,4)
 })
 
 test('failed save and delete preserve the library',()=>{
@@ -114,9 +159,19 @@ test('block save failure rolls back archive and keeps active plan',()=>{
  }
 })
 
-test('legacy startup, cloud and library loads agree',()=>{
+test('untouched active plan opens baseline assessment',()=>{
+ const {ctx,api}=device({c:plan.c,week:1})
+ assert.equal('legacy' in api.state,false)
+ ctx.renderTrackHome=()=>{}
+ let assessment
+ ctx.assessment=(...args)=>{assessment=args}
+ vm.runInContext(app.slice(app.indexOf('function render(){'),app.indexOf("$('#program').addEventListener('click'"))+';render()',ctx)
+ assert.deepEqual(assessment,[0,false])
+})
+
+test('only library open marks a plan without tests legacy',()=>{
  const legacy={c:plan.c,week:4}
- const expected={...legacy,v:1,legacy:true,logs:{},checks:{}}
+ const expected={...legacy,v:1,logs:{},checks:{}}
  const initial=device(legacy)
  assert.deepEqual(plain(initial.api.state),expected)
  const cloud=device()
@@ -126,7 +181,7 @@ test('legacy startup, cloud and library loads agree',()=>{
  library.ctx.library()
  library.$('[data-open]').dataset.open='0'
  library.$('[data-open]').onclick()
- assert.deepEqual(plain(library.api.state),expected)
+ assert.deepEqual(plain(library.api.state),{...expected,legacy:true})
  assert.equal(device({...legacy,checks:{done:true}}).api.state.logs,undefined)
 })
 
@@ -194,9 +249,11 @@ for(const same of [true,false]){
  })
 }
 
-test('storage event blocks stale tab writes',async()=>{
+test('stale tab allows no-ops and blocks real writes',async()=>{
  const {ctx,events,api,calls}=device()
  events.storage({key:'setform2-active'})
+ assert.equal(ctx.write('active',plan),true)
+ assert.equal(ctx.write('saved',[]),true)
  assert.equal(ctx.write('active',{...plan,week:2}),false)
  assert.equal(ctx.write('saved',[{state:plan}]),false)
  assert.equal(ctx.read('active').week,1)
@@ -219,6 +276,21 @@ test('replace restores device and memory on partial failure',()=>{
    assert.equal(api.saved.length,0)
   }
  }
+})
+
+test('replace preserves original error and reports failed undo',()=>{
+ const {api,storage}=device()
+ const old=api.meta,original=new DOMException('Saved list full','QuotaExceededError')
+ const set=storage.setItem.bind(storage)
+ storage.setItem=(key,value)=>{
+  if(key==='setform2-saved')throw original
+  if(key==='setform2-active'&&JSON.parse(value).week===1)throw Error('Active restore blocked')
+  set(key,value)
+ }
+ assert.throws(()=>api.replace({active:{...plan,week:2},saved:[{state:plan}]},{owner:'a',revision:2}),
+  err=>err===original&&/Saved list full.*Undo failed: Active restore blocked/.test(err.message))
+ assert.equal(api.meta,old)
+ assert.equal(api.state.week,1)
 })
 
 test('replace rollback fits quota when active shrinks and saved grows',()=>{

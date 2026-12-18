@@ -46,14 +46,19 @@ function device(dirty) {
 
 const active = { c: { kg: 100 }, checks: {}, logs: {}, week: 1, learning: settings }
 const saved = [{ title: 'Archived plan', state: { ...active, learning: { sessionMinutes: 60 } } }]
+const expected = {
+  v: 1,
+  active: { ...active, v: 1 },
+  saved: saved.map(copy => ({ ...copy, state: { ...copy.state, v: 1 } }))
+}
 const phone = device(true)
 assert.ok(phone.write('active', active))
 assert.ok(phone.write('saved', saved))
-assert.deepEqual(phone.localDoc(), { active, saved })
+assert.deepEqual(phone.localDoc(), expected)
 await phone.sync()
 const laptop = device(false)
 await laptop.sync()
-assert.deepEqual(laptop.localDoc(), { active, saved })
+assert.deepEqual(laptop.localDoc(), expected)
 
 // New plan creation is separate from persistence. Pin the observed behavior
 // so later settings work must explicitly distinguish defaults from history.

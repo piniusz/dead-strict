@@ -130,19 +130,21 @@ function morningResult(s,date,flags={}){
  return out
 }
 function trackCommit(next){
- const prior=state
- state=next
- if(persist())return true
- state=prior
+ if(persist(next))return true
  alert('Could not save. Check device storage and cloud status before retrying.')
  return false
 }
 function renderTrackHome(){
  const host=$('#trackHome'),d=read(liveKey,null)
  host.innerHTML=(d?'<div class="morning"><b>Workout in progress · W'+Number(d.w)+' · Day '+(Number(d.i)+1)+'</b><button data-resume>Resume</button><button data-discard>Discard</button></div>':'')+Object.entries(morningGroups(state,localDate())).sort().map(([date,ids])=>'<section class="morning"><b>Morning check · '+new Date(date+'T12:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})+' ('+ids.length+' exercise'+(ids.length===1?'':'s')+')</b><button data-ok="'+esc(date)+'">All joints good ✓</button><button data-flag="'+esc(date)+'">Flag an issue</button></section>').join('')
- if(state.recoveredWorkouts?.length)host.innerHTML+='<details><summary>Recovered workout notes</summary>'+state.recoveredWorkouts.map(note=>'<p>'+esc(note)+'</p>').join('')+'</details>'
+ if(state.recoveredWorkouts?.length)host.innerHTML+='<details><summary>Recovered workout notes</summary>'+state.recoveredWorkouts.map((note,i)=>'<p>'+esc(note)+' <button type="button" data-dismiss-note="'+i+'">Dismiss</button></p>').join('')+'</details>'
  host.onclick=e=>{
   const k=e.target.dataset
+  if(k.dismissNote!=null){
+   const recoveredWorkouts=state.recoveredWorkouts.filter((_,i)=>i!==+k.dismissNote)
+   if(trackCommit({...state,recoveredWorkouts}))renderTrackHome()
+   return
+  }
   if(k.resume!=null)startTrack(d.w,d.i)
   if(k.discard!=null&&confirm('Discard this unfinished workout?')){localStorage.removeItem('setform2-'+liveKey);render()}
   if(k.ok&&trackCommit(morningResult(state,k.ok)))render()

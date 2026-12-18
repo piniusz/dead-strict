@@ -285,11 +285,10 @@ function reviewBlock(start){
 function commitBlock(prepared,finish){
  const prior=saved
  if(finish&&!archiveCurrent(prepared.archive))return false
- if(!write('active',prepared.next)){
+ if(!persist(prepared.next)){
   if(saved!==prior&&write('saved',prior))saved=prior
   return false
  }
- state=prepared.next
  if(finish)draft={...state.c}
  return true
 }
@@ -332,6 +331,7 @@ function prepareBlockReview(current,start,items,modes,result,weakChoices){
  }
  })
  next={c:renewed,...carryRecovery(s),singles:s.singles,boxSetup:s.boxSetup,...carryModels(s),accessories:carryAccessories(s),week:1,checks:{},logs:{},tests:{1:base},reviews:{1:reviews}}
+ if(s.recoveredWorkouts?.length)next.recoveredWorkouts=[...s.recoveredWorkouts]
  s.athleteMemory=structuredClone(next.athleteMemory)
  }else{
  s.tests[start]=tests

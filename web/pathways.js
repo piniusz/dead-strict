@@ -190,8 +190,7 @@ function elbowSave(p,prior){
  if(state.elbow!==prior)return alert('Your plan changed. Reopen the elbow check.')
 
  const next={...state,elbow:p}
- if(!write('active',next))return alert('Could not save. Check storage and reload.')
- state=next
+ if(!persist(next))return alert('Could not save. Check storage and reload.')
  render()
  elbowDialog()
 }

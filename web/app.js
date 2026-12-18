@@ -8,11 +8,11 @@ function toast(t){clearTimeout(timer);$('#toast').textContent=t;timer=setTimeout
 function read(k,d){try{return JSON.parse(localStorage.getItem('setform2-'+k))??d}catch{return d}}
 function write(k,v){
  try{
-  if(['active','saved'].includes(k)&&window.blockOldTab?.())return false
   if(k==='active')v=normalizeState(v)
   if(k==='saved')v=normalizeSaved(v)
   const value=JSON.stringify(v),key='setform2-'+k
   if(localStorage.getItem(key)===value)return true
+  if(['active','saved'].includes(k)&&window.blockOldTab?.())return false
   localStorage.setItem(key,value)
  }catch{toast('Storage unavailable. Changes last for this visit.');return false}
  if(['active','saved'].includes(k)){
@@ -25,7 +25,6 @@ function normalizeState(s){
  const plan={...s,checks:s.checks??{},week:s.week??1,v:s.v??1}
  if(typeof plan.week==='string'&&/^\d+$/.test(plan.week))plan.week=Number(plan.week)
  if(!plan.logs&&!Object.values(plan.checks).some(Boolean))plan.logs={}
- if(!plan.tests)plan.legacy=true
  return plan
 }
 function normalizeSaved(list){
@@ -34,7 +33,12 @@ function normalizeSaved(list){
 let state=read('active',null)
 state=normalizeState(state)??{v:1,c:{...defaults},week:1,checks:{},logs:{}}
 let draft={...state.c},saved=read('saved',[]),openDays=[0]
-const persist=()=>write('active',state)
+function persist(next=state){
+ const plan=normalizeState(next)
+ if(!write('active',plan))return false
+ state=plan
+ return true
+}
 const name=(c,t)=>goals[t][c[t]][0],stage=(c,t)=>t==='pull'&&c.rehab?'Return to pulling':goals[t][c[t]][t==='push'?c.p:c.q]
 const label=c=>['push','pull'].filter(t=>c[t]!=='none').map(t=>name(c,t)).join(' + ')
 const opt=(k,v,current)=>'<option value="'+k+'" '+(current==k?'selected':'')+'>'+v+'</option>'
@@ -143,7 +147,7 @@ function savePlan(){
 }
 function library(){
  show('Saved plans','<p>'+(saved.length?'Open a saved copy to replace the active plan.':'No saved plans yet. Use Save plan on your program to keep a copy.')+'</p>'+saved.map((s,i)=>'<div class="saveditem"><h3>'+esc(s?.title||'Saved plan')+'</h3>'+(s?.state?.c?'<p>'+label(s.state.c)+' · '+s.state.c.days+' days/week</p><div class="actions"><button class="btn" data-open="'+i+'">Open plan</button>':'<p>Invalid saved['+i+'] · Export JSON before deleting.</p><div class="actions">')+'<button class="btn" data-del="'+i+'">Delete</button></div></div>').join(''))
- document.querySelectorAll('[data-open]').forEach(x=>x.onclick=()=>{const copy=JSON.parse(JSON.stringify(saved[x.dataset.open].state));if(!archiveCurrent())return;state=normalizeState(copy);draft={...state.c};$('#dialog').close();go()})
+ document.querySelectorAll('[data-open]').forEach(x=>x.onclick=()=>{const copy=JSON.parse(JSON.stringify(saved[x.dataset.open].state));if(!archiveCurrent())return;state=normalizeState(copy);if(!copy.tests)state.legacy=true;draft={...state.c};$('#dialog').close();go()})
  document.querySelectorAll('[data-del]').forEach(x=>x.onclick=()=>{if(x.textContent==='Delete'){x.textContent='Confirm delete';return}const next=saved.filter((_,i)=>i!==+x.dataset.del);if(!write('saved',next))return;saved=next;library()})
 }
 $('#saved').onclick=library;
@@ -310,7 +314,7 @@ function assessment(from=0,scroll=true){
  state.tests[from]={...state.tests[from],...Object.fromEntries(Object.entries(results).filter(([,v])=>!v.keep))};state.week=from;draft={...c}
  }else{
  if(!archiveCurrent())return
- state={c,...carryModels(state),...carryRecovery(state),singles:state.singles,boxSetup:state.boxSetup,week:1,checks:{},logs:{},tests:{1:results}}
+ state=normalizeState({c,...carryModels(state),...carryRecovery(state),singles:state.singles,boxSetup:state.boxSetup,week:1,checks:{},logs:{},tests:{1:results}})
  }
  write(storage,{});go();toast('Program updated from your tests')
  }

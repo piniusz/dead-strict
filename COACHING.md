@@ -36,6 +36,14 @@ node scripts/review.cjs . --strict
 node scripts/test-coaching.cjs
 node scripts/test-track.cjs
 node check.cjs
+node scripts/test-elbow.cjs
+node scripts/test-lab.mjs
+node scripts/test-memory.cjs
+node scripts/test-study.mjs
+node scripts/test-catalog.mjs
+node scripts/test-continuity.mjs
+node scripts/test-learning-storage.mjs
+node scripts/test-learning.mjs
 ```
 
 The 17-case runner preserves the review scenarios from 7d2e393. Loaded examples now specify a synthetic verified station, and the positive deload control supplies measured depth and a confirmed setup. The additional coaching tests check missing evidence, actual recovery decisions, the station and grip holds, peak preparation, a new cycle, return-stage limits, the floor-to-deficit transition and assistance volume. All values in these tests are fictional.
