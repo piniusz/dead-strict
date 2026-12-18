@@ -222,3 +222,10 @@ export function resolveExercise(input, note) {
 export function resolveExerciseId(input, note) {
   return resolveExercise(input, note)?.id ?? null
 }
+
+// Recovery stages have their own ordinal scale, even within the same family.
+export function chain(family, { returnOnly = false } = {}) {
+  return catalog
+    .filter(entry => entry.family === family && entry.returnOnly === returnOnly)
+    .sort((a, b) => a.stage - b.stage)
+}
