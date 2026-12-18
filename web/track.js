@@ -140,6 +140,7 @@ function trackCommit(next){
 function renderTrackHome(){
  const host=$('#trackHome'),d=read(liveKey,null)
  host.innerHTML=(d?'<div class="morning"><b>Workout in progress · W'+Number(d.w)+' · Day '+(Number(d.i)+1)+'</b><button data-resume>Resume</button><button data-discard>Discard</button></div>':'')+Object.entries(morningGroups(state,localDate())).sort().map(([date,ids])=>'<section class="morning"><b>Morning check · '+new Date(date+'T12:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})+' ('+ids.length+' exercise'+(ids.length===1?'':'s')+')</b><button data-ok="'+esc(date)+'">All joints good ✓</button><button data-flag="'+esc(date)+'">Flag an issue</button></section>').join('')
+ if(state.recoveredWorkouts?.length)host.innerHTML+='<details><summary>Recovered workout notes</summary>'+state.recoveredWorkouts.map(note=>'<p>'+esc(note)+'</p>').join('')+'</details>'
  host.onclick=e=>{
   const k=e.target.dataset
   if(k.resume!=null)startTrack(d.w,d.i)
@@ -284,14 +285,40 @@ function tickTrack(){
 function exitTrack(){
  clearInterval(trackClock);$('#track').close();live=null;trackScreen();render()
 }
+function recoverDraft(d){
+ const sets=[]
+ for(const card of d.cards||[]){
+  for(const row of card.rows||[]){
+   if(row.done)sets.push(card.x.n+' · '+row.reps+(card.timed?' s':' reps')+' · '+row.value+' '+card.unit)
+  }
+ }
+ const note=[d.date,'W'+d.w+' Day '+(d.i+1),...sets].join(' · ')
+ show('Workout draft changed','<p>This draft no longer matches the plan. Completed sets can be saved as plan notes without marking exercises complete.</p><p>'+esc(note)+'</p>'+
+  (sets.length?'<button class="primary wide" id="keepSets">Keep completed sets as notes</button>':'')+
+  '<button class="btn wide" id="discardSets">Discard draft</button>')
+ function clear(){
+  localStorage.removeItem('setform2-'+liveKey)
+  $('#dialog').close();render()
+ }
+ if(sets.length)$('#keepSets').onclick=()=>{
+  if(trackCommit({...state,recoveredWorkouts:[...(state.recoveredWorkouts||[]),note]}))clear()
+ }
+ $('#discardSets').onclick=()=>{if(confirm('Discard this unfinished workout?'))clear()}
+}
 function startTrack(w,i,restore=false){
  const draft=read(liveKey,null)
- if(draft&&(draft.w!==w||draft.i!==i)){alert('Resume or discard your existing workout first.');return}
- if(!state.tests||!state.logs||!Number.isInteger(i)||i<0||i>=state.c.days)return
+ if(draft&&(draft.w!==w||draft.i!==i)){
+  if(confirm('A workout draft is already open. Review it first?'))startTrack(draft.w,draft.i)
+  return
+ }
+ if(!state.tests||!state.logs||!Number.isInteger(i)||i<0||i>=state.c.days){
+  if(draft)recoverDraft(draft)
+  return
+ }
  const cards=trackItems(state,w,i),signature=trackSignature(cards)
- if(draft&&draft.signature!==signature){if(!restore)alert('Your plan changed. The draft is preserved. Restore the original plan before resuming.');return}
+ if(draft&&((draft.v??1)!==1||draft.signature!==signature))return recoverDraft(draft)
  if(!cards.length)return
- live=draft||{w,i,day:sessionWeek(state,w)[i].day,date:localDate(),signature,cards,wake:true}
+ live=draft?{...draft,v:1}:{v:1,w,i,day:sessionWeek(state,w)[i].day,date:localDate(),signature,cards,wake:true}
  live.elbowCheck=sessionWeek(state,w)[i].list.some(x=>x.rehab&&x.step===0&&!x.untested)
  const el=$('#track')
  if(!restore)enableTrackAudio()

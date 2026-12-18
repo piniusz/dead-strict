@@ -91,3 +91,44 @@ assert.equal(holdSeconds(t,3000),-3)
 assert.equal(holdSeconds(t,18000),12)
 console.log('Track · form parity, draft, morning batch, pause, accessories, benchmarks and timestamp timers passed')
 `)(assert,{addEventListener(){}},{addEventListener(){}})
+
+// Draft version, mismatched signature, recovery, failed save and discard
+new Function('assert','document','window',fs.readFileSync('web/track.js','utf8')+'\n'+String.raw`
+const stateBefore={c:{days:3},tests:{},logs:{}}
+let state=stateBefore,stored=null,canSave=false
+const elements={},$=id=>elements[id]??={close(){},showModal(){}}
+const read=()=>stored,write=(key,value)=>{stored=value;return true}
+const localStorage={removeItem:key=>{assert.equal(key,'setform2-live-workout');stored=null}}
+const persist=()=>canSave,esc=String,show=()=>{},alert=()=>{},confirm=()=>true,render=()=>{}
+const setInterval=()=>0,localDate=()=>'2026-03-02',sessionWeek=()=>[{day:'Day 1',list:[]}]
+drawTrack=()=>{}
+trackScreen=()=>{}
+trackItems=()=>[{x:{n:'Press'},unit:'kg',rows:[{done:true,reps:17,value:5},{done:false,reps:8,value:5}]}]
+const resume=()=>startTrack(1,0,true)
+resume()
+assert.equal(stored.v,1)
+delete stored.v
+resume()
+assert.equal(stored.v,1)
+const old={...stored,signature:'old signature'}
+delete old.v
+stored=old
+resume()
+$('#keepSets').onclick()
+assert.equal(stored,old)
+canSave=true
+$('#keepSets').onclick()
+assert.equal(stored,null)
+assert.equal(state.recoveredWorkouts.length,1)
+assert.match(state.recoveredWorkouts[0],/Press · 17 reps · 5 kg/)
+assert.doesNotMatch(state.recoveredWorkouts[0],/8 reps/)
+assert.deepEqual(state.logs,{})
+stored=old
+resume()
+$('#discardSets').onclick()
+assert.equal(stored,null)
+assert.equal(state.recoveredWorkouts.length,1)
+resume()
+assert.equal(stored.v,1)
+console.log('Draft version, recovery as notes, failed save and discard passed')
+`)(assert,{addEventListener(){}},{addEventListener(){}})

@@ -6,9 +6,34 @@ const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll
 let timer
 function toast(t){clearTimeout(timer);$('#toast').textContent=t;timer=setTimeout(()=>$('#toast').textContent='',2900)}
 function read(k,d){try{return JSON.parse(localStorage.getItem('setform2-'+k))??d}catch{return d}}
-function write(k,v){try{const value=JSON.stringify(v),key='setform2-'+k;if(localStorage.getItem(key)===value)return true;if(['active','saved'].includes(k)&&window.blockOldTab?.())return false;localStorage.setItem(key,value);if(['active','saved'].includes(k))window.planChanged?.();return true}catch{toast('Storage unavailable. Changes last for this visit.');return false}}
-let state=read('active',{c:{...defaults},week:1,checks:{}}),draft={...state.c},saved=read('saved',[]),openDays=[0]
-if(!state.logs&&!Object.values(state.checks).some(Boolean))state.logs={}
+function write(k,v){
+ try{
+  if(['active','saved'].includes(k)&&window.blockOldTab?.())return false
+  if(k==='active')v=normalizeState(v)
+  if(k==='saved')v=normalizeSaved(v)
+  const value=JSON.stringify(v),key='setform2-'+k
+  if(localStorage.getItem(key)===value)return true
+  localStorage.setItem(key,value)
+ }catch{toast('Storage unavailable. Changes last for this visit.');return false}
+ if(['active','saved'].includes(k)){
+  try{window.planChanged?.()}catch{toast('Storage full · Export JSON')}
+ }
+ return true
+}
+function normalizeState(s){
+ if(!s)return s
+ const plan={...s,checks:s.checks??{},week:s.week??1,v:s.v??1}
+ if(typeof plan.week==='string'&&/^\d+$/.test(plan.week))plan.week=Number(plan.week)
+ if(!plan.logs&&!Object.values(plan.checks).some(Boolean))plan.logs={}
+ if(!plan.tests)plan.legacy=true
+ return plan
+}
+function normalizeSaved(list){
+ return list.map(item=>({...item,state:normalizeState(item?.state)}))
+}
+let state=read('active',null)
+state=normalizeState(state)??{v:1,c:{...defaults},week:1,checks:{},logs:{}}
+let draft={...state.c},saved=read('saved',[]),openDays=[0]
 const persist=()=>write('active',state)
 const name=(c,t)=>goals[t][c[t]][0],stage=(c,t)=>t==='pull'&&c.rehab?'Return to pulling':goals[t][c[t]][t==='push'?c.p:c.q]
 const label=c=>['push','pull'].filter(t=>c[t]!=='none').map(t=>name(c,t)).join(' + ')
@@ -114,12 +139,12 @@ function archiveCurrent(source=state){
 }
 function savePlan(){
  show('Save plan','<form id="saving"><p>Save a copy of the displayed program, feedback and checkmarks.</p><label for="nickname">Plan name</label><input maxlength="80" id="nickname" required value="'+esc(label(state.c))+'"><button class="primary wide">Save plan</button></form>')
- $('#saving').onsubmit=e=>{e.preventDefault();saved.unshift({title:$('#nickname').value.trim()||label(state.c),state:JSON.parse(JSON.stringify(state))});if(write('saved',saved))toast('Plan saved');$('#dialog').close()}
+ $('#saving').onsubmit=e=>{e.preventDefault();const next=[{title:$('#nickname').value.trim()||label(state.c),state:JSON.parse(JSON.stringify(state))},...saved];if(!write('saved',next))return;saved=next;toast('Plan saved');$('#dialog').close()}
 }
 function library(){
- show('Saved plans','<p>'+(saved.length?'Open a saved copy to replace the active plan.':'No saved plans yet. Use Save plan on your program to keep a copy.')+'</p>'+saved.map((s,i)=>'<div class="saveditem"><h3>'+esc(s.title)+'</h3><p>'+label(s.state.c)+' · '+s.state.c.days+' days/week</p><div class="actions"><button class="btn" data-open="'+i+'">Open plan</button><button class="btn" data-del="'+i+'">Delete</button></div></div>').join(''))
- document.querySelectorAll('[data-open]').forEach(x=>x.onclick=()=>{const copy=JSON.parse(JSON.stringify(saved[x.dataset.open].state));if(!archiveCurrent())return;state=copy;if(!copy.tests)state.legacy=true;draft={...state.c};$('#dialog').close();go()})
- document.querySelectorAll('[data-del]').forEach(x=>x.onclick=()=>{if(x.textContent==='Delete'){x.textContent='Confirm delete';return}saved.splice(+x.dataset.del,1);write('saved',saved);library()})
+ show('Saved plans','<p>'+(saved.length?'Open a saved copy to replace the active plan.':'No saved plans yet. Use Save plan on your program to keep a copy.')+'</p>'+saved.map((s,i)=>'<div class="saveditem"><h3>'+esc(s?.title||'Saved plan')+'</h3>'+(s?.state?.c?'<p>'+label(s.state.c)+' · '+s.state.c.days+' days/week</p><div class="actions"><button class="btn" data-open="'+i+'">Open plan</button>':'<p>Invalid saved['+i+'] · Export JSON before deleting.</p><div class="actions">')+'<button class="btn" data-del="'+i+'">Delete</button></div></div>').join(''))
+ document.querySelectorAll('[data-open]').forEach(x=>x.onclick=()=>{const copy=JSON.parse(JSON.stringify(saved[x.dataset.open].state));if(!archiveCurrent())return;state=normalizeState(copy);draft={...state.c};$('#dialog').close();go()})
+ document.querySelectorAll('[data-del]').forEach(x=>x.onclick=()=>{if(x.textContent==='Delete'){x.textContent='Confirm delete';return}const next=saved.filter((_,i)=>i!==+x.dataset.del);if(!write('saved',next))return;saved=next;library()})
 }
 $('#saved').onclick=library;
 function phasePanel(b){

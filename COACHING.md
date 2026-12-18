@@ -31,6 +31,7 @@ bash scripts/build.sh
 node scripts/validate-artifact.mjs
 node scripts/test-storage.mjs
 node scripts/test-sync.mjs
+node scripts/test-cloud.mjs
 node scripts/review.cjs . --strict
 node scripts/test-coaching.cjs
 node scripts/test-track.cjs

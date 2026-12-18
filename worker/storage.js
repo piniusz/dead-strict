@@ -1,6 +1,8 @@
 function projectPlan(doc){
  const a=doc.active||{}, logs=a.logs||{}, sessions={}, recovery={}, tests={}, blocks={}, links={}
  for(const [w,row] of Object.entries(a.tests||{})){
+  // Preserve the original document but skip malformed test batches in projections.
+  if(!row||typeof row!=='object'||Array.isArray(row))continue
   blocks[w]={start:+w,review:a.reviews?.[w]||{}}
   for(const [name,v] of Object.entries(row))tests[w+'-'+name]={week:+w,movement:name,...v}
  }
@@ -17,11 +19,13 @@ function projectPlan(doc){
   block.decisions=Object.values(a.choices||{}).filter(r=>r.from>=+w&&r.from<+w+4)
   block.interventions=(a.interventions||[]).filter(r=>r.from>=+w&&r.from<+w+4)
  }
+ const measurements={...a.measurements}
+ for(const [w,kg] of Object.entries(a.weighIns||{}))measurements[w]={kg,...measurements[w]}
  const cycles={active:{week:a.week,push:a.c?.push,pull:a.c?.pull}}
  doc.saved.forEach(({title,state},i)=>cycles[i]={title,week:state.week,push:state.c?.push,pull:state.c?.pull})
  return {athlete_profile:{current:a.c||{}},training_cycles:cycles,training_blocks:blocks,
   strength_tests:tests,workouts:sessions,exercise_logs:logs,recovery_logs:recovery,liftosaur_links:links,
-  body_measurements:{...Object.fromEntries(Object.entries(a.weighIns||{}).map(([k,kg])=>[k,{kg}])),...a.measurements}}
+  body_measurements:measurements}
 }
 async function storage(request,env){
  const db=env.DB,url=new URL(request.url)
@@ -36,21 +40,27 @@ async function storage(request,env){
  if(request.headers.get('X-Setform')!=='plans'||request.headers.get('sec-fetch-site')==='cross-site')return respond({error:'Invalid request.'},403)
  const latest=()=>db.prepare('SELECT revision,updated FROM plan_versions WHERE owner=? ORDER BY revision DESC LIMIT 1').bind(owner).first()
  if(request.method==='GET'){
+  const raw=url.searchParams.get('revision'),v=Number(raw)
+  if(raw!==null&&(!/^\d+$/.test(raw)||!Number.isSafeInteger(v)||v<1))return respond({error:'Invalid revision.'},400)
   if(url.searchParams.has('head'))return respond({owner,revision:0,...await latest()})
   if(url.searchParams.has('history')){
    const list=await db.prepare('SELECT revision,updated FROM plan_versions WHERE owner=? ORDER BY revision DESC LIMIT 20').bind(owner).all()
    return respond({versions:list.results})
   }
-  const v=Number(url.searchParams.get('revision'))
   const row=await (v?db.prepare('SELECT * FROM plan_versions WHERE owner=? AND revision=?').bind(owner,v):db.prepare('SELECT * FROM plan_versions WHERE owner=? ORDER BY revision DESC LIMIT 1').bind(owner)).first()
   if(!row&&v)return respond({error:'Version no longer available.'},404)
   return respond({owner,revision:row?.revision||0,updated:row?.updated,doc:row?JSON.parse(row.document):null})
  }
  if(request.method!=='PUT'||!request.headers.get('content-type')?.startsWith('application/json'))return respond({error:'Invalid request.'},400)
- const {base,doc,account}=await request.json()
+ const body=await request.json().catch(()=>null)
+ if(!body||typeof body!=='object'||Array.isArray(body))return respond({error:'Invalid request.'},400)
+ const {base,doc,account}=body
  if(account!==owner)return respond({error:'Account changed. Reopen storage settings.'},403)
  const valid=a=>a?.c&&typeof a.c==='object'&&Number.isInteger(a.week)&&a.week>=1&&a.week<=16&&a.checks
- if(!Number.isSafeInteger(base)||base<0||!doc||!Array.isArray(doc.saved)||!doc.saved.every(x=>valid(x?.state))||!valid(doc.active))return respond({error:'Invalid plan. Local copy kept.'},400)
+ if(!Number.isSafeInteger(base)||base<0||!doc||!Array.isArray(doc.saved)||!valid(doc.active))return respond({error:'Invalid plan. Local copy kept.'},400)
+ const invalid=doc.saved.findIndex(x=>!valid(x?.state))
+ if(invalid>=0)return respond({error:'Invalid saved['+invalid+']. Local copy kept.'},400)
+ doc.v??=1
  const data=JSON.stringify(doc)
  if(new TextEncoder().encode(data).length>1750000)return respond({error:'Backup too large. Export JSON and trim saved copies.'},413)
  const conflict=()=>respond({error:'A newer copy exists. Review both before syncing.'},409)
