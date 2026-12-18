@@ -1,0 +1,334 @@
+const themes=[
+ ['Accumulate','Build clean volume','Repeat the same setup. End every set before a grind. Use the extra sets to make the movement more consistent.'],
+ ['Develop','Build longer sets','Group more reps or seconds into each set. Weighted work shifts toward heavier triples and fours.'],
+ ['Intensify','Practice harder efforts','Use shorter, faster sets and more rest. Reduce accessories. Change depth or resistance only with evidence from your review.'],
+ ['Adaptive','Choose the next step for each lift','Week 12 feedback determines which movements rebuild volume, train capacity or need easier work. Retest in week 16 when recovered.']
+]
+function previewing(s,w){return !!s.tests&&blockStart(w)>activeStart(s)}
+function roadmap(w){
+ const b=phase(w),active=activeStart(state)
+ const route=b===3?movements(state).map(t=>esc(t.name+(boxDay(t)?' '+t.setup.split(' · ')[0]:''))+' · '+esc(fourthRule(state,t).action)).join('<br>'):''
+ return '<div class="road">'+themes.map(([label],k)=>'<button data-w="'+(4*k+1)+'" aria-pressed="'+(k===b)+'"><small>W'+(4*k+1)+'–'+(4*k+4)+'</small>'+label+'<small>'+(4*k+1===active?'Active':4*k+1>active?'Preview':'History')+'</small></button>').join('')+'</div>'+
+ '<div class="focus"><b>'+themes[b][1]+'</b><button data-guide="overview">Coaching guide</button><p>'+themes[b][2]+(route?'<br><br>'+route:'')+'</p><button data-map="1">Compare all 16 weeks</button></div>'
+}
+function nextAction(w){
+ const active=activeStart(state),next=active+4
+ const future=previewing(state,w)
+ const pending=Object.keys(state.logs).filter(k=>!state.logs[k].joints&&state.logs[k].workoutDate!==localDate()&&parseInt(k)>=active)
+ const review=state.reviews?.[blockStart(w)]
+ const decisions=review?'<details class="decisions"><summary>Why this block?</summary>'+movements(state).map(t=>{
+ const a=review[t.key]
+ return !a?'':'<p><b>'+t.name+' · '+a.action+'</b><br>'+esc(a.reason)+'</p>'
+ }).join('')+'</details>':''
+ const latest=blockStart(w)===active
+ let text=future?'Preview only · Assumes clean training and an unchanged test. Review week '+(next-1)+' to unlock the next prescription.':latest?'Week '+(next-1)+' review · Retest when recovered. Carry forward any result you cannot safely retest.':'This is a previous block. Your active prescription starts in week '+active+'.'
+ if(latest&&next===13)text='Week 12 is an easy deload without testing. Review each lift to choose its next block.'
+ if(pending.length)text+=' '+pending.length+' morning check'+(pending.length===1?'':'s')+' outstanding.'
+ const action=latest||future?'<button class="btn" data-review="'+next+'">'+(next===17?'Cycle review':'Review block')+'</button>':'<button class="btn" data-w="'+active+'">Active block</button>'
+ return '<div class="testbar"><div>'+text+'</div>'+action+'</div>'+decisions+
+ '<div class="smallactions"><button data-history="true">Test history</button><button data-weight="'+w+'">Bodyweight · '+bodyAt(state,w)+' kg</button>'+(active===1&&!hasWork()&&!future?'<button data-assess="1">Edit baseline</button>':'')+'</div>'
+}
+function mapView(){
+ const active=activeStart(state)
+ show('16-week roadmap', '<p>The first three weeks build toward the last target shown. The fourth is a deload. Previews assume a successful review. Your recorded results take priority.</p>'+themes.map(([label,focus],k)=>{
+ const start=k*4+1,blocks=[0,1,2,3].map(offset=>sessionWeek(state,start+offset,true))
+ let rows=''
+ blocks[0].forEach((d,i)=>d.list.forEach((x,j)=>{
+ if(!x.id)return
+ const cells=blocks.map(days=>days[i].list[j])
+ rows+='<div class="maprow"><b>'+d.day+' · '+x.n+'</b><span>'+esc(x.note)+'</span><div>'+cells.map((y,q)=>'<span><small>W'+(start+q)+'</small>'+(y.replaced?'Retest':y.s?y.s+'×'+y.r:y.r)+'</span>').join('')+'</div></div>'
+ }))
+ return '<section class="roaditem"><div class="eyebrow">'+label+' · '+(start>active?'Preview':start===active?'Active':'History')+'</div><h3>'+focus+'</h3><p>'+esc(testScheduleText(state,start+3))+'</p>'+rows+'<button class="wide btn" data-jump="'+start+'">Open weeks '+start+'–'+(start+3)+'</button></section>'
+ }).join(''))
+ document.querySelectorAll('[data-jump]').forEach(x=>x.onclick=()=>{$('#dialog').close();openWeek(x.dataset.jump)})
+}
+function technique(n){
+ if(n==='Box HSPU')return 'Mark your hands and feet. Film the side and rear. Start with shoulders over hands, keep elbows above wrists and press up and back together. If you have to press straight up first, shorten the deficit. The scale reading only helps reproduce the setup.'
+ if(/Wall HSPU|wall HSPU/.test(n))return 'Keep wall contact light. Start at lockout, descend under control and press without kicking or resting on your head. Floor level is an intermediate milestone. Full ROM means shoulders near hand level and a clean return to lockout. Use stable supports, clearance and a safe exit.'
+ if(/planche/i.test(n)&&!n.includes('push-up')&&!n.includes('Bent-arm'))return 'Push the floor away and keep elbows straight. Film from the side. End the timer when the hips drop, elbows bend or lean shortens. Keep hand marks and assistance identical.'
+ if(/lever/.test(n))return 'Use the same leg position and assistance. Keep elbows straight and hips in line with shoulders. End the hold when the hips drop or the lever shortens.'
+ if(/chin-up|pull-up|row/i.test(n))return 'Match grip, implement and range to the test. Start under control, keep legs still and avoid reaching with the neck. For vertical pulls clear the bar cleanly and return to elbow extension. Keep sides matched on unilateral work. Use only a verified installation.'
+ if(/handstand|90°|HSPU|Bent-arm/i.test(n))return 'Keep a reliable exit and clear space. Use the same assistance and stop before the line breaks. Film from the side to compare shoulder position, hip control and depth.'
+ if(/dip/i.test(n))return 'Use stable bars. Control the descent to the same comfortable depth, then press smoothly to full support. Stop if your shoulder position changes.'
+ return 'Use the same starting position, range and tempo every time. Stop before your line or speed changes. Compare a side video of the first and last set.'
+}
+function milestone(s,t,w){
+ const a=bench(s,w,t),e=reviewEvidence(s,t,blockStart(w)+4)
+ if(!a||a.skip)return 'Reintroduce only with a fresh comfortable test.'
+ if(e.pause)return 'Pause this movement. Resolve symptoms before testing again.'
+ if(t.name==='Wall HSPU partials'){
+ const next=wallNext(s,t,a)
+ return wallGuide(s,a.depth??s.c.block)+'. '+(a.full?'Keep this range. Build to three strict reps.':next==null?'Check handle height and lockout clearance in Goal settings before progressing.':e.eligible?'Next review option · '+wallGuide(s,next)+'. Confirm at least two clean reps and normal recovery.':e.qualifying+'/2 qualifying weeks. Record actual reps and depth at 4×2 or 3×3. Confirm the same setup and recovery.')
+ }
+ if(boxDay(t))return 'Complete the top of the range for at least three sets twice with steady speed and normal recovery. Check Box loads before a heavier test.'
+ if(t.name==='Box HSPU')return 'After two recovered sessions of at least three sets at the top of the current block range, review a small secure vest increase if available. Keep wall depth fixed.'
+ if(isWeightedPull({n:t.name}))return 'Aim for +'+ +(bodyAt(s,w)*s.c.target/100).toFixed(2)+' kg for a strict single. Record a clean 5–8 rep set at a known load. Keep the same grip and equipment. Once eight are smooth with normal recovery, test a small increase of 1–2 kg if available. Never infer a fixed-bar max from rings.'
+ if(t.seconds)return 'For a harder leverage trial, first repeat a clean 10-second hold with the same setup on two recovered days. Test one small change in support or position. If you cannot hold four clean seconds, return to the previous variation.'
+ return 'If every set is crisp for two recovered exposures, change one variable at a time. Use Training details and a new baseline when the exercise or assistance changes.'
+}
+function explain(id){
+ const [w,i,j]=id.split('-').map(Number),x=plan(state,w)[i].list[j]
+ const t=movements(state,w).find(t=>t.key===x.key),a=bench(state,w,t)
+ let math=a.max+(t.seconds?' clean seconds':' clean reps')+' on '+esc(a.date)+'. '+(t.seconds?'Hold durations are fractions of a clean timed hold.':'Start with roughly half your clean reps. Sets and rep grouping vary by block.')
+ if(boxDay(t)){const p=boxDose(state,t,w,a,x.stage);math=p.basis+'. Leave two reps in reserve. Build sets before raising reps. '+boxMath(p)}
+ if(isWeightedPull(x)&&a.kg){
+ const b=x.stage>=3?0:x.stage,p=weightedWave(state.c,a,i,b,w,bodyAt(state,w))
+ math='Estimated total max · ('+(a.bw||state.c.kg)+' + '+a.kg+') × (1 + '+a.max+'/30) ≈ '+estimated(a,state.c.kg).toFixed(1)+' kg. '+(recovery(w)||x.stage>=3||x.light?'No added weight for this session.':p.role+' day · '+p.pct+'% of that estimate minus '+bodyAt(state,w)+' kg bodyweight, rounded to '+(state.c.increment||2.5)+' kg increments. '+p.load+'. Use a lower load if needed.')
+ }
+ if(x.model)math=(x.model.applied?'':math+'<br>')+esc(x.model.summary)+'<br>Estimated first-set capacity at the prescribed difficulty · '+x.model.predicted+' reps. See Training review → Performance model.'
+ if(x.modification==='peak')math=esc(x.basis)
+ if(x.stage>=3)math=esc(x.basis)+(x.stage===5?'. One set below the base prescription. Log clean sessions to unlock the next step.':'. Use assistance as needed. Keep the prescribed reserve throughout.')
+ const prev=historyFor(state,t,Math.max(1,w-4),w).filter(r=>r.tr===x.track&&!recovery(r.n)&&!r.a.easy&&!r.a.resumed&&r.a.snapshot?.n===x.n&&(!x.grip||r.a.snapshot?.grip===x.grip)).at(-1)
+ const prior=prev?'W'+prev.n+' · '+(prev.a.actual||'Reps unrecorded')+' · '+prev.v+' · '+prev.a.snapshot.note:'No recent training log for this slot. Use the measured baseline.'
+ const why=x.returning?'Protected return. Record the morning response before your next assisted day.':x.missingWeek?'W'+x.missingWeek+' is still open. Record it or mark the day Rest.':x.light||recovery(w)||x.modification==='peak'?x.basis:x.status||x.reason||themes[phase(w)][2]
+ show(x.n,'<div class="reading"><h3>Week '+w+' · '+(x.s?dose(x):x.r)+'</h3><p>'+esc(x.note)+'</p><h3>Last session on this day</h3><p>'+esc(prior)+'</p><h3>Why this dose?</h3><p>'+esc(why)+'</p><h3>When to progress</h3><p>'+esc(milestone(state,t,w))+'</p><details class="path"><summary>Calculation and planned steps</summary><p>'+math+'</p><p>Planned steps · '+x.steps.map(z=>z.join(' × ')).join(' / ')+'. Repeats, low readiness and deloads can lower today’s dose.</p></details><h3>Technique check</h3><p>'+technique(x.n)+'</p></div>')
+}
+function testHistory(){
+ show('Test history',movements(state).map(t=>'<section class="roaditem"><h3>'+t.name+'</h3><p>'+esc(setupLabel(t))+'</p>'+Object.keys(state.tests).map(w=>{
+ const a=state.tests[w][t.key]
+ if(!a)return ''
+ return '<p>W'+w+' · '+(a.skip?'Skipped':esc(a.date)+' · '+resultLabel(t,a)+' · '+(a.bw||state.c.kg)+' kg BW')+'</p>'
+ }).join('')+'</section>').join('')+'<p>Archived cycles remain in Saved plans. Results are stored in this browser.</p>')
+}
+function setupLabel(t,a){
+ if(isWeightedPull({n:t.name}))return 'Shared pulling benchmark · '+safeGrip(a?.grip)
+ if(t.name==='Wall HSPU partials'&&a?.depth!=null)return a.depth<0?'Hands on supports':'Hands on floor'
+ if(t.name==='Box HSPU'&&a?.vest!=null)return t.setup.split(' · ')[0]
+ return t.setup
+}
+function resultLabel(t,a){
+ if(!a||a.skip)return 'Skipped'
+ return (a.wallSlot?'Wall · '+a.wallDeficit+' cm · ':boxDay(t)||t.wallSlot?'Box · ':'')+(a.kg?'+'+a.kg+' kg × ':'')+a.max+(t.seconds?'s':' reps')+(a.depth!=null?' · '+signedWall(a.depth)+(a.full?' · Full ROM':''):'')+(a.vest!=null?' · '+a.vest+' kg vest':'')
+}
+function guide(){
+ show('Training guide',`<div class="reading"><h3>Start with the exact skill</h3>
+ <p>Choose one push and one pull at most. Only main movements need testing. Planks, rows, shrugs and other supporting work use easy ranges. Use a familiar variation that gives repeatable clean reps. If you only have one rep, make it easier before testing. Match range, grip, support and equipment. A slow or shortened rep ends the test.</p>
+ <h3>Train with a buffer</h3><p>Warm up, then practice two easy sets. Leave the listed number of clean reps in reserve (RIR). Lower under control, then try to move up quickly. For holds, end before your position changes. A faster rep at identical depth is progress. Record that in your log.</p>
+ <h3>Before training</h3><p>Use the readiness control if sleep, soreness or stress affect performance. Light cuts sets and removes accessories. Rest removes that session. Never cram missed work into tomorrow. See More → Recovery for pulling stages.</p>
+ <h3>After each session</h3><p>Log actual reps or seconds and technique. Check joints tomorrow. Slow reps repeat. Missed reps or form loss reduce work. A worse morning, new unusual symptoms or discomfort at 5/10 or above pause related work. Open Recovery before returning. Two comfortable assisted days with morning checks and your explicit confirmation lead to one lighter session. Stop any painful exercise. Seek clinical guidance for persistent or worsening symptoms.</p>
+ <h3>How progress is decided</h3><p>Each training day progresses independently. Two later clean loading weeks on that track clear an isolated setback. Unresolved pauses and missing recovery checks still apply across the lift. The last set is compared with the listed RIR. Zero reserve or missing the buffer by two or more reps calls for a repeat.</p>
+ <p>Box work builds reps, then adds sets in Development. Intensification uses the latest tested load and longer rests. Enable calibrated targets to try one small increase across both box days per block when capacity allows. A reviewed setup change uses that allowance. For harder retests, log all reps and confirm actual load or depth on two qualifying weeks. Forecasts assume clean work. An open session waits for the previous log.</p>
+ <h3>Every fourth week</h3><p>Follow the retest cards in weeks 4, 8 and 16. Week 12 uses logs instead of a test. Two clean weeks allow a volume build. Three flat tests with clean work shift the focus to capacity. Adjustments in two different loading weeks trigger conditioning for that movement. A missed target reduces work. Missing evidence holds progression and worsening symptoms pause the lift. Use the easier work first. When fresh, replace a later session with one benchmark set per priority movement. Split tests across days. Open Review block to enter results or carry forward a setup. Two clean weeks and no unresolved issues allow progression. If you train offline, confirm them at review. For weighted pulling, include both volume and strength work. A recovered retest matching or exceeding the previous result can substitute for missing logs. A decline resets the dose. Repeat when evidence is missing. Repeated stalls are a reason to check video, sleep and setup before adding work.</p>
+ <h3>Choosing a harder variation</h3><p>Use Why this target? for the exact standard. Change one thing at a time. A new skill stage needs a fresh test. Select it in Training details and use Baseline tests. Your old cycle is archived. Use Recovery to change pulling stages without resetting your pressing history. Goal settings holds your station rating and usable wall height. The Pull-up goal keeps strict singles separate from rep tests.</p>
+ <h3>Accessory work</h3><p>Log weight, reps for each set, last-set RIR and your smallest increment. Start at 3 RIR, then 2, then 1 for triceps and delts or 2 for curls and push-ups. Follow recovery overrides. When all sets reach the ceiling at the target reserve with recovery confirmed, the next session adds one increment and restarts the range. Each variation has its own history. Skip optional sets when the priority lift slows. Assistance volume drops in weeks 9–12. On three- and four-day plans, arms and side delts fall on Days 1 and 3. During pulling rehab, skip curls and keep at least 3 reps in reserve on pain-free triceps work.</p>
+ <h3>Where the rules come from</h3><p>Mainente discusses leaving a buffer, monitoring speed, adapting frequency, technical regressions, and testing after lighter work. He illustrates 6×5s, 5×6s and 6×6s for a 10-second planche. His conditioning example concerns one athlete.</p>
+ <p>Dead Strict chooses the 16-week sequence, loading percentages, estimated max formula, dose tables and review thresholds. These are coaching estimates. The published weighted program uses a 6–8 rep test, 5×5, light work and escalating triples. Dead Strict accepts 5–8, uses submaximal targets and avoids failed triples.</p>
+ <h3>Read the original material</h3>`+[
+['https://www.gornation.com/blogs/calisthenics-and-street-workout-interviews/alessandro-mainente-interview','Mainente interview · programming and athletes'],
+['https://umbertomiletto.com/vuoi-migliorare-il-massimale-nelle-trazioni-ecco-come-fare/','Weighted pull-up example · Italian'],
+['https://www.gymnasticbodies.com/forum/topic/37033-could-you-please-form-check-the-box-handstand-pushup','Box HSPU technique discussion'],
+['https://skepticaldragoon.it/2017/08/21/3245/','Frequency and volume interview · Italian'],
+['https://www.alessandromainente.it/trazioni-alla-sbarra/','Mainente’s pull-up guide · Italian']
+].map(([u,n])=>'<a href="'+u+'" target="_blank" rel="noopener noreferrer">'+n+'</a>').join('')+'</div>')
+}
+function weigh(w){
+ show('Weekly bodyweight','<form id="mass"><p>Use your weekly average. This updates unlogged weighted targets from week '+w+' onward, until the next weigh-in. Your original test weight stays fixed.</p><label>Bodyweight in kg<input name="bw" type="number" step=".1" min="30" max="250" required value="'+bodyAt(state,w)+'"></label><button class="primary wide">Save weight</button></form>')
+ $('#mass').onsubmit=e=>{e.preventDefault();(state.weighIns??={})[w]=+e.target.elements.bw.value;persist();$('#dialog').close();render()}
+}
+function focusChoices(t,v){
+ const keys=t.seconds?['none','line','support']:['none','line','speed','range',...(/HSPU|dip|push-up/i.test(t.name)?['bottom']:[])]
+ return '<label>Technique priority<select name="focus">'+keys.map(k=>opt(k,focusOptions[k],v.focus||'none')).join('')+'</select></label>'
+}
+function reconcileBenchmark(s,end,i,t,mode,result){
+ const id=end+'-'+i,logged=s.benchmarks?.[id]
+ if(mode!=='test'){
+  if(logged)s.benchmarks[id]={week:end,day:logged.day,mode,skip:true,confirmed:false,change:false,point:null}
+  return
+ }
+ if(result)(s.benchmarks??={})[id]=benchmarkRecord(s,t,end,{...result,day:logged?.day,confirmed:true},logged)
+}
+function updateReviewVests(cards,items,tests){
+ // Only active fresh tests reserve the change. Preserve typed values
+ // while a conflicting selection temporarily lowers the maximum.
+ cards.forEach((card,i)=>{
+  const box=card.querySelector('.reviewVest')
+  if(!box)return
+  const locked=items.some((t,j)=>i!==j&&tests[t.key]?.change)
+  box.querySelector('[name="vest"]').max=locked?box.dataset.base:box.dataset.cap
+  box.querySelector('.vestHint').hidden=locked
+  box.querySelector('.vestLock').hidden=!locked
+ })
+}
+function reviewBlock(start){
+ const s=state,c=s.c,items=movements(s,start-1),finish=start===17,condition=start===13
+ const end=start-1,weakChoices=new Map()
+ const storage='review-'+start+JSON.stringify(c)+JSON.stringify(s.tests),drafts=read(storage,{})
+ const today=localDate()
+ items.forEach((t,i)=>{
+ const logged=s.benchmarks?.[end+'-'+i]
+ if(logged)drafts[i]=logged
+ })
+ const old=items.map(t=>bench(s,end,t))
+ const evidence=items.map(t=>reviewEvidence(s,t,start))
+ const title=finish?'Close this cycle':'Prepare weeks '+start+'–'+(start+3)
+ const formIntro=condition?'Each lift gets its own route from weeks 9–12. Check the recommendation below each movement. Keep your last benchmarks and retest in week 16.':'Results logged in week '+end+' are filled in below. Confirm recovery before using a new result. For any remaining tests, take one clean set while fresh. Use two warm-up sets, rest 3–5 minutes and stop before form or speed breaks down. If you trained offline, select that option under Next step. Spread tests over separate days. Carry forward a result if you are not ready.'
+ const html=items.map((t,i)=>{
+ const a=old[i],e=evidence[i],v=drafts[i]||{},pull=isWeightedPull({n:t.name})
+ const transition=canSwitch(s,t,start),locked=(pull&&s.peaks?.[start-4]?.key===t.key)||e.pause||e.pending||e.failed||e.slow||condition||!!transitionRule(s,t,start)&&transitionRule(s,t,start).action!=='Capacity'
+ const depth=t.name==='Wall HSPU partials'?(a?.depth??c.block):null
+ const vest=boxDay(t)?boxVest(c,t,a):null
+ const nextDepth=wallNext(s,t,a),change=e.eligible&&!locked&&nextDepth!=null&&!wallLimitConflict(s,t,a)
+ const h=historyFor(s,t,start-4,start)
+ return '<section class="testitem"><h3>'+t.name+'</h3><span class="detail">'+esc(setupLabel(t,a))+' · '+resultLabel(t,a)+'</span><p>'+e.clean+' clean of '+e.total+' logged work sessions. '+e.msg+'</p>'+
+ (h.length?'<details class="path"><summary>Training log</summary>'+h.map(({n,a,v})=>'<p>W'+n+' · '+v+' · '+esc(a.actual||a.snapshot&&dose(a.snapshot)||'No reps recorded')+' '+esc(a.speed||'')+' '+esc(a.notes||'')+'</p>').join('')+'</details>':'')+
+ (locked?'':focusChoices(t,v))+'<label>Next step<select name="mode">'+(e.pause?'<option value="keep">Pause until cleared</option>':(a&&!a.skip?'<option value="keep">Keep current test</option>':'')+((!locked||condition&&!e.pause&&!e.pending&&!e.failed&&!e.slow)&&!e.good&&a&&!a.skip&&!finish?'<option value="offline">Confirm training done offline</option>':'')+(!locked?'<option value="test">Enter a fresh test</option>':'')+(transition?'<option value="wall">Switch to tested wall deficit</option>':'')+'<option value="skip">Skip this movement</option>')+'</select></label>'+
+ '<label class="field offline" hidden><input type="checkbox" name="offline" required>I completed two clean weeks with reserve, steady speed and normal recovery, including both volume and strength where scheduled.</label>'+
+ (transition?transitionFields(t,today,a):'')+
+ '<div class="fresh" hidden><p>'+testCue(t)+'</p>'+
+ (vest!=null?boxField(s,t,end,a,v,e.eligible&&!locked,true):'')+
+ (change?'<label class="field"><input type="checkbox" name="change">Use '+wallGuide(s,nextDepth)+' after a successful test</label>':'')+
+ (depth!=null?romField(v,a):'')+
+ '<div class="testfields"><label>Clean '+(t.seconds?'seconds':'reps')+(pull?' (5–8)':'')+'<input type="number" name="max" min="'+(pull?5:t.seconds?4:2)+'" max="'+(pull?8:t.seconds?600:100)+'" step="1" value="'+esc(v.max||'')+'" required></label>'+
+ gripField(t,v.grip||a?.grip)+(t.weighted?'<label>Added kg<input name="kg" type="number" min=".25" max="200" step=".25" value="'+esc(v.kg||a?.kg||'')+'" required></label>':'')+
+ '<label>Date<input type="date" name="date" required min="'+(a?.date||'2000-01-01')+'" max="'+today+'" value="'+esc(v.date||today)+'"></label></div>'+
+ testReserveField(s,t,a,v)+'<label class="field"><input type="checkbox" name="confirmed" required>Clean technique and normal recovery the next morning</label></div><div class="result"></div></section>'
+ }).join('')
+ $('#program').innerHTML='<form class="card assessment" id="review"><div class="line"><h2>'+title+'</h2><button class="square" type="button" id="cancel" aria-label="Close review">'+ic('close')+'</button></div><p>'+formIntro+'</p>'+blockBrief(s,end-3)+'<label>Current bodyweight (kg)<input type="number" step=".1" min="30" max="250" required name="bw" value="'+esc(drafts.bw||bodyAt(s,end))+'"></label>'+html+'<div id="weakReview"></div><p class="caution" role="alert" hidden id="reviewError"></p><button class="primary wide">'+(finish?'Archive and start next cycle':'Generate next block')+'</button></form>'
+ const form=$('#review'),cards=[...form.querySelectorAll('.testitem')]
+ cards.forEach((card,i)=>{
+ const m=drafts[i]?.mode,select=card.querySelector('[name="mode"]')
+ if([...select.options].some(o=>o.value===m))select.value=m
+ const change=card.querySelector('[name="change"]')
+ if(change)change.checked=!!drafts[i]?.change
+ card.querySelector('[name="confirmed"]').checked=!!drafts[i]?.confirmed
+ })
+ function compute(submitting=false){
+ const bw=+form.elements.bw.value,store={bw},tests={},reviews={},confirmed={}
+ let changes=0
+ cards.forEach((card,i)=>{
+ const get=n=>card.querySelector('[name="'+n+'"]'),t=items[i],a=old[i],mode=get('mode').value
+ const switching=mode==='wall',fresh=mode==='test'||switching,box=card.querySelector('.fresh'),out=card.querySelector('.result')
+ card.querySelector('.offline').hidden=mode!=='offline'
+ get('offline').disabled=mode!=='offline'
+ box.hidden=!fresh||switching
+ box.querySelectorAll('input,select').forEach(x=>x.disabled=box.hidden)
+ const wall=card.querySelector('.switchWall');if(wall){wall.hidden=!switching;wall.querySelectorAll('input').forEach(x=>x.disabled=!switching)}
+ const r={max:+get('max').value,date:get('date').value,bw,testRir:switching?null:get('testRir')?.value}
+ if(get('grip'))r.grip=get('grip').value
+ if(t.weighted)r.kg=+get('kg').value
+ if(t.name==='Wall HSPU partials'){
+  r.depth=get('change')?.checked?wallNext(s,t,a):a?.depth??c.block
+  r.full=!!get('full')?.checked
+  if(r.depth<0)r.handHeight=c.handHeight
+ }
+ if(boxDay(t))r.vest=+get('vest').value
+ if(a?.wallSlot){r.wallSlot=a.wallSlot;r.wallDeficit=a.wallDeficit}
+ if(switching){delete r.vest;Object.assign(r,{wallSlot:boxDay(t),wallDeficit:parseFloat(t.setup),date:get('wallDate').value,max:+get('wallMax').value})}
+ r.change=switching||!!get('change')?.checked||r.vest>boxVest(c,t,a)
+ if(fresh&&r.change)changes++
+ if(mode==='test'&&get('confirmed').checked&&get('max').validity.valid&&get('max').value)confirmed[t.key]=r
+ const focus=get('focus')?.value||'none'
+ store[i]={...r,mode,focus}
+ const test=fresh?r:mode==='skip'?{skip:true}:a
+ if(fresh||mode==='skip')tests[t.key]=test
+ const decisionFor=decision(s,t,start,fresh||mode==='skip'?test:null)
+ if(condition&&mode==='skip'&&!evidence[i].pause)Object.assign(decisionFor,{action:'Skip',reason:'Excluded from this block.'})
+ if(condition&&mode==='offline'&&decisionFor.action==='Hold'&&!transitionRule(s,t,start))Object.assign(decisionFor,{stage:0,action:'Build',reason:'Two clean weeks confirmed in this review. Rebuild from the latest test.'})
+ if(mode==='offline'&&decisionFor.action==='Repeat'&&!evidence[i].pause&&!evidence[i].failed&&!evidence[i].slow&&!evidence[i].pending){
+ decisionFor.stage=Math.min(2,phase(start),decisionFor.stage+1)
+ decisionFor.action='Advance'
+ decisionFor.reason='Two clean weeks confirmed in the block review. Keep the tested setup.'
+ }
+ if(finish&&!['Condition','Hold','Capacity','Transition','Reduce'].includes(decisionFor.action)){
+ decisionFor.stage=0
+ if(!decisionFor.action.match(/Pause|Skip|Reduce/)){decisionFor.action='Reset';decisionFor.reason='Rebuild clean volume with the latest benchmark.'}
+ }
+ decisionFor.focus=focus
+ reviews[t.key]=decisionFor
+ if(switching&&!get('wallMax').validity.valid){out.textContent='Meet the wall benchmark or keep the current box test.';return}
+ if(fresh&&(!get('max').validity.valid||t.weighted&&!get('kg').validity.valid)){out.textContent='Enter a clean result to calculate the next prescription.';return}
+ const {action,reason,delta,stage}=decisionFor
+ let sample=''
+ if(test&&!test.skip&&action!=='Pause'){
+ sample=t.tracks.map(tr=>{
+ const i=+tr.split('-')[0],p=phaseWork(s,t,start,i,test,stage),x=p.steps[0]
+ return '<br>'+bundle(s,1)[i].day+' · '+(action==='Reduce'?Math.ceil(x[0]/2):x[0])+' × '+x[1]+' · '+(action==='Reduce'?'Easier variation':esc(p.note))
+ }).join('')
+ }
+ out.innerHTML='<b>'+action+(delta!=null?' · '+(delta>0?'+':'')+delta+(t.weighted?' kg estimated total':t.seconds?'s':' reps'):'')+'</b><br>'+esc(reason)+sample
+ })
+ updateReviewVests(cards,items,tests)
+ write(storage,store)
+ const preview=weakReview(s,start-4,reviews,confirmed)
+ if(!submitting)bindWeakPanel($('#weakReview'),s,start-4,preview,weakChoices)
+ return {bw,tests,reviews,changes,preview}
+ }
+ form.oninput=e=>{
+ const card=e.target.closest('.testitem')
+ if(card&&['wallMax','wallDate'].includes(e.target.name))card.querySelector('[name="wallOk"]').checked=false
+ if(card&&['change','full','vest','kg','grip','date','max','testRir'].includes(e.target.name))card.querySelector('[name="confirmed"]').checked=false
+ compute()
+ };compute()
+ $('#cancel').onclick=()=>{render();$('#program').scrollIntoView()}
+ form.onsubmit=e=>{
+ e.preventDefault()
+ const {bw,tests,reviews,changes,preview}=compute(true)
+ const fail=msg=>{const err=$('#reviewError');err.hidden=false;err.textContent=msg}
+ if(Object.keys(s.imported||{}).some(k=>parseInt(k)>end-4&&parseInt(k)<=end))return fail('Close the review and check or dismiss the synced results first.')
+ if(facts(s,start-4,start-1).some(r=>!r.a.joints)||evidence.some(e=>e.pending))return fail('Complete the pending morning checks before generating a new block. Close this review and use Morning check.')
+ if(Object.values(tests).some(a=>a.wallSlot&&a.change&&!Object.entries(tests).some(([k,v])=>v===a&&reviews[k]?.action==='Transition')))return fail('Keep the box day until the wall test and recovery criteria are met.')
+ if(items.some(t=>isWeightedPull({n:t.name})&&tests[t.key]?.kg&&(!pullAllowed({...s,c:{...c,stationKg:c.stationKg}},end,tests[t.key].kg)||bw+tests[t.key].kg>c.stationKg)))return fail('Check station rating in Goal settings before recording this load.')
+ if(Object.values(tests).some(a=>a.full&&a.depth>=0))return fail('Confirm shoulder-level range only on a measured deficit setup.')
+ if(changes>1)return fail('Change just one setup per block. Choose one wall transition, depth increase or heavier box test.')
+ if(items.some(t=>boxDay(t)&&tests[t.key]&&!tests[t.key].skip&&!vestAllowed(s,tests[t.key].vest)))return fail('Choose a vest within your equipment limit.')
+ if(items.some(t=>isWeightedPull({n:t.name})&&tests[t.key]&&!tests[t.key].skip&&!tests[t.key].grip))return fail('Select the tested grip for weighted pulls.')
+ let prepared
+ try{
+  prepared=prepareBlockReview(s,start,items,cards.map(card=>card.querySelector('[name="mode"]').value),{bw,tests,reviews,preview},weakChoices)
+ }catch(err){return fail(err.message||'Check the selected trials before submitting.')}
+ if(finish&&!archiveCurrent(prepared.archive))return
+ state=prepared.next
+ if(finish)draft={...state.c}
+ write(storage,{});go();toast('Your next four weeks are ready')
+ }
+ paintScreen();window.scrollTo(0,0)
+}
+
+function transitionFields(t,today,a){
+ const min=boxDay(t)==='volume'?7:3
+ return '<div class="switchWall" hidden><p>Use a separate fresh day after a comfortable progression to '+esc(t.setup.split(' · ')[0])+'. Only enter a completed back-to-wall test at this exact deficit with stable supports, full lockout clearance and a safe exit. Stop before grinding. Keep the box if you cannot meet the standard.</p><label>Clean wall reps · at least '+min+'<input name="wallMax" type="number" min="'+min+'" max="100" step="1" required></label><label>Wall test date<input name="wallDate" type="date" min="'+esc(a.date||'2000-01-01')+'" max="'+today+'" required></label><label class="field"><input type="checkbox" name="wallOk" required>Same deficit, strict reps, safe setup and normal next-morning recovery</label></div>'
+}
+
+// Prepare the entire transaction off-state, including benchmark reconciliation
+// and week-16 key remapping. No live state or saved archive changes on failure.
+function prepareBlockReview(current,start,items,modes,result,weakChoices){
+ const s=structuredClone(current),{bw,tests,reviews,preview}=structuredClone(result)
+ const c=s.c,end=start-1,finish=start===17,aliases={}
+ let next=s
+ s.benchmarks??={}
+ modes.forEach((mode,i)=>reconcileBenchmark(s,end,i,items[i],mode,tests[items[i].key]))
+ if(finish){
+ s.athleteMemory=structuredClone(preview.memory)
+ const base={}
+ for(const t of items){
+ const a=tests[t.key]||bench(s,end,t)
+ if(a){const {week,...v}=a;base[t.key]={...v,bw:v.bw||c.kg}}
+ }
+ const renewed={...c,kg:bw,returnStep:returnStepAt(s,16),...(s.pullStart?{rehab:false,q:3}:{})}
+ const renewedItems=movements({c:{...c,...(s.pullStart?{rehab:false,q:3}:{})},logs:{}})
+ for(const t of renewedItems){
+ const test=base[t.key];if(!test)continue
+ if(test.depth!=null)renewed.block=Math.max(0,test.depth)
+ if(test.vest!=null)renewed[boxDay(t)==='strength'?'vest':'volumeVest']=test.vest
+ }
+ const nextItems=movements({c:renewed,logs:{}})
+ renewedItems.forEach((t,i)=>{
+ const next=nextItems[i]?.key
+ if(!next) return
+ if(t.key!==next){
+ aliases[t.key]=next
+ base[next]=base[t.key];delete base[t.key]
+ reviews[next]=reviews[t.key];delete reviews[t.key]
+ }
+ })
+ next={c:renewed,...carryRecovery(s),singles:s.singles,boxSetup:s.boxSetup,...carryModels(s),accessories:carryAccessories(s),week:1,checks:{},logs:{},tests:{1:base},reviews:{1:reviews}}
+ s.athleteMemory=structuredClone(next.athleteMemory)
+ }else{
+ s.tests[start]=tests
+ ;(s.reviews??={})[start]=reviews
+ ;(s.weighIns??={})[start]=bw
+ s.week=start
+ }
+ weakCommit(next,finish?1:start,preview,weakChoices,aliases)
+ return {next,archive:finish?s:null}
+}

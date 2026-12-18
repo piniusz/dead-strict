@@ -1,0 +1,50 @@
+# Setform coaching rules
+
+## Daily use
+
+Use the day card for your live prescription. The four-week table, multi-week exports and Liftosaur block sync assume successful work in future weeks. An unlogged exposure holds live progression and the single-week export. Accessory eligibility uses the two most recent loading weeks. A normal deload preserves that evidence. Mark a missed day Rest. Log every set, then return for the next-morning check.
+
+Open **Why this target?** for the last session in that slot, the reason for the dose, and what earns the next step. Open **Training review** for trends, interventions, volume, test history and optional changes to the performance model. Estimates start in advice mode. Model confidence and strength confidence describe different evidence.
+
+## Pressing
+
+- Keep wall, shallow box and deep box results separate. A scale reading can help reproduce the setup. It cannot certify transfer to a wall rep.
+- For floor-supported hands, enter the head target height. To work below the hands after reaching floor level, first enter stable hand height and your actual usable deficit in Goal settings. Zero leaves the floor as the limit. A 10 cm hand height with a 9 cm head target gives a 1 cm deficit.
+- For a deeper trial, confirm the setup, actual depth and at least 4×2 or 3×3 on two clean loading weeks, plus normal recovery. Reviews can offer one extra centimetre. Week 12 has no fresh tests. Use the full-ROM checkbox only when the shoulders reach hand level with a strict return to lockout. Three consecutive reps there are the first milestone.
+- For a heavier box test, record the load, including 0 for bodyweight, and at least three top-of-range sets on two qualifying weeks. An enabled model can make a small initial calibration trial if the baseline is above range. The two days share one automatic increase allowance per block. A reviewed setup change also uses the allowance. Adjustable vests have an absolute limit. Fixed mode uses the tested vest and disables automatic vest changes.
+- Keep repeatable foot position, hand spacing, support and bottom target notes in Goal settings. A changed setup makes previous observations less useful. Leave setup confirmation empty when support differs.
+
+## Return to pulling
+
+- Recovery offers a prescribed routine, cable work, assisted rings, assisted bar and bodyweight stages. Use only a stage within your care plan. Going forward is a deliberate decision. Stage changes start in an open week and preserve existing logs.
+- The planner pauses related work on new unusual symptoms, discomfort of 5/10 or more, or a worse morning. This threshold is a conservative software choice. It does not establish a safe pain level. Stop provocative training and seek an individual assessment if symptoms persist or worsen.
+- After a symptom pause, record a cleared assisted return, then a second comfortable day with recovery confirmed. Deliberately release the hold in Recovery. Weighted pulling requires additional unloaded re-entry work before weight returns. Extra arm work stays on hold during that process.
+- Confirm a combined working limit for the installed station. Enter 0 while unknown. A 100 kg athlete adding 75 kg requires 175 kg combined mass. A nominal rating alone cannot confirm a particular installation.
+- Use one recent 5–8 rep benchmark for the exact grip. A ring estimate cannot prove an overhand bar goal. The optional single preparation replaces a regular pulling retest in an eligible block. Record actual reps and load and confirm each setup. A strict single has a separate history and never replaces your working baseline.
+
+## Verification
+
+Run the following from the source directory with Node.js 22 or later. These simulations do not need a Liftosaur key.
+
+```sh
+bash scripts/build.sh
+node scripts/validate-artifact.mjs
+node scripts/test-storage.mjs
+node scripts/test-sync.mjs
+node scripts/review.cjs . --strict
+node scripts/test-coaching.cjs
+node scripts/test-track.cjs
+node check.cjs
+```
+
+The 17-case runner preserves the review scenarios from 7d2e393. Loaded examples now specify a synthetic verified station, and the positive deload control supplies measured depth and a confirmed setup. The additional coaching tests check missing evidence, actual recovery decisions, the station and grip holds, peak preparation, a new cycle, return-stage limits, the floor-to-deficit transition and assistance volume. All values in these tests are fictional.
+
+Liftosaur gets a snapshot of the program. It cannot apply later Setform decisions by itself. When you see **Update due**, review the changes in Liftosaur sync before using the linked copy.
+
+## Track a workout
+
+Open a day in the active block and select Start workout. Tap each checkmark after completing the set. Adjust the suggested values to what you did. The lower end of a range is prefilled. For holds, tap Start and wait through five seconds of prep. Stop & log records the elapsed hold. Use the Plan button to leave a local draft and Resume to continue on this device.
+
+On modeled lifts, tap first-set RIR during rest. First-set 5+ uses the existing unknown-or-5+ category, excluded from fitting. Last-set RIR is optional but accessory increases require it. Mixed loads are preserved in notes, with no automatic accessory increase. For a missed target, check the sets you did and save. Completely unchecked exercises stay open. Easy practice marked timer only has no progression record.
+
+Finish saves the session once. A pending benchmark needs next-day confirmation from its retest card. For ordinary workouts, use the next day's morning banner to clear all exercises or identify those with worse symptoms. The full log remains available on each Plan card. Drafts are local and do not sync across devices. Keep one workout tab open. Timers use the device clock and catch up after backgrounding. Audio, vibration and screen wake depend on browser support and permissions.

@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Dead Strict • Calisthenics</title><link rel="stylesheet" href="style.css"><meta name="theme-color" content="#146b4e"><link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"><link rel="icon" href="/icon192.png" sizes="192x192" type="image/png"><link rel="stylesheet" href="lab.css"></head>
+<body><header><nav class="wrap"><div class="brand"><svg viewBox="0 0 42 32" width="40" fill="currentColor"><path d="M0 29 10 5h9L9 29zm13 0L23 5h9L22 29zm13 0 7-17h9l-7 17z"/></svg>Dead Strict</div><div id="dock" role="navigation" aria-label="Main"></div><button id="cloud" class="btn"><span class="dot"></span><span id="cloudLabel" aria-live="polite">Set up cloud sync</span></button><button class="avatar" id="profile" aria-label="Training profile">MK</button></nav></header>
+<main class="wrap"><section id="formLab" data-page="lab" hidden></section><div data-page="train" id="trackHome"></div>
+<section id="empty" hidden><h1 id="emptyTitle"></h1><p>Complete your baseline to unlock your schedule and training insights.</p><button class="primary wide" data-view="train">Go to baseline</button></section>
+<section data-page="baseline"><section class="hero"><div><div class="eyebrow">GET STARTED</div><h1>Find your baseline</h1><button class="btn" data-view="more">Edit goals</button></div><img src="athlete.svg" alt=""></section></section>
+<div class="layout"><aside data-page="more"><h1>More</h1><div class="tools"><button id="saved" class="btn">Saved plans</button><button id="guide" class="btn">Training guide</button><button id="install" class="btn" hidden>Install Dead Strict</button></div><div id="quickSettings" class="tools"><button id="quickRecovery" class="btn">Recovery</button><button id="quickGoals" class="btn">Goal settings</button></div><form id="setup" class="card"><h2><i data-icon="settings"></i>Plan settings</h2>
+<div id="goals"></div>
+<fieldset><legend>Training days per week</legend><div class="switch" id="freq"></div></fieldset>
+<button type="button" class="wide subtle" id="details"><i data-icon="tune"></i>Training details<i data-icon="next"></i></button>
+<div id="error" role="alert"></div>
+<button class="wide primary" id="generate"><i data-icon="bolt"></i>Generate plan</button>
+</form>
+</aside><section id="program" aria-label="Generated plan"></section></div>
+<section data-page="progress" id="stats"><div id="numbers"></div><button class="primary wide" id="insights">Training review</button></section><footer>Dead Strict &nbsp; / &nbsp; Calisthenics planner <span>Device cache · Private cloud sync is optional.</span></footer></main>
+<dialog id="track" aria-label="Track workout"></dialog><dialog id="dialog"><div id="modal"></div></dialog><div id="toast" role="status"></div>
+<script src="engine.js"></script><script src="coach.js"></script><script src="workouts.js"></script><script src="integrations.js"></script><script src="sync.js"></script><script src="pathways.js"></script><script src="track.js"></script><script src="navigation.js"></script><script src="app.js"></script><script src="cloud.js"></script><script src="review.js"></script><script type="module" src="lab.js"></script></body></html>

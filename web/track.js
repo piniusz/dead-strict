@@ -1,0 +1,397 @@
+// The draft stays on this device. Only finished records enter the plan.
+let live=null,trackClock,trackWake,trackAudio
+const liveKey='live-workout'
+function trackOpen(s,w,i,x,j){
+ const id=w+'-'+i+'-'+j
+ return x.s>0&&!x.untested&&!x.paused&&!x.optionalOff&&!x.replaced&&!s.checks[id]&&!s.logs[id]&&!s.imported?.[id]
+}
+function trackTests(s,d){
+ const ready=d.benchmarks.filter(b=>!b.reason&&!b.record&&!s.imported?.[b.id])
+ const regular=ready.filter(b=>!b.separate)
+ if(regular.length)return regular
+ // Extra tests stay on a separate fresh day, as on the Plan card.
+ if(d.benchmarks.some(b=>b.record?.date===localDate()&&!b.record.skip))return []
+ return ready.slice(0,1)
+}
+function trackButton(d,w,i){
+ if(blockStart(w)!==activeStart(state)||state.readiness?.[w+'-'+i]==='rest')return ''
+ if(!d.list.some((x,j)=>trackOpen(state,w,i,x,j))&&!trackTests(state,d).length)return ''
+ const draft=read(liveKey,null)
+ return '<button class="primary wide launch" data-track="'+i+'">'+(draft?.w===w&&draft.i===i?'Resume':'Start')+' workout</button>'
+}
+function trackItems(s,w,i){
+ const d=sessionWeek(s,w)[i],cards=[]
+ if(blockStart(w)!==activeStart(s)||s.readiness?.[w+'-'+i]==='rest')return cards
+ function add(x,id,b){
+  const t=b?.t,a=b?.a,box=x.n==='Box HSPU'
+  const wall=t?.name==='Wall HSPU partials'
+  const depth=wall||x.model?.kind==='depth'||a?.wallSlot
+  const val=b?(wall?Math.abs(a.depth??s.c.block):a.wallSlot?a.wallDeficit:box?boxVest(s.c,t,a):a.kg||0):Math.abs(x.model?.next??x.loadKg??loadOn(x))
+  const prior=(b||id===null)?null:Object.entries(s.logs).filter(([k,z])=>parseInt(k)<w&&k.slice(k.indexOf('-'))===id.slice(id.indexOf('-'))&&z.snapshot?.n===x.n).sort(([k],[m])=>parseInt(m)-parseInt(k))[0]
+  const recentStep=x.slot&&Object.values(s.logs).filter(z=>z.aux&&z.snapshot?.n===x.n&&z.loadStep).sort((a,b)=>String(b.loggedAt).localeCompare(String(a.loggedAt)))[0]?.loadStep
+  const last=prior?.[1],step=depth?1:box?s.c.vestStep||2.5:isWeightedPull(x)?s.c.increment||2.5:+recentStep||1
+  const target=parseInt(x.r)||1
+  const next=wall&&b.eligible&&!Object.entries(s.benchmarks||{}).some(([k,r])=>parseInt(k)===w&&r.change)?wallNext(s,t,a):null
+  const cap=b&&box?boxTrial(s,t,w,a,b.eligible).cap:null
+  const unit=depth?(wall?(a.depth??s.c.block)>=0:x.model?.partial)?'Target cm':'Deficit cm':'kg'
+  const previous=b?resultLabel(t,a):last?'W'+parseInt(prior[0])+' · '+(last.actual||dose(last.snapshot))+(depth&&last.modelValue!=null?' at '+last.modelValue+' cm':last.actualLoad?' at '+last.actualLoad+' kg':''):''
+  cards.push({x,id,b,unit,step,depth:!!depth,previous,target,val,next,cap,timed:String(x.r).endsWith('s'),rows:Array.from({length:x.s},()=>({reps:target,value:val,done:false})),f:{}})
+ }
+ const tests=trackTests(s,d)
+ tests.forEach((b,j)=>add({n:b.t.name,note:(b.separate?'Separate fresh day · ':'')+b.setup,s:1,r:b.a.max+(b.t.seconds?'s':''),rest:j<tests.length-1?9:5},b.id,b))
+ d.list.forEach((x,j)=>{if(trackOpen(s,w,i,x,j))add(x,w+'-'+i+'-'+j)})
+ d.practice.forEach(x=>add(x,null))
+ return cards
+}
+function trackSignature(cards){
+ return JSON.stringify(cards.map(({id,x,b,val,cap,next})=>[id,x.n,x.s,x.r,x.note,x.rir,x.modification,x.model?.key,x.testKey,x.handHeight,x.grip,x.boxSetup,b?.a,val,cap,next]))
+}
+function trackFeedback(c,date){
+ const {x,f}=c,rows=c.rows.filter(r=>r.done),first=rows[0]
+ if(!first)return
+ if(rows.some(r=>!Number.isInteger(r.reps)||r.reps<0||!Number.isFinite(r.value)||r.value<0||r.value>(c.depth?60:300)))throw Error(x.n+' · Check reps, load or depth.')
+ const mixed=rows.some(r=>r.value!==first.value)
+ const complete=rows.length>=x.s&&rows.slice(0,x.s).every(r=>r.reps>=c.target)
+ const a={workoutDate:date,actual:rows.map(r=>r.reps).join(', '),complete:complete?'yes':'no',joints:'',form:f.form?'no':'yes',speed:f.slow?'Slower':'Similar',slow:f.slow?'yes':'no',lastRir:f.last||'',location:f.pain?f.location:'',sticking:f.stick?f.point||'':'',notes:[f.changed&&f.note,mixed&&'Per set · '+rows.map(r=>r.value).join(', ')+' '+c.unit].filter(Boolean).join(' · ')}
+ if(c.depth)a.modelValue=String(first.value)
+ else a.actualLoad=mixed&&x.slot?'':String(first.value)
+ if(x.slot)a.loadStep=String(c.step)
+ if(x.model)a.firstRir=f.first||''
+ if(!f.changed&&!mixed&&!f.form&&(x.model||x.n==='Box HSPU'||x.modification==='peak'))a.standardSet='on'
+ if(f.slow&&f.cleanFirst&&x.model)a.cleanFirst='on'
+ if(x.rehab||x.returning)a.supportUsed=f.note||''
+ if(f.pain){
+  if(!f.location||!f.painScore)throw Error(x.n+' · Select a joint and discomfort score.')
+  a.side=f.side||'Unspecified';a.discomfort=f.painScore
+  if(f.unusual)a.unusual='on'
+ }
+ return feedbackRecord(x,a)
+}
+function trackBenchmark(s,c,date,w){
+ const {b,f}=c,{t,a}=b,{value,reps}=c.rows[0]
+ if(date<a.date||!Number.isInteger(reps))throw Error('Check the test date and enter whole reps or seconds.')
+ const r={date,max:reps,mode:'test',confirmed:false,change:false,testRir:modelSpec(s,t,a)?f.test||'':null}
+ if(reps<(b.weighted?5:t.seconds?4:2)||reps>(b.weighted?8:t.seconds?600:100))throw Error(t.name+' · Check the test range or uncheck this set and skip the test in Plan.')
+ if(t.weighted){
+  if(value<.25||value>200||value%0.25||b.weighted&&(!a.grip||!pullAllowed(s,w,value)))throw Error('Check the tested grip, load and station limit.')
+  r.kg=value
+  if(b.weighted)r.grip=a.grip
+ }
+ if(boxDay(t)){
+  if(value>c.cap||value%0.25||!vestAllowed(s,value))throw Error('Check vest limit · Maximum '+c.cap+' kg.')
+  r.vest=value;r.change=value>c.val
+ }
+ if(a.wallSlot){r.wallSlot=a.wallSlot;r.wallDeficit=a.wallDeficit}
+ if(t.name==='Wall HSPU partials'){
+  r.change=!!f.deeper&&c.next!=null;r.depth=r.change?c.next:a.depth??s.c.block
+  r.full=!!f.full&&r.depth<0
+  if(r.depth<0)r.handHeight=s.c.handHeight
+ }
+ return benchmarkRecord(s,t,w,r)
+}
+function trackResult(s,d){
+ const out=structuredClone(s)
+ let changes=Object.entries(s.benchmarks||{}).filter(([k,b])=>parseInt(k)===d.w&&b.change).length
+ let saved=0
+ for(const c of d.cards){
+  if(!c.rows.some(r=>r.done))continue
+  if(c.b){
+   const r=trackBenchmark(s,c,d.date,d.w)
+   if(r.change&&++changes>1)throw Error('Use just one harder setup at review.')
+   saveBenchmark(out,c.id,c.b,d.w,r)
+  }else if(c.id){
+   if(c.x.id||c.x.auxId)saveExercise(out,c.id,trackFeedback(c,d.date))
+   else out.checks[c.id]=c.rows.every(r=>r.done)&&c.rows.length>=c.x.s
+  }else continue
+  saved++
+ }
+ if(!saved)throw Error('Check off at least one working set or test.')
+ return out
+}
+function morningGroups(s,today){
+ const days={}
+ for(const [id,a] of Object.entries(s.logs||{})){
+  const day=a.workoutDate||a.date||a.loggedAt?.slice(0,10)
+  if(!a.joints&&day&&day<today)(days[day]??=[]).push(id)
+ }
+ return days
+}
+function morningResult(s,date,flags={}){
+ const out=structuredClone(s)
+ for(const id of morningGroups(s,localDate())[date]||[]){
+  const a=out.logs[id],f=flags[id]
+  a.joints=f?'worse':'ok'
+  if(f){
+   a.location=f.location;a.side=f.side;a.discomfort=f.discomfort
+   if(f.unusual)a.unusual='on'
+  }
+  a.updatedAt=new Date().toISOString()
+ }
+ return out
+}
+function trackCommit(next){
+ const prior=state
+ state=next
+ if(persist())return true
+ state=prior
+ alert('Could not save. Check device storage and cloud status before retrying.')
+ return false
+}
+function renderTrackHome(){
+ const host=$('#trackHome'),d=read(liveKey,null)
+ host.innerHTML=(d?'<div class="morning"><b>Workout in progress · W'+Number(d.w)+' · Day '+(Number(d.i)+1)+'</b><button data-resume>Resume</button><button data-discard>Discard</button></div>':'')+Object.entries(morningGroups(state,localDate())).sort().map(([date,ids])=>'<section class="morning"><b>Morning check · '+new Date(date+'T12:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})+' ('+ids.length+' exercise'+(ids.length===1?'':'s')+')</b><button data-ok="'+esc(date)+'">All joints good ✓</button><button data-flag="'+esc(date)+'">Flag an issue</button></section>').join('')
+ host.onclick=e=>{
+  const k=e.target.dataset
+  if(k.resume!=null)startTrack(d.w,d.i)
+  if(k.discard!=null&&confirm('Discard this unfinished workout?')){localStorage.removeItem('setform2-'+liveKey);render()}
+  if(k.ok&&trackCommit(morningResult(state,k.ok)))render()
+  if(k.flag)morningSheet(k.flag)
+ }
+}
+function morningSheet(date){
+ const ids=morningGroups(state,localDate())[date]
+ show('Morning check','<form id="morningForm"><p>Flag only the exercises that felt worse. The rest will be marked no worse.</p>'+ids.map((id,i)=>{
+  const a=state.logs[id]
+  return '<section class="brief"><label class="field"><input type="checkbox" name="flag'+i+'">'+esc(a.snapshot?.n||id)+' · '+esc(a.snapshot?.note||'')+'</label><fieldset hidden disabled><label>Location<select required name="area'+i+'"><option value="">Choose joint</option>'+['Shoulder','Elbow','Wrist','Other'].map(v=>opt(v,v,a.location)).join('')+'</select></label><label>Discomfort 0–10<input required type="number" min="0" max="10" name="pain'+i+'" value="'+esc(a.discomfort||'')+'"></label><label>Side<select name="side'+i+'">'+['Unspecified','Left','Right','Both'].map(v=>opt(v,v,a.side)).join('')+'</select></label><label class="field"><input type="checkbox" name="sharp'+i+'">Sharp or unusual</label></fieldset></section>'
+ }).join('')+'<button class="primary wide">Save morning check</button></form>')
+ const form=$('#morningForm')
+ form.onchange=e=>{if(e.target.name.startsWith('flag')){const group=e.target.closest('section').querySelector('fieldset');group.disabled=group.hidden=!e.target.checked}}
+ form.onsubmit=e=>{
+  e.preventDefault()
+  const data=new FormData(form),flags={}
+  ids.forEach((id,i)=>{if(data.has('flag'+i))flags[id]={location:data.get('area'+i),discomfort:data.get('pain'+i),side:data.get('side'+i),unusual:data.has('sharp'+i)}})
+  if(trackCommit(morningResult(state,date,flags))){$('#dialog').close();render()}
+ }
+}
+
+function trackBtn(action,label,active=false,title=''){
+ return '<button type="button" data-do="'+action+'"'+(active?' class="selected"':'')+(title?' aria-label="'+esc(title)+'"':'')+'>'+label+'</button>'
+}
+function trackChips(c,key,title,options){
+ return '<div class="tchips"><small>'+title+'</small>'+options.map(v=>trackBtn('pick:'+key+':'+v,v,c.f[key]===v)).join('')+'</div>'
+}
+function trackStepper(c,row,key,label){
+ const step=key==='value'?c.step:1
+ return '<div class="stepper">'+trackBtn('minus:'+key,'−',false,'Decrease '+label)+'<input aria-label="'+label+'" inputmode="'+(step===1?'numeric':'decimal')+'" type="number" min="0" step="any" data-field="'+key+'" value="'+row[key]+'">'+trackBtn('plus:'+key,'+',false,'Increase '+label)+'</div>'
+}
+function trackCard(c,i){
+ const {x,b,f,rows}=c,completed=rows.filter(r=>r.done).length
+ const chips=(key,title,options)=>trackChips(c,key,title,options)
+ const toggle=(key,title)=>trackBtn('toggle:'+key,title,!!f[key])
+ const rir=['0','1','2','3','4','5+']
+ const wall=b&&c.depth,detail=x.id||x.auxId
+ const danger=f.pain&&(f.unusual||+f.painScore>=5)
+ const group=recoveryGroup(x.n)
+ const blocked=group&&live.cards.some(other=>other!==c&&other.f.pain&&(other.f.unusual||+other.f.painScore>=5)&&recoveryGroup(other.x.n)===group)
+ const status=danger||blocked?'<p class="twarn">Stop related work. Save the session and review Recovery.</p>':''
+ const fields=rows.map((r,j)=>{
+  const busy=live.hold?.i===i&&live.hold.j===j
+  const label=busy?'Stop & log':r.done?'✓':c.timed?'Start':'✓'
+  const val=wall?'<b>'+Math.abs(f.deeper?c.next:c.val)+' cm</b>':trackStepper(c,r,'value',c.unit)
+  return '<div class="trow'+(r.done?' checked':'')+'" data-row="'+j+'"><span>'+(j+1)+'</span><span>'+esc(b?(b.weighted?'5–8':'Test'):x.r)+'</span>'+trackStepper(c,r,'reps',c.timed?'seconds':'reps')+val+trackBtn('done',label,r.done,busy?'Stop & log':(r.done?'Undo':c.timed?'Start':'Complete')+' set '+(j+1))+'</div>'
+ }).join('')
+ let feedback=''
+ if(b){
+  if(c.next!=null)feedback+=toggle('deeper','Test '+wallGuide(state,c.next))
+  if((f.deeper?c.next:b.a.depth)<0)feedback+=toggle('full','Shoulders at hand level · Strict lockout')
+  if(c.cap!=null)feedback+='<small>Maximum test vest · '+c.cap+' kg</small>'
+  if(completed&&modelSpec(state,b.t,b.a))feedback+=chips('test','Test RIR · optional',rir.slice(0,5))
+  feedback+='<small>Log one clean test only. Confirm recovery tomorrow in Plan. Uncheck and skip a failed test.</small>'
+ }else{
+  if(c.id)feedback+='<div class="tflex">'+trackBtn('add','+ Add set')+(rows.length>1?trackBtn('remove','Remove last'):'')+(x.slot?'<label>Step kg <input type="number" min=".25" max="10" step=".25" data-field="step" value="'+c.step+'"></label>':'')+'</div>'
+  if(rows[0].done&&x.model){
+   feedback+=chips('first','First-set RIR',rir)
+   if(f.first&&+f.first<+x.rir)feedback+='<p class="twarn">Reserve below target — ease back on next set.</p>'
+  }
+  if(completed&&detail){
+   if(rows.at(-1).done||completed<rows.length&&f.early)feedback+=chips('last','Last-set RIR',rir)
+   else feedback+=trackBtn('toggle:early','Ended early?')
+   feedback+='<div class="tflex">'+trackBtn('clean','Clean & standard ✓',!['slow','form','changed','pain','stick'].some(k=>f[k]))+toggle('slow','Slower / grind')+toggle('form','Form break')+toggle('changed','Changed setup')+toggle('pain','Joint pain')+toggle('stick','Sticking point')+'</div>'
+   if(f.slow&&x.model)feedback+='<label class="field"><input type="checkbox" data-field="cleanFirst" '+(f.cleanFirst?'checked':'')+'>First set was clean and at normal speed</label>'
+   if(f.changed)feedback+='<label>Setup or support<input maxlength="120" data-field="note" value="'+esc(f.note||'')+'" placeholder="Depth, load or assistance"></label>'
+   if(f.stick)feedback+=chips('point','Sticking point',stickingOptions(x))
+   if(f.pain)feedback+=chips('location','Joint',['Shoulder','Elbow','Wrist','Other'])+chips('side','Side',['Left','Right','Both'])+chips('painScore','Discomfort',Array.from({length:11},(_,n)=>String(n)))+toggle('unusual','Sharp or unusual')
+   if(new Set(rows.filter(r=>r.done).map(r=>r.value)).size>1)feedback+='<small>Mixed loads or depths · Saved in notes. Standard setup confirmation is off.</small>'
+  }
+ }
+ return '<section class="trackCard" data-card="'+i+'"><div class="tflex"><b>'+(b?'Retest · ':'')+esc(x.n)+'</b><small>'+completed+'/'+rows.length+'</small></div><p>'+esc(f.deeper?wallGuide(state,c.next):x.note)+(x.rir!=null?' · '+esc(x.rir)+' RIR':'')+' · '+x.rest+' min rest</p>'+(x.boxSetup?'<p>'+esc(x.boxSetup)+'</p>':'')+(c.previous?'<small>Last · '+esc(c.previous)+'</small>':'')+(!detail&&!b?'<small>'+(c.id?'Completion only':'Easy practice · Timer only')+'</small>':'')+status+'<div class="trow thead"><span>#</span><span>Goal</span><span>'+(c.timed?'Sec':'Reps')+'</span><span>'+(f.deeper?(c.next<0?'Deficit cm':'Target cm'):c.unit)+'</span><span>Done</span></div>'+fields+feedback+'</section>'
+}
+function drawTrack(){
+ const el=$('#track'),d=live,scroll=el.scrollTop
+ el.innerHTML='<div class="trackWrap"><div class="tbar">'+trackBtn('back','‹ Train')+'<b>Track · W'+d.w+' / '+('Day '+(d.i+1))+'</b>'+trackBtn('wake','Screen '+(d.wake?'on':'off'),d.wake)+'<select id="jumpLift" aria-label="Jump to exercise"><option value="">Jump to exercise…</option>'+d.cards.map((c,i)=>'<option value="'+i+'">'+(i+1)+' · '+esc(c.x.n)+' ('+c.rows.filter(r=>r.done).length+'/'+c.rows.length+')</option>').join('')+'<option value="finish">Finish workout</option></select></div><small>'+esc(d.date)+' · Saved on this device</small>'+(d.elbowCheck?'<section class="brief"><b>Elbow check · No load</b><p>'+esc(elbowCheck)+'</p></section>':'')+'<p id="trackError" role="alert"></p>'+d.cards.map(trackCard).join('')+'<button class="primary wide" data-do="finish">Finish &amp; save workout</button><small>Only checked work will be saved. Partial exercises are marked incomplete. Check your joints tomorrow.</small></div><div id="restPill" hidden></div>'
+ $('#jumpLift').onchange=e=>{
+  const value=e.target.value
+  if(!value)return
+  e.target.value=''
+  const target=value==='finish'?$('#track [data-do="finish"]'):$('#track [data-card="'+value+'"]')
+  el.scrollTop+=target.getBoundingClientRect().top-$('#track .tbar').getBoundingClientRect().bottom-8
+ }
+ el.scrollTop=scroll
+ tickTrack()
+}
+function saveLive(){
+ if(!write(liveKey,live)){
+  $('#trackError').textContent='Storage unavailable. Leave this page open until saved.'
+  $('#track .trackWrap > small').textContent='Draft could not be saved'
+ }
+}
+async function trackScreen(){
+ if(!live?.wake||!$('#track').open||document.hidden){
+  await trackWake?.release().catch(()=>{});trackWake=null;return
+ }
+ try{
+  if(!trackWake||trackWake.released){
+   const lock=await navigator.wakeLock.request('screen')
+   if(!live?.wake||!$('#track').open||document.hidden||trackWake&&!trackWake.released)await lock.release()
+   else trackWake=lock
+  }
+ }catch{const b=$('#track [data-do="wake"]');if(b)b.textContent='Screen auto'}
+}
+function enableTrackAudio(){
+ try{
+  trackAudio??=new (window.AudioContext||window.webkitAudioContext)()
+  if(trackAudio.state==='suspended')trackAudio.resume().catch(()=>{})
+ }catch{}
+}
+function trackSignal(){
+ try{navigator.vibrate?.([70,60,70])}catch{}
+ try{
+  const a=trackAudio,o=a.createOscillator(),g=a.createGain(),now=a.currentTime
+  o.frequency.value=740;g.gain.setValueAtTime(.09,now);g.gain.exponentialRampToValueAtTime(.0001,now+.42)
+  o.connect(g);g.connect(a.destination);o.start();o.stop(now+.45)
+ }catch{}
+}
+function timerSeconds(t,now){return Math.ceil((t.startedAt+t.seconds*1000-now)/1000)}
+function holdSeconds(h,now){return Math.floor((now-h.startedAt)/1000)-5}
+function tickTrack(){
+ if(!live)return
+ const {rest,hold}=live,pill=$('#restPill'),now=Date.now()
+ if(!pill)return
+ pill.hidden=!rest&&!hold
+ if(pill.hidden)return
+ const seconds=hold?holdSeconds(hold,now):timerSeconds(rest,now)
+ if(seconds>=0&&hold&&!hold.signaled){hold.signaled=true;saveLive();trackSignal()}
+ if(!hold&&seconds<=0&&!rest.signaled){rest.signaled=true;saveLive();trackSignal()}
+ const n=Math.abs(seconds),time=Math.floor(n/60)+':'+String(n%60).padStart(2,'0')
+ pill.classList.toggle('late',!hold&&seconds<0)
+ const mode=hold?'hold':'rest'
+ if(pill.dataset.mode!==mode){
+  pill.dataset.mode=mode
+  pill.innerHTML='<b></b>'+(hold?trackBtn('stop','Stop & log')+trackBtn('cancel','Cancel'):trackBtn('less','−15s')+trackBtn('more','+15s')+trackBtn('skip','Skip'))
+ }
+ pill.querySelector('b').textContent=(hold?seconds<0?'Prep ':'Hold ':seconds<0?'Over +':'Rest ')+time
+}
+function exitTrack(){
+ clearInterval(trackClock);$('#track').close();live=null;trackScreen();render()
+}
+function startTrack(w,i,restore=false){
+ const draft=read(liveKey,null)
+ if(draft&&(draft.w!==w||draft.i!==i)){alert('Resume or discard your existing workout first.');return}
+ if(!state.tests||!state.logs||!Number.isInteger(i)||i<0||i>=state.c.days)return
+ const cards=trackItems(state,w,i),signature=trackSignature(cards)
+ if(draft&&draft.signature!==signature){if(!restore)alert('Your plan changed. The draft is preserved. Restore the original plan before resuming.');return}
+ if(!cards.length)return
+ live=draft||{w,i,day:sessionWeek(state,w)[i].day,date:localDate(),signature,cards,wake:true}
+ live.elbowCheck=sessionWeek(state,w)[i].list.some(x=>x.rehab&&x.step===0&&!x.untested)
+ const el=$('#track')
+ if(!restore)enableTrackAudio()
+ el.showModal()
+ drawTrack();saveLive();trackScreen()
+ el.oncancel=e=>{e.preventDefault();exitTrack()}
+ el.onclick=trackClick
+ el.oninput=trackInput
+ clearInterval(trackClock);trackClock=setInterval(tickTrack,200)
+}
+function trackInput(e){
+ const input=e.target,k=input.dataset.field
+ if(!k)return
+ input.setCustomValidity('')
+ const c=live.cards[+input.closest('[data-card]').dataset.card],row=input.closest('[data-row]')
+ if(row){
+  const r=c.rows[+row.dataset.row]
+  if(input.value!==''&&input.validity.valid&&(k!=='reps'||Number.isInteger(+input.value)))r[k]=+input.value
+  else input.setCustomValidity('Enter a nonnegative value and whole reps.')
+ }else if(k==='step'){if(input.validity.valid&&+input.value>0)c.step=+input.value;else input.setCustomValidity('Use a step from 0.25 to 10 kg.')}
+ else c.f[k]=input.type==='checkbox'?input.checked:input.value
+ saveLive()
+}
+function trackClick(e){
+ const btn=e.target.closest('button[data-do]')
+ if(!btn)return
+ enableTrackAudio()
+ const [act,key,v]=btn.dataset.do.split(':'),d=live
+ if(act==='back')return exitTrack()
+ const invalid=$('#track input:invalid')
+ if(invalid&&act!=='cancel'&&act!=='stop'){invalid.reportValidity();return}
+ if(act==='finish'){
+  if(d.hold)return alert('Stop or cancel the hold first.')
+  try{
+   if(trackSignature(trackItems(state,d.w,d.i))!==d.signature)throw Error('The plan changed. Reopen Track from the original plan.')
+   const next=trackResult(state,d)
+   if(!trackCommit(next))return
+   localStorage.removeItem('setform2-'+liveKey)
+   dayPick=null;exitTrack();toast('Workout saved · Check recovery tomorrow')
+  }catch(err){alert(err.message)}
+  return
+ }
+ const i=act==='stop'?d.hold.i:+btn.closest('[data-card]')?.dataset.card
+ const j=act==='stop'?d.hold.j:+btn.closest('[data-row]')?.dataset.row
+ const c=d.cards[i],r=c?.rows[j],f=c?.f
+ if(act==='done'&&!r.done&&!d.hold){
+  const g=recoveryGroup(c.x.n)
+  if(g&&d.cards.some(o=>o.rows.some(z=>z.done)&&o.f.pain&&(o.f.unusual||+o.f.painScore>=5)&&recoveryGroup(o.x.n)===g))return alert('Stop related work. Save the session and review Recovery.')
+ }
+ if(act==='wake')d.wake=!d.wake
+ if(act==='skip')d.rest=null
+ if(act==='cancel')d.hold=null
+ if(act==='less'||act==='more')d.rest.seconds=Math.max(0,d.rest.seconds+(act==='more'?15:-15))
+ if(act==='pick')f[key]=f[key]===v?'':v
+ if(act==='toggle'){
+  f[key]=!f[key]
+  if(key==='deeper')delete f.full
+ }
+ if(act==='clean'&&f.pain&&!confirm('Clear the joint symptom report for this exercise?'))return
+ if(act==='clean')for(const k of ['slow','form','changed','pain','stick','unusual','cleanFirst'])delete f[k]
+ if(act==='add'&&c.rows.length<40){c.rows.push({...c.rows.at(-1),done:false});delete f.last;delete f.early}
+ if(act==='remove'&&c.rows.length>1&&!d.hold){
+  if(c.rows.at(-1).done&&!confirm('Remove this logged set?'))return
+  c.rows.pop();delete f.last
+ }
+ if(act==='plus'||act==='minus'){
+  const step=key==='value'?c.step:1
+  r[key]=Math.max(0,+(r[key]+(act==='plus'?step:-step)).toFixed(2))
+ }
+ if(act==='done'||act==='stop'){
+  if(d.hold&&(i!==d.hold.i||j!==d.hold.j))return alert('Finish the running hold first.')
+  if(r.done){
+   r.done=false
+   if(d.rest?.i===i&&d.rest.j===j)d.rest=null
+   if(!j)delete f.first
+   if(!c.rows.some(z=>z.done))c.f={}
+   delete f.last
+  }else{
+   if(c.timed&&!d.hold){d.hold={startedAt:Date.now(),i,j};d.rest=null}
+   else{
+    if(d.hold){
+     const n=holdSeconds(d.hold,Date.now())
+     if(n<1)return
+     r.reps=n;d.hold=null
+    }
+    r.done=true
+    d.rest={startedAt:Date.now(),seconds:Math.round(c.x.rest*60),i,j}
+   }
+  }
+ }
+ drawTrack();saveLive()
+ if(act==='wake')trackScreen()
+}
+document.addEventListener('visibilitychange',()=>{
+ if(live){tickTrack();trackScreen()}
+ else if(!document.hidden)renderTrackHome()
+})
+window.addEventListener('pageshow',()=>{if(live){tickTrack();trackScreen()}else renderTrackHome()})
+window.addEventListener('pagehide',()=>{trackWake?.release().catch(()=>{});trackWake=null})
+window.addEventListener('DOMContentLoaded',()=>{
+ const d=read(liveKey,null)
+ if(d&&state.tests&&!$('#dialog').open)startTrack(d.w,d.i,true)
+})

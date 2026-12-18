@@ -1,0 +1,119 @@
+/* Form Lab owns its layout. Only the fifth navigation item changes other screens. */
+@media(min-width:901px){
+ #dock{margin-left:5px;gap:6px}
+ #dock button{white-space:nowrap;padding-inline:8px}
+ #cloud.btn{max-width:175px}
+}
+@media(min-width:901px) and (max-width:1040px){
+ #dock button{flex-direction:column;gap:2px;font-size:.885rem}
+ #dock{margin-left:0;gap:1px}
+ header nav.wrap{gap:7px}
+}
+@media(max-width:370px){#dock button{font-size:.77rem;white-space:nowrap}}
+#formLab{max-width:720px;margin:auto;font-variant-numeric:tabular-nums}
+#formLab:has(.hasClip){max-width:920px}
+.labTitle,.labBar,.labCheck,.labPrivate,.labVotes,.labTrim{display:flex;align-items:center;gap:10px}
+.labTitle{margin:4px 0 16px}
+#formLab h1{margin:0}
+.labTitle span,.labCheck span{background:#e2eee6;color:#146044;font-weight:700;font-size:.8rem;border-radius:20px;padding:4px 10px}
+#labClear,.labCheck span{margin-left:auto}
+#formLab p{line-height:1.45}
+.labBanner{display:flex;align-items:center;justify-content:space-between;overflow:hidden;padding:22px 24px;gap:12px;background:linear-gradient(130deg,#103c32,#165642);color:white;border-radius:20px;margin-bottom:16px}
+.labBanner svg{width:37%;max-width:240px}
+.labBanner p{max-width:355px;color:#dcf0e2;margin-top:6px}
+.labBanner h2{color:#d2fc93;font-size:1.55rem}
+#labGrid.hasClip{display:grid;grid-template-columns: minmax(0,1fr) minmax(0,1.12fr);gap:22px;align-items:start}
+#labTip,#labRange p,.labRate p,.labExplain p,#formLab .labPoseNote{font-size:.91rem;margin:8px 0}
+#labInputs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+#labInputs .wide,#labAnalyze{min-height:48px}
+.labPrivate{align-items:flex-start;font-size:.88rem;margin:16px 4px;gap:8px}
+#labViewer{position:sticky;top:10px;border-radius:18px;overflow:hidden;background:#0c221e;color:white;scroll-margin-top:12px}
+#labFilm{margin:auto;position:relative;width:min(100%,calc(59vh * var(--ratio,1)));aspect-ratio:var(--ratio,1)}
+#labFilm video,#labFilm canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+#labBadge{position:absolute;top:12px;left:10px;border-radius:7px;background:#102e27df;color:#d4fc86;font-size:.88rem;padding:5px 10px;font-weight:bold}
+#labTransport,#labBusy{padding:4px 14px 10px;background:#143f33}
+#labBusy{padding-top:10px}
+#labBusy progress{width:100%;accent-color:#cafe88;height:10px}
+#labTransport #labSeek{appearance:auto;display:block;cursor:pointer;margin:0;padding:0;min-height:36px;border:0;background:transparent;accent-color:#cafe88}
+.labBar{justify-content:space-between}
+.labBar button{min-height:40px;padding:4px 8px;color:var(--green)}
+#labViewer button{color:white;min-width:40px}
+#labViewer button:hover{background:#214d42}
+#labViewer #labOverlayBtn[aria-pressed=true]{color:#cefa8c}
+#labClock{margin-right:auto;white-space:nowrap;font-size:.93rem}
+#labRange{margin-top:16px;border-top:1px solid var(--line);padding-top:10px}
+.labTrim{margin:12px 0 18px}
+.labTrim button,.labVotes button{flex:1;min-height:44px;padding:4px}
+.labCheck{margin-top:14px}
+.labCheck input{margin:0;accent-color:var(--green);height:20px;width:20px}
+#labAnalyze{margin-top:8px}
+#labError{border-radius:12px;color:#814214;background:#fff0d9;padding:14px;margin:12px 0}
+.labNumbers{border-radius:16px;display:grid;grid-template-columns:repeat(3,1fr);background:#143f33;color:#eff8f4;font-size:.87rem;text-align:center;margin:14px 0;padding:14px 4px}
+.labNumbers strong{display:block;color:#d4fc86;font-size:1.55rem}
+.labNumbers div+div{border-left:1px solid #ffffff36}
+.labList,.labRate{margin-top:16px;background:white;border-radius:16px;border:1px solid var(--line);overflow:hidden}
+.labRow{display:grid;align-items:center;grid-template-columns:34px minmax(0,1fr) 57px 88px;width:100%;min-height:48px;border-radius:0;gap:6px;padding:0 12px;text-align:left;border-top:1px solid var(--line)}
+.labRow span:last-child{display:flex;align-items:center;justify-content:flex-end;gap:3px;color:var(--green)}
+.labRow svg{width:15px}
+.labHead{font-size:.84rem;font-weight:bold;color:var(--muted);min-height:36px;border:0}
+.labRow[aria-pressed=true]{background:#e6f4ea;box-shadow:inset 4px 0 #147754}
+.labMeter{position:relative;text-align:left;padding-left:6px;line-height:29px}
+.labMeter i{position:absolute;inset:0 auto 0 0;background:#cbe9d7;border-radius:5px}
+.labMeter b{position:relative}
+.labRate{padding:14px}
+.labVotes{gap:6px;margin:10px 0}
+.labVotes button{background:#f2f6f3;border:1px solid var(--line)}
+.labVotes button[aria-pressed=true]{background:#146b4e;color:white}
+.labExplain{margin-top:16px}
+.labExplain summary{font-weight:bold;justify-content:space-between;padding:8px 0;color:var(--green)}
+.labExplain summary::after{content:'+'}
+.labExplain[open] summary::after{content:'−'}
+@media(max-width:720px){
+ #labGrid.hasClip{display:block}
+ #labViewer{position:relative;top:auto;margin-bottom:14px}
+ #labFilm{width:min(100%,calc(43vh * var(--ratio,1)))}
+ .labBanner{padding:20px;position:relative;display:block}
+ .labBanner h2{font-size:1.32rem}
+ .labBanner div{width:65%}
+ .labBanner p{font-size:.925rem}
+ .labBanner svg{position:absolute;width:39%;right:3px;top:50%;transform:translateY(-50%)}
+ #labInputs{grid-template-columns:1fr}
+ .labTitle{margin-top:8px}
+}
+@media(max-width:370px){
+ .labRow{grid-template-columns:28px 1fr 48px 80px;padding-inline:8px;font-size:.835rem}
+ .labVotes button{font-size:.825rem}
+ .labBanner div{width:70%}
+ .labBanner svg{width:34%}
+}
+@media print{#formLab{display:none!important}}
+#labReplayBar{padding:4px 10px}
+#labReplayBar #labCurrent{color:#d4fc86}
+#labVerdict{margin:0 0 16px;padding:8px 14px}
+#labVerdict p{margin:4px 0}
+#labVerdict .labVotes{margin:6px 0}
+.labCall{display:inline-block;padding:4px 8px;border-radius:8px;font-size:.88rem;font-weight:700;line-height:1.25;text-align:center}
+.labCall.clean{color:#0e6040;background:#d9f3e5}
+.labCall.assist{color:#922f29;background:#ffe4df}
+.labCall.review{color:#714309;background:#ffedc5}
+.labRow{grid-template-columns:30px minmax(0,1fr) 52px 139px}
+#labVerdict{margin-top:12px}
+#labVerdict summary{min-height:44px;font-size:.93rem}
+#labVerdict .labVotes button{min-width:0;padding:2px;font-size:.86rem}
+#labVerdict .labVotes button:nth-child(2){flex:1.4}
+@media(max-width:420px){
+ .labRow{grid-template-columns:26px minmax(0,1fr) 44px 106px;gap:4px;padding-inline:8px;font-size:.875rem;min-height:54px}
+ .labRow .labCall{font-size:.815rem;padding:4px 5px}
+ .labRow svg{display:none}
+ .labNumbers{font-size:.8rem}
+}
+
+#studyFields,#studyHistory{margin-top:18px;border-top:1px solid var(--line);padding-top:16px}
+#studyFields label{margin-bottom:12px}
+.studyPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+#studyHistory p,#labResults .studyMax p{margin:8px 0;font-size:.92rem}
+.studyMax{padding:14px 16px;background:#e2f2e7;border-radius:12px;margin:12px 0;color:#144738}
+#studySave{margin:14px 0 6px}
+#studyHistory{overflow-wrap:anywhere}
+#studyHistory .labBar{flex-wrap:wrap}
+@media(max-width:380px){.studyPair{grid-template-columns:1fr}}

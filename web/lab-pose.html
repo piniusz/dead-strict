@@ -1,0 +1,28 @@
+<!doctype html><meta charset="utf-8"><title>Joint overlay</title>
+<script type="module">
+// Isolated, opaque-origin sandbox. Receives only downscaled frames via a
+// dedicated transfer port. No access to app storage, credentials or plan.
+addEventListener('message',async event=>{
+ if(event.source!==parent||!event.ports[0])return
+ const port=event.ports[0]
+ const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14'
+ try{
+  const {FilesetResolver,PoseLandmarker}=await import(base+'/vision_bundle.mjs')
+  const model=await PoseLandmarker.createFromOptions(await FilesetResolver.forVisionTasks(base+'/wasm'),{
+   baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',delegate:'CPU'},
+   runningMode:'VIDEO',numPoses:1
+  })
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')
+  port.onmessage=({data:{image,t,flip}})=>{
+   try{
+    canvas.width=image.width;canvas.height=image.height
+    ctx.putImageData(image,0,0)
+    const result=model.detectForVideo(canvas,Math.round(t*1000))
+    const body=(result.landmarks[0]||[]).map(({x,y,visibility})=>({x:flip?1-x:x,y:flip?1-y:y,visibility}))
+    port.postMessage({body,t})
+   }catch{port.postMessage({failed:true})}
+  }
+  port.postMessage({ready:true})
+ }catch{port.postMessage({failed:true})}
+},{once:true})
+</script>
