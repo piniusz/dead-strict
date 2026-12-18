@@ -1,8 +1,10 @@
+import { retestIdentity } from './learning-retests.js'
 import { planHistory } from './learning-plans.js'
 import { exerciseName, resolveExerciseId } from './catalog.js'
 import { trainingRecords } from './learning-records.js'
 
-export function auditExport(doc) {
+export function auditExport(doc, rules) {
+  const benchmarks = []
   if (!doc || (!doc.active && !Array.isArray(doc.saved))) throw new Error('Expected a Dead Strict backup')
   const plans = planHistory(doc)
   const counts = {}
@@ -10,10 +12,10 @@ export function auditExport(doc) {
   for (const section of ['logs', 'snapshots', 'tests', 'imported', 'benchmarks']) {
     counts[section] = { total: 0, resolved: 0, unknown: 0, unnamed: 0 }
   }
-  function inspect(section, row) {
+  function inspect(section, row, id = resolveExerciseId(row)) {
     const count = counts[section]
     count.total++
-    if (resolveExerciseId(row)) {
+    if (id) {
       count.resolved++
       return
     }
@@ -26,7 +28,7 @@ export function auditExport(doc) {
     const key = section + ' / ' + label
     unresolved.set(key, (unresolved.get(key) ?? 0) + 1)
   }
-  for (const { state: plan } of plans) {
+  for (const { state: plan, planId } of plans) {
     for (const log of Object.values(plan.logs ?? {})) {
       inspect('logs', log)
       if (log?.snapshot) inspect('snapshots', log.snapshot)
@@ -37,9 +39,13 @@ export function auditExport(doc) {
       }
     }
     for (const record of Object.values(plan.imported ?? {})) inspect('imported', record)
-    for (const record of Object.values(plan.benchmarks ?? {})) inspect('benchmarks', record)
+    for (const [key, record] of Object.entries(plan.benchmarks ?? {})) {
+      const identity = retestIdentity(plan, key, record, rules)
+      benchmarks.push({ planId, ...identity })
+      inspect('benchmarks', record, identity.id)
+    }
   }
-  return { plans: plans.length, counts, unresolved: Object.fromEntries(unresolved) }
+  return { plans: plans.length, counts, unresolved: Object.fromEntries(unresolved), benchmarks }
 }
 
 function sessionCoverage(state, rules) {
@@ -91,5 +97,6 @@ export function qualityReport(input, rules) {
     planId, source, duplicates, ...sessionCoverage(state, rules)
   }))
   const hasLogs = coverage.some(plan => plan.logs > 0)
-  return { coverage, audit: hasLogs ? auditExport(doc) : null }
+  const hasRetests = plans.some(plan => Object.keys(plan.state.benchmarks ?? {}).length)
+  return { coverage, audit: hasLogs || hasRetests ? auditExport(doc, rules) : null }
 }

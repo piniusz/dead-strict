@@ -2,6 +2,10 @@ import { catalog, resolveExercise } from './catalog.js'
 
 const entries = new Map(catalog.map(item => [item.id, item]))
 const pulls = new Set(['vertical-pull', 'straight-arm-pull', 'horizontal-pull', 'biceps'])
+
+export function pullingPattern(pattern) {
+  return pulls.has(pattern)
+}
 const systemLoads = new Set(['pull-up', 'chin-up', 'dip', 'box-hspu', 'push-up-rings',
   'push-up-handles', 'push-up-floor'])
 
@@ -56,6 +60,7 @@ function work(log, reps, mixed) {
   const count = reps?.length ?? (confirmed && Number.isInteger(target) && target > 0 ? target : null)
   const zones = { nearLimit: 0, moderate: 0, easy: 0, unknown: 0 }
   const bound = canBound(log, reps, mixed)
+  const lastPerformed = reps ? reps.findLastIndex(value => value > 0) : count - 1
   const zoneSource = []
   let boundedHardSets = 0
   let sets = 0
@@ -66,7 +71,7 @@ function work(log, reps, mixed) {
     }
     sets++
     const first = i === 0 ? log.firstRir : null
-    const last = i === count - 1 ? log.lastRir : null
+    const last = i === lastPerformed ? log.lastRir : null
     let zone = rirZone(first)
     if (zone === 'unknown') zone = rirZone(last)
     else if (rirZone(last) !== 'unknown' && rirZone(last) !== zone) zone = 'unknown'
@@ -104,24 +109,38 @@ function jointExposure(entry, sets, bw, reference, load, mixed) {
   return bw > 0 ? sets * bw / reference : null
 }
 
-function logContext(state, week, entry, log, rules) {
-  const weekInfo = state.learning?.weeks?.[week] ?? {}
-  const snapshot = log.snapshot ?? {}
-  const pulling = pulls.has(entry?.pattern) || entry?.returnOnly
-  const returning = Boolean(entry?.returnOnly || snapshot.returning || log.resumed ||
-    (pulling && (weekInfo.returnToPull || rules.inReturn(state, week))))
+export function weeklyContext(state, week, pattern, rules) {
+  const info = state.learning?.weeks?.[week] ?? {}
+  const pulling = pullingPattern(pattern) || pattern === 'rehab'
   const hold = rules.elbowHold(state)
-  const rehab = Boolean(snapshot.rehab || entry?.pattern === 'rehab' || hold === 'all' ||
-    (pulling && (weekInfo.rehab || hold || rules.inReturn(state, week))))
+  const returning = Boolean(pulling && (info.returnToPull || rules.inReturn(state, week)))
+  const rehab = Boolean(hold === 'all' || (pulling && (info.rehab || hold || rules.inReturn(state, week))))
+  return {
+    rehab, returning, protect: rehab || returning,
+    deficit: info.deficit ?? null, setupChange: Boolean(info.setupChange)
+  }
+}
+
+function logContext(state, week, day, entry, log, rules) {
+  const flags = weeklyContext(state, week, entry?.pattern, rules)
+  const snapshot = log.snapshot ?? {}
+  const group = rules.recoveryGroup(snapshot.n ?? entry?.name ?? '')
+  // Only events before this session can put it into post-pause protection.
+  const paused = group && rules.returnStatus(state, group, week * 10 + day).mode
+  const reentry = group && rules.needsReentry(state, week, day, group)
+  const bridge = group === 'pull' && rules.needsPullBridge(state, week, day)
+  const returning = Boolean(flags.returning || entry?.returnOnly || snapshot.returning ||
+    log.resumed || paused || bridge || reentry || snapshot.modification === 'bridge')
+  const rehab = Boolean(flags.rehab || snapshot.rehab || entry?.pattern === 'rehab')
   const deload = rules.recovery(week)
   const modified = Boolean(log.easy || snapshot.modified || snapshot.modification || snapshot.light)
-  const deficit = weekInfo.deficit ?? null
+  const { deficit, setupChange } = flags
   return {
     returning, rehab, deload, deficit, modified,
     protect: returning || rehab,
-    setupChange: Boolean(weekInfo.setupChange),
+    setupChange,
     postDeload: week > 1 && rules.recovery(week - 1),
-    normal: !(returning || rehab || deload || modified || deficit || weekInfo.setupChange)
+    normal: !(returning || rehab || deload || modified || deficit || setupChange)
   }
 }
 
@@ -131,13 +150,13 @@ function capacityObservation(state, log, row, rules) {
   const focus = state.reviews?.[rules.blockStart(row.week)]?.[snapshot.testKey]?.focus
   if (['support', 'range', 'bottom'].includes(focus)) return { reason: 'Modified work' }
   const reason = rules.observationReason({ ...log, actual: String(log.actual ?? '') }, row.week)
-  if (row.context.protect) return { reason: 'Protected work' }
   if (row.readiness !== 'normal') return { reason: 'Readiness adjustment' }
   if (reason) return { reason }
+  if (row.context.protect) return { reason: 'Protected work' }
   if (!row.date) return { reason: 'Missing workout date' }
   if (!row.standard || row.role !== 'main' || !row.id) return { reason: 'No comparable main setup' }
-  if (log.complete !== 'yes' || snapshot.light || /Per set ·/.test(log.notes ?? '')) {
-    return { reason: 'Incomplete or mixed work' }
+  if (snapshot.light || /Per set ·/.test(log.notes ?? '')) {
+    return { reason: 'Light or mixed work' }
   }
   const rate = numberOrNull(model?.rate)
   const value = numberOrNull(log.modelValue)
@@ -158,7 +177,7 @@ export function trainingRecords(input, rules, tracks = new Map()) {
   const records = []
   for (const [key, log] of Object.entries(state.logs ?? {})) {
     if (!/^\d+-\d+-\d+$/.test(key) || !log || typeof log !== 'object') continue
-    const [week, day] = key.split('-').map(Number)
+    const [week, day, slot] = key.split('-').map(Number)
     if (week < 1 || week > 16) continue
     const session = week + '-' + day
     const snapshot = log.snapshot ?? {}
@@ -167,14 +186,14 @@ export function trainingRecords(input, rules, tracks = new Map()) {
     const entry = entries.get(movement?.id)
     const role = log.aux || snapshot.n === 'Two-arm pull-up' ? 'accessory' : entry?.role
     const bodyweight = numberOrNull(model?.bw) ?? numberOrNull(rules.bodyAt(state, week))
-    const load = numberOrNull(log.actualLoad ?? (model && model.kind !== 'depth' ? log.modelValue : null))
+    const load = numberOrNull(log.actualLoad) ?? (model && model.kind !== 'depth' ? numberOrNull(log.modelValue) : null)
     const reps = performedSets(log)
     const mixed = mixedLoad(log, reps)
-    const volume = work(log, reps, mixed)
+    const volume = work(log, entry?.id === 'return-unloaded' ? [] : reps, mixed)
     const reference = numberOrNull(state.c.kg) ?? bodyweight
     const exposure = jointExposure(entry, volume.sets, bodyweight, reference, load, mixed)
     const date = dateOrNull(log.workoutDate ?? log.date)
-    const context = logContext(state, week, entry, log, rules)
+    const context = logContext(state, week, day, entry, log, rules)
     // Rollover rewrites the target and vest text in some benchmark keys.
     // Keep the original label on the row but compare by the physical setup.
     let axis = snapshot.testKey ?? model?.key
@@ -188,6 +207,9 @@ export function trainingRecords(input, rules, tracks = new Map()) {
     if (readiness !== 'normal') context.normal = false
     const row = {
       key, week, session, date, bodyweight, load, role, context,
+      track: snapshot.track || day + '-' + slot,
+      targetSets: entry?.id === 'return-unloaded' ? 0 : numberOrNull(snapshot.s),
+      snapshotWeight: numberOrNull(model?.bw),
       id: movement?.id ?? null, pattern: entry?.pattern ?? 'unknown',
       family: entry?.family, stage: entry?.stage, testKey: snapshot.testKey ?? null,
       depthCm: movement?.depthCm ?? null, depthSource: movement?.depthSource ?? null,
@@ -210,13 +232,10 @@ export function trainingRecords(input, rules, tracks = new Map()) {
 }
 
 function markTransitions(row, tracks) {
-  // A different exercise on the same day is not automatically a setup change.
-  // Box sessions retain their volume vs strength slot in the original key.
-  const key = row.testKey ?? ''
-  const boxSlot = key.includes('cm deficit · ') ? 'strength' : 'volume'
-  const track = key.startsWith('Box HSPU') ? 'box-' + boxSlot : row.family
+  // Compare only successive uses of this scheduled day and exercise slot.
+  const track = row.track
   const prior = tracks.get(track)
-  if (prior && prior.id !== row.id) {
+  if (prior && prior.id !== row.id && prior.family === row.family) {
     row.context.stageChange = true
     row.context.normal = false
   }
@@ -224,5 +243,5 @@ function markTransitions(row, tracks) {
     row.context.setupChange = true
     row.context.normal = false
   }
-  if (row.testKey || row.modelKey) tracks.set(track, row)
+  tracks.set(track, row)
 }

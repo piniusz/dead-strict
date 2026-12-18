@@ -92,9 +92,19 @@ All three functions accept one plan or an export with `active` and
 `saved` entries containing `state`. The report automatically
 runs the catalog audit if any plan has logs. The audit visits logs,
 snapshots, tests, imports and retests, listing missing names separately
-from unknown labels. A snapshot belongs to its log. Synthetic data did
-not require retest reconstruction. If the first real audit finds unnamed
-positional retests, propose a read-only reconstruction then. The report
+from unknown labels. A snapshot belongs to its log. Retests also trigger
+the audit on their own. Use the Node adapter's `auditExport` for the
+engine-bound audit. Each benchmark includes its plan ID, original key and
+`identitySource`. Direct labels take precedence, including unknown labels.
+For unnamed v34 Week 4, 8 and 16 retests only, use the stored cycle's
+movement index at that week with its own configuration and matching
+baseline. Reject missing slots, mismatched weeks, impossible days and
+conflicting load, grip or setup evidence. A valid match is marked
+`reconstructed`. Reconstruction cannot prove the original setup if the
+configuration was edited in place. Never borrow another plan's configuration.
+Unresolved records stay unnamed or unknown. A confirmed match can support
+the same lift and test key, including Week 16 without a Week 17 test.
+Pending and skipped tests provide no capacity. The report
 does not collect data in the background.
 
 For a future local audit run
@@ -121,7 +131,11 @@ the app, keeping private backups and report output out of source control.
   from the last observed four-week block, including early restarts.
   Ordered, non-overlapping plans share dose history, exposure dates,
   comparable setup references and the previous period's entering trend.
-  Missing or overlapping plan dates break continuity. A new wall target
+  Missing or overlapping dates, or a gap over 21 calendar days, break
+  continuity. The provisional limit allows an omitted deload. Compare
+  against the latest end seen even when a plan is nested inside another.
+  Restart dose, spacing, setup and trend memory without dropping historical
+  period output or treating a restart as post-deload. A new wall target
   or vest load alone does not reset a comparable series. Keep the original
   benchmark key for evidence lookup.
 
@@ -129,12 +143,15 @@ the app, keeping private backups and report output out of source control.
 
 - A session is one week-day. Within a pattern, multiple exercise slots
   count as one exposure. Dates are workout dates, never submission times.
-  Calendar gaps × 24 approximate hours. Missing or conflicting dates break
-  the sequence. Do not fit recovery intervals from these estimates.
+  Calendar gaps × 24 approximate hours. Missing, reversed or conflicting
+  dates break the sequence. Unknown set counts retain a potential exposure
+  but break its timing chain. Ignore malformed or out-of-cycle week keys. Do not fit recovery intervals from these estimates.
 - Each positive number in actual reps or seconds counts as one performed
   set. When actual is blank, completion may confirm the snapshot set count,
   marked inferredSets. A checkmark alone is insufficient. Neither a missing
-  log nor an unreviewed import means skipped work.
+  log nor an unreviewed import means skipped work. Attach last RIR to
+  the last positive set, even if a trailing zero is present. A blank
+  actual load may fall back to a recorded non-depth model load.
 - hardSets counts measured RIR 0–4 plus `boundedHardSets`. For straight
   sets assume later RIR cannot exceed first RIR at the same load with at
   least as many reps. Treat a single logged load as constant unless mixed
@@ -188,6 +205,29 @@ Missing assignments leave change direction and age unknown. Previous
 observed hard-set ranges remain separate. Rest, Light or explicit skip
 choices with no logged or supplied pattern remain unassigned.
 
+### Phase 2.1 evidence boundaries
+
+- In each period, `volume[pattern]` reports loading weeks. Assigned hard
+  sets, snapshot set targets, confirmed performed sets and bounded hard sets
+  stay separate. `loggingCoverage` is the lower bound of assigned hard sets
+  accounted for by confirmed work, capped at one. Without a positive
+  assignment it is null. A gap is unaccounted work, never evidence of a
+  successful dose. An explicit skip names a session. Its set count stays
+  unknown because the saved choice does not specify a quantity.
+- Weekly context survives without exercise logs. A return stage, pulling
+  rehab placeholder, pulling hold, override, post-pause re-entry or bridge
+  protects the pulling patterns for that block. Use the engine's recovery
+  status immediately before the session. A pulling restriction alone does
+  not protect pressing. The unloaded placeholder contributes zero sets,
+  exposures and joint load even with stray reps. Retain any reported
+  symptoms. A symptom-free placeholder needs no morning check.
+- Compare stage and setup within the scheduled track (fallback day and
+  slot). Only the changed series gets the setup flag unless a week-level
+  override applies. **Before pulling experiments**, separate volume and
+  strength roles or validate the conversion rate. Pooling both can create
+  spurious progress when their loads differ and the kg-per-rep prior is off.
+  This release leaves the combined pulling series descriptive.
+
 ### Settings persistence and Phase 6
 
 The local save/read and two-device sync tests preserve `state.learning`
@@ -204,7 +244,9 @@ context and plan identity with the original cycle.
 - Each four-week period has shared costs and budgets plus separate lifts
   by ID and setup. Keep original test key, grip, support and hand height.
   Use observationReason, then reject protected, nonstandard, mixed, Light,
-  incomplete, undated or unmodelled work. Keep one point per session and
+  unanswered outcomes, undated or unmodelled work. A clean first set
+  remains eligible after an explicit target miss (`complete: 'no'`).
+  Dropping these misses would hide declines. Keep one point per session and
   lift. Exclude deload and the first week after an assigned dose change.
 - Raw capacity is first reps + first RIR. Use the first eligible snapshot's
   rate (engine conversion in kg or cm per rep) and difficulty as the fixed
@@ -221,15 +263,30 @@ context and plan identity with the original cycle.
   residual standard error of the weekly slope with at least three points.
   Between-period uncertainty, equivalence and decision rules wait for later
   phases. enteringTrend records the previous comparable block only.
-- Each setup change, stage change or bodyweight swing over 2 kg halves
-  descriptive evidence weight, a provisional heuristic. Protected periods
-  and unavailable slopes receive zero healthy weight. Budget failures remain
-  separate from this weight. No learned actions or weighted scores exist.
+- Report `loadingWeeksObserved` and `partial` for the program and each
+  lift/setup. Require dated positive work in all three loading weeks.
+  `usableWeeks` shows which of those weeks contributed capacity. A washout
+  week can document work without contributing a point. Expose `df` (residual
+  degrees of freedom), `sxx` (sum of squared centered week offsets) and
+  `spanWeeks`. Two dates can give a descriptive slope but no residual SE.
+  Partial and protected series cannot seed a reference, bodyweight comparison
+  or entering trend. Their healthy weight is zero, as is an unavailable slope.
+- Use loading-week weigh-ins, falling back to logged model snapshots and,
+  for the first block only, the cycle baseline. Weigh-ins have week precision.
+  A repeated snapshot or carried deload measurement adds no independent
+  reading. Track these separately under `carriedWeeks`. Compare the mean
+  with the adjacent complete, unprotected series mean. Flag a change above
+  2 kg or a strictly monotonic drift above 2 kg across three loading weeks.
+  Deload outliers alone cannot trigger the flag. Each bodyweight, stage or
+  setup flag halves descriptive weight. These are provisional heuristics.
+  Budget failures remain separate. No learned actions or weighted scores exist.
 - Count distinct sessions per strain, joint, reserveDrop and verdict signal.
   A Pause, two joint-flag days, two reserve-drop days or an exceeded shared
-  cap flags the period. Missing load data or pending checks prevent a clean
-  budget verdict. A partial period is descriptive only. Existing safety
-  gates always prevail.
+  cap flags the period. Missing loads matter only for configured caps
+  on exposed joints. An unknown exercise may affect every capped joint.
+  A partial program period, invalid or missing morning answer or unconfirmed
+  non-skipped retest makes the budget unknown unless already over budget.
+  Existing safety gates always prevail.
 - `costs.events` keeps pattern and reported joint location together on
   each exercise event. `byPattern` and `byLocation` count distinct sessions
   per signal within each bucket. A session may appear in several buckets.

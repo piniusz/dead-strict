@@ -1,5 +1,5 @@
 import { planHistory } from './learning-plans.js'
-import { trainingRecords, numberOrNull } from './learning-records.js'
+import { trainingRecords, numberOrNull, weeklyContext } from './learning-records.js'
 import { periodOutcomes } from './learning-outcomes.js'
 import { qualityReport } from './learning-quality.js'
 
@@ -24,7 +24,7 @@ function weeklyGroup(state, week, pattern, rules) {
     intensity: { nearLimit: 0, moderate: 0, easy: 0, unknown: 0 },
     jointLoad: { shoulder: 0, elbow: 0, wrist: 0 },
     jointSets: { shoulder: 0, elbow: 0, wrist: 0 },
-    missingJointLoads: 0
+    missingJointLoads: 0, missingByJoint: { shoulder: 0, elbow: 0, wrist: 0 }
   }
 }
 
@@ -41,6 +41,7 @@ function addWork(group, row) {
   if (row.jointUnits === null) group.missingJointLoads++
   for (const joint of Object.keys(group.jointLoad)) {
     const weight = row.weights?.[joint] ?? 0
+    if (row.jointUnits === null && (!row.weights || weight > 0)) group.missingByJoint[joint]++
     group.jointSets[joint] += (row.sets ?? 0) * weight
     group.jointLoad[joint] += (row.jointUnits ?? 0) * weight
   }
@@ -57,13 +58,14 @@ function describeWeek(group, state, clocks, rules) {
   const days = new Map()
   group.spacingPrecision = 'calendar days'
   for (const row of rows) {
-    if (!(row.sets > 0)) continue
+    if (row.sets === 0) continue
     const conflict = days.has(row.session) && days.get(row.session) !== row.date
-    days.set(row.session, conflict ? null : row.date)
+    days.set(row.session, conflict || row.sets === null ? null : row.date)
   }
   group.bodyweight = rows.find(row => row.bodyweight > 0)?.bodyweight ?? numberOrNull(rules.bodyAt(state, group.week))
-  group.contexts = [...new Set(rows.flatMap(row =>
-    Object.keys(row.context).filter(flag => row.context[flag] === true)))]
+  const contexts = [weeklyContext(state, group.week, group.pattern, rules), ...rows.map(row => row.context)]
+  group.contexts = [...new Set(contexts.flatMap(context =>
+    Object.keys(context).filter(flag => context[flag] === true)))]
   group.exposures = days.size
   group.hardSetsUpper = group.missingSets ? null : group.hardSets + group.intensity.unknown - group.boundedHardSets
   group.hoursBetweenExposures = []
@@ -80,7 +82,8 @@ function describeWeek(group, state, clocks, rules) {
     if (previous != null) {
       group.hoursBetweenExposures.push(time >= previous ? (time - previous) / 3600000 : null)
     }
-    clocks.set(group.pattern, time)
+    if (time < previous) clocks.delete(group.pattern)
+    else clocks.set(group.pattern, time)
   }
 }
 
@@ -112,6 +115,10 @@ function attachCarryover(groups, history) {
   }
 }
 
+function validWeek(key) {
+  return /^(?:[1-9]|1[0-6])$/.test(key)
+}
+
 function weeklyDoses(state, rows, rules) {
   const groups = new Map()
   function getGroup(week, pattern) {
@@ -121,16 +128,30 @@ function weeklyDoses(state, rows, rules) {
   }
   for (const row of rows) addWork(getGroup(row.week, row.pattern), row)
   for (const [week, info] of Object.entries(state.learning?.weeks ?? {})) {
-    for (const pattern of Object.keys(info.dose ?? {})) getGroup(Number(week), pattern)
+    if (!validWeek(week) || !info) continue
+    const patterns = Object.keys(info.dose ?? {})
+    if (!patterns.length && (info.returnToPull || info.rehab)) patterns.push('vertical-pull')
+    if (!patterns.length && (info.deficit || info.setupChange) && !rows.some(row => row.week === Number(week))) {
+      patterns.push('unassigned')
+    }
+    for (const pattern of patterns) getGroup(Number(week), pattern)
   }
   for (const [session, choice] of Object.entries(state.readiness ?? {})) {
     if (!['rest', 'light', 'skip'].includes(choice)) continue
-    const week = Number(session.split('-')[0])
+    const [key] = session.split('-')
+    if (!validWeek(key)) continue
+    const week = Number(key)
     const patterns = state.learning?.sessions?.[session]?.patterns
     if (patterns?.length) {
       for (const pattern of patterns) getGroup(week, pattern).readiness[session] = choice
     } else if (!rows.some(row => row.session === session)) {
       getGroup(week, 'unassigned').readiness[session] = choice
+    }
+  }
+  for (const key of Object.keys(state.benchmarks ?? {})) {
+    const [week] = key.split('-')
+    if (validWeek(week) && ![...groups.values()].some(group => group.week === Number(week))) {
+      getGroup(Number(week), 'unassigned')
     }
   }
   const result = [...groups.values()].sort((a, b) => a.week - b.week || a.pattern.localeCompare(b.pattern))
@@ -150,7 +171,9 @@ export function createLearningLayer(rules) {
     for (const { state: plan, planId, start, end } of planHistory(input)) {
       const state = { c: {}, ...plan }
       // Ambiguous or overlapping dates cannot establish temporal continuity.
-      if (!previousEnd || !start || start <= previousEnd) {
+      const gapDays = start && previousEnd ? (Date.parse(start) - Date.parse(previousEnd)) / 86400000 : null
+      const continuous = gapDays > 0 && gapDays <= 21
+      if (!continuous) {
         memory = { clocks: new Map(), dose: new Map(), series: new Map(), tracks: new Map() }
       }
       const records = trainingRecords(state, rules, memory.tracks)
@@ -159,7 +182,7 @@ export function createLearningLayer(rules) {
       for (const group of weeks) {
         group.planId = planId
         group.sequenceWeek = offset + group.week
-        if (group.week === 1 && completedLoadingWeeks && previousEnd && start > previousEnd) group.postDeload = true
+        if (group.week === 1 && completedLoadingWeeks && continuous) group.postDeload = true
         for (const row of group.records) {
           row.planId = planId
           row.context.postDeload = group.postDeload
@@ -171,7 +194,7 @@ export function createLearningLayer(rules) {
       if (includeOutcomes) periods.push(...periodOutcomes(state, weeks, rules, memory))
       offset += weeks.at(-1).block + 3
       completedLoadingWeeks = weeks.at(-1).week >= weeks.at(-1).block + 2
-      previousEnd = end
+      if (end && (!previousEnd || end > previousEnd)) previousEnd = end
     }
     return { doses, periods }
   }

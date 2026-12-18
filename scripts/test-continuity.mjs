@@ -178,3 +178,78 @@ assert.equal(costs.byLocation.unreported.reserveDrops, 1)
 assert.equal(costs.events.find(event => event.key === '1-0-1').protected, true)
 assert.equal(costs.byPattern['vertical-push'].budget, undefined)
 console.log('Verified straight-set bounds, chronological continuity, copy deduplication and attributed costs')
+
+// A skipped deload can fit inside 21 days. A layoff cannot.
+for (const [date, continuous] of [['2026-02-09', true], ['2026-02-10', false], ['2026-06-01', false]]) {
+  const history = { active: cycle(date, 1, 12, 8), saved: [{ state: short }] }
+  const restart = doseLedger(history)[3]
+  const lift = outcomeLedger(history)[1].lifts[0]
+  assert.equal(restart.postDeload, continuous)
+  assert.equal(restart.previousDose, continuous ? 10 : null)
+  assert.equal(restart.weeksSinceChange, continuous ? 0 : null)
+  assert.deepEqual(restart.hoursBetweenExposures, continuous ? [504] : [])
+  assert.equal(lift.enteringTrend, continuous ? 1 : null)
+  assert.equal(lift.excluded['1-0-0'], continuous ? 'First week after dose change' : undefined)
+  if (!continuous) assert.equal(lift.reference.planId, restart.planId)
+}
+const outer = cycle('2026-01-01', 1, 8, 10)
+outer.logs['4-0-0'].workoutDate = '2026-03-20'
+const nested = { active: third, saved: [outer, first].map(state => ({ state })) }
+assert.equal(doseLedger(nested)[8].previousDose, null)
+assert.equal(outcomeLedger(nested)[2].lifts[0].enteringTrend, null)
+
+const partialPlan = cycle('2026-01-05', 1, 10, 10)
+delete partialPlan.logs['2-0-0']
+delete partialPlan.logs['3-0-0']
+partialPlan.logs['1-1-0'] = press('2026-01-09', 6)
+const partialHistory = { active: next, saved: [{ state: partialPlan }] }
+const [unfinished, following] = outcomeLedger(partialHistory)
+assert.equal(unfinished.partial, true)
+assert.deepEqual(unfinished.loadingWeeksObserved, [1])
+assert.equal(unfinished.costs.budget, 'unknown')
+assert.equal(unfinished.lifts[0].healthyWeight, 0)
+assert.equal(unfinished.lifts[0].df, 0)
+assert.equal(unfinished.lifts[0].spanWeeks, 4 / 7)
+assert.ok(Math.abs(unfinished.lifts[0].sxx - 8 / 49) < 1e-10)
+assert.equal(unfinished.lifts[0].repsPerPeriod, 7)
+assert.equal(following.lifts[0].enteringTrend, null)
+assert.equal(periods[0].lifts[0].df, 1)
+assert.equal(periods[0].lifts[0].sxx, 2)
+assert.equal(periods[0].lifts[0].spanWeeks, 2)
+
+const typo = cycle('2026-01-05', 1, 10, 10)
+typo.logs['2-0-0'].workoutDate = '2026-01-01'
+assert.deepEqual(doseLedger(typo)[1].hoursBetweenExposures, [null])
+assert.deepEqual(doseLedger(typo)[2].hoursBetweenExposures, [])
+typo.logs['2-0-0'].actual = 'unknown sets'
+assert.equal(doseLedger(typo)[1].exposures, 1)
+assert.deepEqual(doseLedger(typo)[2].hoursBetweenExposures, [])
+
+const invalid = { learning: { weeks: {} }, readiness: {} }
+for (const key of ['0', '17', '-1', 'NaN', '1.5', 'Infinity']) {
+  invalid.learning.weeks[key] = { dose: { 'vertical-push': 10 } }
+  invalid.readiness[key + '-0'] = 'rest'
+}
+assert.deepEqual(doseLedger(invalid), [])
+assert.deepEqual(outcomeLedger(invalid), [])
+
+const body = { active: structuredClone(next), saved: [{ state: structuredClone(first) }] }
+body.saved[0].state.weighIns = { 13: 100, 14: 100, 15: 100, 16: 102.5 }
+body.active.weighIns = { 1: 100, 2: 100, 3: 100 }
+for (const period of outcomeLedger(body)) {
+  assert.equal(period.lifts[0].bodyweight.mean, 100)
+  assert.deepEqual(period.lifts[0].flags, [])
+}
+body.active.weighIns = { 1: 103, 2: 103, 3: 103 }
+assert.deepEqual(outcomeLedger(body)[1].lifts[0].flags, ['Bodyweight shift'])
+body.active.weighIns = { 1: 100, 2: 101.5, 3: 103 }
+assert.equal(outcomeLedger(body)[1].lifts[0].bodyweight.drift, true)
+assert.deepEqual(outcomeLedger(body)[1].lifts[0].flags, ['Bodyweight shift'])
+const carried = cycle('2026-02-02', 5, 12, 8)
+carried.weighIns = { 4: 102.5 }
+for (const log of Object.values(carried.logs)) log.snapshot.model.bw = 102.5
+const carryWeight = outcomeLedger(carried)[0].lifts[0].bodyweight
+assert.equal(carryWeight.mean, null)
+assert.equal(carryWeight.carriedWeeks.length, 3)
+assert.equal(carryWeight.carriedWeeks[0].source, 'deload')
+console.log('Verified layoffs, overlaps, partial periods, dates, fit diagnostics and loading weights')

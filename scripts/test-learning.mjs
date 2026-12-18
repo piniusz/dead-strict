@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { doseLedger, outcomeLedger, dataQualityReport } from './learning-node.mjs'
-import { auditExport } from '../web/learning-quality.js'
+import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { doseLedger, outcomeLedger, dataQualityReport, auditExport } from './learning-node.mjs'
 
 const partial = { n: 'Wall HSPU partials', note: '9 cm head target' }
 const fictionalExport = {
@@ -140,7 +142,8 @@ assert.deepEqual(bad.costs.failures, ['Pause', 'Joint flags', 'Reserve drops'])
 assert.equal(bad.costs.budget, 'over budget')
 assert.equal(bad.lifts[0].excluded['2-0-0'], 'Readiness adjustment')
 assert.equal(bad.lifts[0].excluded['2-2-0'], 'Recovery pending')
-assert.equal(bad.lifts[0].samples.length, 1)
+assert.equal(bad.lifts[0].samples.length, 0)
+assert.equal(bad.lifts[0].excluded['3-0-0'], 'Protected work')
 assert.equal(bad.lifts[0].repsPerWeek, null)
 assert.equal(bad.lifts[0].healthyWeight, 0)
 assert.equal(doseLedger(problems).at(-1).records.at(-1).firstRir, '5+')
@@ -175,8 +178,9 @@ assert.deepEqual(combined.budgets[0].exceeded, ['elbow'])
 assert.equal(combined.costs.budget, 'over budget')
 const weighted = combined.lifts.find(lift => lift.id === 'pull-up')
 assert.equal(weighted.repsPerWeek, 2)
-assert.equal(weighted.healthyWeight, 0.5)
-assert.deepEqual(weighted.flags, ['Bodyweight shift'])
+assert.equal(weighted.partial, true)
+assert.equal(weighted.healthyWeight, 0)
+assert.deepEqual(weighted.flags, [])
 const rehab = structuredClone(mixed)
 rehab.c.rehab = true
 const protectedPull = outcomeLedger(rehab)[0].lifts.find(lift => lift.id === 'pull-up')
@@ -185,7 +189,7 @@ assert.equal(protectedPull.samples.length, 0)
 assert.equal(protectedPull.healthyWeight, 0)
 assert.ok(doseLedger(rehab).find(row => row.pattern === push).contexts.every(flag => flag !== 'protect'))
 rehab.pullStart = 2
-assert.ok(!doseLedger(rehab).at(-1).contexts.includes('protect'))
+assert.ok(doseLedger(rehab).at(-1).contexts.includes('returning'))
 rehab.elbow = { q: { pull: 'wait', screen: 'clear' } }
 assert.ok(doseLedger(rehab).at(-1).contexts.includes('protect'))
 
@@ -227,7 +231,9 @@ assert.ok(doseLedger(changed)[4].contexts.includes('stageChange'))
 assert.ok(doseLedger(changed)[1].contexts.includes('setupChange'))
 const setups = outcomeLedger(changed)[0].lifts
 assert.equal(setups.length, 2)
-assert.equal(setups[1].healthyWeight, 0.25)
+assert.equal(setups[1].partial, true)
+assert.equal(setups[1].healthyWeight, 0)
+assert.deepEqual(setups[1].flags, ['Setup change'])
 assert.equal(outcomeLedger(changed)[1].lifts[0].flags[0], 'Stage change')
 assert.equal(dataQualityReport(changed).coverage[0].pairedRir, 8)
 const onlyRest = {
@@ -264,7 +270,7 @@ assert.equal(doseLedger(noEvidence)[2].hardSets, 1)
 const code = ['engine', 'workouts', 'sync', 'pathways', 'coach', 'integrations', 'track']
   .map(name => readFileSync('web/' + name + '.js', 'utf8')).join('\n')
 const track = new Function(code.split('function morningGroups(')[0] + `
-  return { defaults, testsFor, trackItems, trackResult }
+  return { defaults, testsFor, trackItems, trackResult, bundle }
 `)()
 const c = { ...track.defaults, rehab: false, q: 3, stationKg: 250 }
 const tests = {}
@@ -330,3 +336,236 @@ assert.equal(outcomeLedger(duplicateDates)[0].lifts[0].repsPerWeek, null)
 
 console.log('Ledger, context, period, safety and automatic audit tests passed')
 console.log('Fictional Track coverage:', JSON.stringify(report))
+
+const decline = {
+  c: athlete.c,
+  logs: {
+    '1-0-0': press('2026-01-05'), '2-0-0': press('2026-01-12'),
+    '3-0-0': press('2026-01-19', 3, { complete: 'no', firstRir: '1' })
+  }
+}
+const down = outcomeLedger(decline)[0]
+assert.equal(down.lifts[0].repsPerWeek, -1)
+assert.equal(down.lifts[0].samples.length, 3)
+assert.equal(down.costs.budget, 'within budget')
+const unanswered = structuredClone(decline)
+delete unanswered.logs['3-0-0'].complete
+assert.equal(outcomeLedger(unanswered)[0].lifts[0].excluded['3-0-0'], 'Missing outcome')
+const trailing = doseLedger({ logs: {
+  '1-0-0': press('2026-01-05', 4, { actual: '4,4,0', lastRir: '0' })
+} })[0]
+assert.equal(trailing.hardSets, 2)
+assert.equal(trailing.intensity.nearLimit, 1)
+assert.deepEqual(trailing.records[0].zoneSource, ['reported', 'reported', 'unperformed'])
+
+function pullLog(date, bw = 100) {
+  return press(date, 4, {
+    snapshot: { ...pullSnapshot, model: { ...pullModel, bw } },
+    actualLoad: '', modelValue: '20'
+  })
+}
+const exit = {
+  c: { ...c, rehab: true, returnStep: 0 }, pullStart: 3,
+  logs: {
+    '1-0-0': { workoutDate: '2026-01-05', snapshot: { n: 'Pulling rehab', s: 0 }, actual: '' },
+    '2-0-0': { workoutDate: '2026-01-12', snapshot: { n: 'Pulling rehab', s: 0 }, actual: '3' },
+    '3-0-0': pullLog('2026-01-19')
+  }
+}
+const exiting = outcomeLedger(exit)[0]
+assert.equal(exiting.lifts[0].protected, true)
+assert.equal(exiting.lifts[0].healthyWeight, 0)
+assert.equal(doseLedger(exit)[2].records[0].load, 20)
+for (const group of doseLedger(exit).slice(0, 2)) {
+  const row = group.records[0]
+  assert.deepEqual([row.sets, row.hardSets, row.boundedHardSets, row.inferredSets, row.jointUnits], [0, 0, 0, false, 0])
+  assert.deepEqual([group.missingSets, group.missingJointLoads, group.exposures], [0, 0, 0])
+}
+const parallel = { ...exit, logs: { ...decline.logs, '1-1-0': exit.logs['1-0-0'], '2-1-0': exit.logs['2-0-0'] } }
+assert.equal(outcomeLedger(parallel)[0].costs.budget, 'within budget')
+assert.equal(outcomeLedger(parallel)[0].lifts[0].protected, false)
+const painful = structuredClone(parallel)
+painful.logs['1-1-0'].discomfort = 5
+assert.equal(outcomeLedger(painful)[0].costs.budget, 'over budget')
+
+for (const context of [
+  { carryPauses: { pull: true } }, { pullStart: 1 },
+  { releases: { pull: { after: 12 } } }, { elbow: { q: { pull: 'wait' } } }
+]) {
+  const session = pullLog('2026-01-12')
+  if (context.releases) session.snapshot.modification = 'reduced'
+  if (context.pullStart) session.snapshot.modification = 'bridge'
+  const state = { c, ...context, logs: { '2-0-0': session } }
+  const group = doseLedger(state)[0]
+  assert.equal(group.protectedSets, 3)
+  assert.equal(group.healthyHardSets, 0)
+  assert.equal(outcomeLedger(state)[0].lifts[0].protected, true)
+}
+const twoBlocks = { c, logs: {}, learning: { weeks: { 1: { rehab: true } } } }
+for (const week of [1, 2, 3, 5, 6, 7]) {
+  const date = new Date(Date.UTC(2026, 0, 5 + (week - 1) * 7)).toISOString().slice(0, 10)
+  twoBlocks.logs[week + '-0-0'] = pullLog(date, week < 5 ? 97 : 100)
+}
+const healthy = outcomeLedger(twoBlocks)[1].lifts[0]
+assert.deepEqual(healthy.flags, [])
+assert.equal(healthy.healthyWeight, 1)
+assert.equal(healthy.reference.key, '5-0-0')
+assert.equal(healthy.enteringTrend, null)
+delete twoBlocks.logs['5-0-0']
+twoBlocks.learning.weeks[5] = { returnToPull: true, setupChange: true, deficit: true, dose: { 'vertical-pull': 10 } }
+const unloaded = doseLedger(twoBlocks).find(group => group.week === 5)
+for (const flag of ['protect', 'returning', 'deficit', 'setupChange']) assert.ok(unloaded.contexts.includes(flag))
+assert.equal(outcomeLedger(twoBlocks)[1].lifts[0].protected, true)
+assert.ok(outcomeLedger(twoBlocks)[1].lifts[0].flags.includes('Setup change'))
+
+const incompleteLift = structuredClone(decline)
+incompleteLift.logs['1-1-0'] = pullLog('2026-01-07')
+incompleteLift.logs['1-2-0'] = pullLog('2026-01-09')
+const program = outcomeLedger(incompleteLift)[0]
+assert.equal(program.partial, false)
+const sparse = program.lifts.find(lift => lift.id === 'pull-up')
+assert.equal(sparse.partial, true)
+assert.equal(sparse.healthyWeight, 0)
+assert.deepEqual(sparse.usableWeeks, [1])
+
+for (const [jointCaps, expected] of [[null, 'within budget'], [{ elbow: 15 }, 'within budget'], [{ shoulder: 20 }, 'unknown']]) {
+  const lift = { snapshot: { n: 'Lateral raise' }, joints: 'ok', actual: '10' }
+  const state = { ...decline, logs: { ...decline.logs, '1-0-1': lift }, learning: { jointCaps } }
+  const outcome = outcomeLedger(state)[0]
+  assert.equal(outcome.costs.budget, expected)
+  assert.equal(outcome.budgets[0].missingByJoint.elbow, 0)
+  assert.equal(outcome.budgets[0].missingByJoint.shoulder, 1)
+}
+const invalidMorning = structuredClone(decline)
+invalidMorning.logs['1-0-0'].joints = 'unsure'
+assert.equal(outcomeLedger(invalidMorning)[0].costs.pending, 1)
+
+const changedBox = structuredClone(box)
+delete changedBox.learning
+changedBox.logs['3-1-0'].snapshot.boxSetup = 'different bench'
+const series = outcomeLedger(changedBox)[0].lifts
+assert.ok(series.some(lift => lift.flags.includes('Setup change')))
+const strength = series.find(lift => lift.testKey.includes('22 cm'))
+assert.deepEqual(strength.flags, [])
+assert.equal(strength.healthyWeight, 1)
+for (const [goal, stage] of [['planche', 2], ['dip', 3], ['wall', 1]]) {
+  const plan = { c: { ...c, push: goal, p: stage }, logs: {} }
+  for (const week of [1, 2, 3]) {
+    for (const day of track.bundle(plan, week)) {
+      for (const x of day.list.filter(item => item.key)) {
+        plan.logs[x.id] = { actual: '4', snapshot: { ...x, testKey: x.key } }
+      }
+    }
+  }
+  const rows = doseLedger(plan).flatMap(group => group.records)
+  assert.ok(rows.length >= 6)
+  assert.ok(rows.every(row => !row.context.stageChange && !row.context.setupChange))
+}
+console.log('Verified clean misses, return isolation, zero placeholders, capped joints and independent slots')
+
+function auditCli(backup) {
+  const dir = mkdtempSync(join(tmpdir(), 'dead-strict-fictional-'))
+  try {
+    const file = join(dir, 'plan.json')
+    writeFileSync(file, JSON.stringify(backup))
+    const result = spawnSync(process.execPath, ['scripts/learning-report.mjs', file], { encoding: 'utf8' })
+    assert.equal(result.stderr, '')
+    return result.status
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+// Use the real Track serializer, including positional IDs and pending checks.
+for (const week of [4, 8, 16]) {
+  const plan = { c, week, checks: {}, logs: {}, tests: { 1: tests }, reviews: {} }
+  if (week > 4) plan.tests[week - 3] = {}
+  const cards = track.trackItems(plan, week, 1)
+  const retests = cards.filter(card => card.b)
+  assert.ok(retests.length)
+  for (const card of retests) {
+    card.rows[0].done = true
+    card.f.test = '2'
+  }
+  const state = track.trackResult(plan, { w: week, i: 1, date: '2026-07-14', cards })
+  const pending = outcomeLedger(state)[0]
+  assert.equal(pending.costs.pending, 1)
+  assert.equal(pending.costs.budget, 'unknown')
+  const boxTest = retests.find(card => card.x.n === 'Box HSPU')
+  assert.ok(boxTest)
+  for (let i = 0; i < 3; i++) {
+    state.logs[(week - 3 + i) + '-1-0'] = press(['2026-06-22', '2026-06-29', '2026-07-06'][i], 5, {
+      modelValue: 0, snapshot: { n: 'Box HSPU', testKey: boxTest.b.t.key,
+        model: { kind: 'box', key: 'box-volume-11', rate: 2, bw: 99 } }
+    })
+  }
+  const backup = { active: { c: { ...c, push: 'dip', p: 3 } }, saved: [{ state }] }
+  const beforeAudit = structuredClone(backup)
+  const result = auditExport(backup)
+  assert.equal(result.counts.benchmarks.unnamed, 0)
+  assert.equal(result.counts.benchmarks.resolved, retests.length)
+  assert.ok(result.benchmarks.every(item => item.identitySource === 'reconstructed'))
+  assert.deepEqual(dataQualityReport(backup).audit, result)
+  assert.equal(auditCli(backup), 0)
+  assert.equal(outcomeLedger(backup)[0].costs.budget, 'unknown')
+  assert.deepEqual(backup, beforeAudit)
+  for (const record of Object.values(state.benchmarks)) record.confirmed = true
+  const confirmed = outcomeLedger(backup)[0]
+  assert.equal(confirmed.costs.pending, 0)
+  assert.equal(confirmed.costs.budget, 'within budget')
+  assert.ok(confirmed.lifts[0].benchmarks.some(test => test.week === week && test.identitySource === 'reconstructed'))
+  const bench = state.benchmarks[boxTest.id]
+  bench.skip = true
+  bench.confirmed = false
+  assert.equal(outcomeLedger(state)[0].costs.pending, 0)
+  bench.name = 'Box HSPU'
+  assert.equal(auditExport(backup).benchmarks.find(item => item.key === boxTest.id).identitySource, 'direct')
+  bench.name = 'Unrecognized retest'
+  assert.equal(auditExport(backup).counts.benchmarks.unknown, 1)
+  assert.equal(auditCli(backup), 1)
+  delete bench.name
+  bench.depth = 12
+  assert.equal(auditExport(backup).counts.benchmarks.unnamed, 1)
+}
+assert.equal(auditCli({ active: { benchmarks: { '4-0': { week: 4, max: 5 } } } }), 1)
+console.log('Verified Track retest reconstruction, confirmation, cycle-local evidence and CLI exit codes')
+
+const coveragePlan = structuredClone(decline)
+coveragePlan.learning = {
+  weeks: { 1: { dose: { [push]: 12 } }, 2: { dose: { [push]: 12 } } },
+  sessions: { '1-1': { patterns: [push] } }
+}
+coveragePlan.readiness = { '1-1': 'skip' }
+coveragePlan.logs['1-0-0'].actual = '4,4,4,4,4,4,4,4'
+coveragePlan.logs['1-0-0'].snapshot.s = 8
+coveragePlan.logs['2-0-0'].actual = ''
+const [eight, inferred] = outcomeLedger(coveragePlan)[0].volume[push]
+assert.equal(eight.prescribedHardSets, 12)
+assert.equal(eight.confirmedSets, 8)
+assert.equal(eight.snapshotSets, 8)
+assert.equal(eight.loggingCoverage, 8 / 12)
+assert.equal(eight.unaccountedHardSets, 4)
+assert.deepEqual(eight.skippedSessions, ['1-1'])
+assert.equal(eight.skippedSets, null)
+assert.equal(inferred.confirmedSets, 0)
+assert.equal(inferred.missingSetCounts, 1)
+assert.equal(inferred.hardSetsUpper, 3)
+
+const isolated = structuredClone(twoBlocks)
+delete isolated.learning
+isolated.logs['1-1-0'] = exit.logs['1-0-0']
+const firstPull = outcomeLedger(isolated)[0].lifts[0]
+assert.equal(firstPull.partial, false)
+assert.equal(firstPull.protected, true)
+assert.equal(firstPull.healthyWeight, 0)
+const noLogs = { c, learning: { weeks: { 5: { rehab: true } } } }
+assert.ok(doseLedger(noLogs)[0].contexts.includes('protect'))
+assert.equal(outcomeLedger(noLogs)[0].partial, true)
+const legacyWeight = structuredClone(decline)
+for (const row of Object.values(legacyWeight.logs)) delete row.snapshot.model.bw
+assert.equal(outcomeLedger(legacyWeight)[0].lifts[0].bodyweight.readings[0].source, 'cycleBaseline')
+const unknown = structuredClone(decline)
+unknown.logs['1-1-0'] = { snapshot: { n: 'Unmapped' }, actual: '10', joints: 'ok' }
+unknown.learning = { jointCaps: { wrist: 99 } }
+assert.deepEqual(outcomeLedger(unknown)[0].budgets[0].unknown, ['wrist'])
+console.log('Verified prescribed versus logged work, missing coverage, rehab-only overrides and unknown joint exposure')

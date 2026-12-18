@@ -1,3 +1,5 @@
+import { observedWeeks, protectedBlock, loadingWeight, periodVolume } from './learning-period.js'
+import { retestIdentity } from './learning-retests.js'
 import { resolveExerciseId } from './catalog.js'
 import { dateOrNull, numberOrNull } from './learning-records.js'
 
@@ -24,7 +26,7 @@ function countsBy(events, field) {
   return Object.fromEntries([...buckets].map(([label, rows]) => [label, countSignals(rows)]))
 }
 
-function costSignals(state, groups, start, rules) {
+function costSignals(state, groups, start, rules, retests) {
   const stress = rules.strain(state, start)
   const flagged = new Set(stress.flagged.map(row => row.id))
   const records = new Map()
@@ -45,7 +47,10 @@ function costSignals(state, groups, start, rules) {
     if (row.v === 'Pause') signals.push('pauses')
     if (row.v === 'Reduce') signals.push('reduces')
     if (row.pain > 0 || row.a.joints === 'worse' || row.a.unusual) signals.push('jointFlags')
-    if (!row.a.joints) signals.push('pending')
+    const placeholder = record?.id === 'return-unloaded'
+    if (!['ok', 'worse'].includes(row.a.joints) && (!placeholder || signals.includes('jointFlags'))) {
+      signals.push('pending')
+    }
     if (row.a.joints === 'worse') signals.push('worseMornings')
     if (flagged.has(row.id)) signals.push('strainDays')
     if (rules.reserveDrop(row)) signals.push('reserveDrops')
@@ -53,6 +58,13 @@ function costSignals(state, groups, start, rules) {
       key: row.id, session: row.day, pattern: record?.pattern ?? 'unknown',
       exerciseId: record?.id ?? null, protected: record?.context.protect ?? null,
       location: row.location || null, signals
+    })
+  }
+  for (const test of retests) {
+    if (test.skip || test.confirmed) continue
+    events.push({
+      key: test.key, session: test.day == null ? 'retest-' + test.key : test.week + '-' + test.day,
+      pattern: test.pattern, exerciseId: test.id, location: null, signals: ['pending']
     })
   }
   // Program totals count distinct sessions, never the sum of overlapping
@@ -80,7 +92,7 @@ function fitPeriod(points, reference) {
       raw, reps: raw + (difficulty - reference.difficulty) / reference.rate
     })
   }
-  const summary = { samples, repsPerWeek: null, repsPerPeriod: null, slopeSE: null }
+  const summary = { samples, df: Math.max(0, samples.length - 2), sxx: 0, spanWeeks: 0, repsPerWeek: null, repsPerPeriod: null, slopeSE: null }
   if (samples.length < 2) return summary
   const origin = Date.parse(samples[0].date)
   const weeks = samples.map(point => (Date.parse(point.date) - origin) / 604800000)
@@ -94,6 +106,8 @@ function fitPeriod(points, reference) {
     xx += x * x
     xy += x * (point.reps - meanY)
   }
+  summary.sxx = xx
+  summary.spanWeeks = weeks.at(-1)
   if (xx === 0) return summary
   summary.repsPerWeek = xy / xx
   summary.repsPerPeriod = 4 * summary.repsPerWeek
@@ -108,7 +122,7 @@ function fitPeriod(points, reference) {
   return summary
 }
 
-function benchmarkEvidence(state, start, row, rules) {
+function benchmarkEvidence(state, start, row, rules, retests) {
   if (!row.testKey) return []
   const results = []
   for (const week of [start, start + 4]) {
@@ -116,12 +130,34 @@ function benchmarkEvidence(state, start, row, rules) {
     if (!test || test.keep || test.skip || !dateOrNull(test.date) || !(test.max > 0)) continue
     if (resolveExerciseId({ ...test, movement: row.testKey }) !== row.id) continue
     results.push({
-      week, date: test.date, confirmed: test.confirmed ?? null,
+      week, identitySource: 'direct', date: test.date, confirmed: test.confirmed ?? null,
       reps: rules.benchmarkCapacity(test), testRir: test.testRir ?? null,
       setup: [test.grip, test.kg, test.depth, test.wallDeficit, test.handHeight, test.vest, test.bw]
     })
   }
+  for (const test of retests) {
+    if (!test.confirmed || test.skip || !test.date || test.reps === null) continue
+    if (test.id !== row.id || test.testKey !== row.testKey) continue
+    if (results.some(point => point.date === test.date && point.reps === test.reps)) continue
+    results.push(test)
+  }
   return results
+}
+
+function periodRetests(state, start, rules) {
+  const retests = []
+  for (const [key, test] of Object.entries(state.benchmarks ?? {})) {
+    const identity = retestIdentity(state, key, test, rules)
+    if (identity.week < start || identity.week > start + 3 || !test) continue
+    const confirmed = test.confirmed === true && !test.skip
+    retests.push({
+      ...identity, day: test.day, date: dateOrNull(test.date), confirmed, skip: Boolean(test.skip),
+      reps: confirmed && identity.id && test.max > 0 ? rules.benchmarkCapacity(test) : null,
+      testRir: test.testRir ?? null,
+      setup: [test.grip, test.kg, test.depth, test.wallDeficit, test.handHeight, test.vest, test.bw]
+    })
+  }
+  return retests
 }
 
 function loadBudget(groups) {
@@ -130,23 +166,27 @@ function loadBudget(groups) {
     if (!weeks.has(group.week)) {
       weeks.set(group.week, {
         week: group.week, ...group.budget, load: { shoulder: 0, elbow: 0, wrist: 0 },
-        missing: 0, exceeded: []
+        missing: 0, missingByJoint: { shoulder: 0, elbow: 0, wrist: 0 }, unknown: [], exceeded: []
       })
     }
     const week = weeks.get(group.week)
     week.missing += group.missingJointLoads
-    for (const joint of Object.keys(week.load)) week.load[joint] += group.jointLoad[joint]
+    for (const joint of Object.keys(week.load)) {
+      week.load[joint] += group.jointLoad[joint]
+      week.missingByJoint[joint] += group.missingByJoint[joint]
+    }
   }
   for (const week of weeks.values()) {
     for (const [joint, load] of Object.entries(week.load)) {
       const cap = numberOrNull(week.jointCaps?.[joint])
+      if (cap !== null && week.missingByJoint[joint]) week.unknown.push(joint)
       if (cap !== null && load > cap) week.exceeded.push(joint)
     }
   }
   return [...weeks.values()]
 }
 
-function liftOutcome(state, start, rows, groups, memory, rules) {
+function liftOutcome(state, start, rows, groups, memory, rules, retests) {
   const first = rows[0]
   const sequenceStart = rules.blockStart(groups[0].sequenceWeek)
   const series = JSON.stringify([first.id, first.setup])
@@ -168,23 +208,32 @@ function liftOutcome(state, start, rows, groups, memory, rules) {
     reference = { difficulty, rate, planId: samples[0].planId, key: samples[0].key }
   }
   const trend = fitPeriod(samples, reference)
-  const weights = rows.map(row => row.bodyweight).filter(value => value > 0)
-  if (prior?.lastWeight && prior.start === sequenceStart - 4) weights.unshift(prior.lastWeight)
+  const loadingWeeksObserved = observedWeeks(rows)
+  const partial = loadingWeeksObserved.length < 3
+  const protectedPeriod = protectedBlock(state, start, groups, first.pattern, rules)
+  const eligible = !partial && !protectedPeriod && trend.repsPerWeek !== null
+  const bodyweight = loadingWeight(state, start, rows)
+  const previousMean = prior?.start === sequenceStart - 4 ? prior.mean : null
   const flags = []
-  if (weights.length && Math.max(...weights) - Math.min(...weights) > 2) flags.push('Bodyweight shift')
-  if (patternWeeks.some(group => group.records.some(row => row.id === first.id && row.context.setupChange))) {
-    flags.push('Setup change')
+  if (!protectedPeriod && (bodyweight.drift ||
+      (previousMean != null && bodyweight.mean !== null && Math.abs(bodyweight.mean - previousMean) > 2))) {
+    flags.push('Bodyweight shift')
   }
+  const override = [start, start + 1, start + 2, start + 3].some(week => state.learning?.weeks?.[week]?.setupChange)
+  if (override || rows.some(row => row.context.setupChange)) flags.push('Setup change')
   if (rows.some(row => row.context.stageChange)) flags.push('Stage change')
-  const protectedPeriod = patternWeeks.some(group => group.contexts.includes('protect'))
-  const eligible = trend.repsPerWeek !== null && !protectedPeriod
-  memory.series.set(series, { reference, lastWeight: weights.at(-1), trend: eligible ? trend.repsPerWeek : null, start: sequenceStart })
+  memory.series.set(series, {
+    reference: eligible ? reference : prior?.reference ?? null,
+    mean: !partial && !protectedPeriod ? bodyweight.mean : null,
+    trend: eligible ? trend.repsPerWeek : null, start: sequenceStart
+  })
   return {
     id: first.id, pattern: first.pattern, setup: first.setup, testKey: first.testKey,
+    partial, loadingWeeksObserved, usableWeeks: observedWeeks(samples), bodyweight,
     reference, unit: 'reps at reference setup', ...trend, excluded, flags,
     enteringTrend: prior?.start === sequenceStart - 4 ? prior.trend : null,
     protected: protectedPeriod, healthyWeight: eligible ? 0.5 ** flags.length : 0,
-    benchmarks: benchmarkEvidence(state, start, first, rules),
+    benchmarks: benchmarkEvidence(state, start, first, rules, retests),
     dose: patternWeeks.map(group => ({
       week: group.week, assignedDose: group.assignedDose, previousDose: group.previousDose,
       hardSets: group.hardSets, hardSetsUpper: group.hardSetsUpper,
@@ -208,17 +257,21 @@ export function periodOutcomes(state, weeks, rules, memory = { series: new Map()
         lifts.get(key).push(row)
       }
     }
-    const costs = costSignals(state, groups, start, rules)
+    const retests = periodRetests(state, start, rules)
+    const loadingWeeksObserved = observedWeeks(groups.flatMap(group => group.records))
+    const partial = loadingWeeksObserved.length < 3
+    const costs = costSignals(state, groups, start, rules, retests)
     const budgets = loadBudget(groups)
-    if (budgets.some(week => week.missing) && !costs.failures.length) costs.budget = 'unknown'
+    if ((partial || budgets.some(week => week.unknown.length)) && !costs.failures.length) costs.budget = 'unknown'
     if (budgets.some(week => week.exceeded.length)) {
       costs.failures.push('Joint load cap')
       costs.budget = 'over budget'
     }
     result.push({
       planId: groups[0].planId, sequenceStart: rules.blockStart(groups[0].sequenceWeek),
-      start, end: start + 3, costs, budgets,
-      lifts: [...lifts.values()].map(rows => liftOutcome(state, start, rows, groups, memory, rules))
+      start, end: start + 3, partial, loadingWeeksObserved, costs, budgets, retests,
+      volume: periodVolume(groups),
+      lifts: [...lifts.values()].map(rows => liftOutcome(state, start, rows, groups, memory, rules, retests))
     })
   }
   return result
