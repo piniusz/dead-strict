@@ -9,23 +9,57 @@ const get=async(user='one',query='')=>(await call(user,null,query)).json()
 assert.equal((await call(null)).status,401)
 assert.equal((await get(null,'/health')).ready,true)
 const account=(await get()).owner
-const active={athleteMemory:{trials:[{start:5,outcome:'Improved'}],irritants:['Elbow']},c:{kg:99},checks:{},week:1,logs:{'1-0-0':{actual:'4,3,2',joints:'ok',complete:'yes',form:'yes',snapshot:{n:'Box HSPU'}}},tests:{1:{press:{max:7}}},links:{1:{id:'xyz',name:'Setform'}},measurements:{1:{arm:42}}}
-const doc={active,saved:[{title:'First',state:active}]}
+const active={athleteMemory:{trials:[{start:5,outcome:'Improved'}],irritants:['Elbow']},c:{kg:99},checks:{},week:1,logs:{'1-0-0':{actual:'4,3,2',joints:'ok',complete:'yes',form:'yes',snapshot:{n:'Box HSPU'}}},tests:{1:{press:{max:7}}},links:{1:{id:'xyz',name:'Setform'}},weighIns:{3:81,4:82},measurements:{3:{arm:40},4:{kg:83}}}
+const doc={v:1,active,saved:[{title:'First',state:active}]}
 const save=(base,doc2=doc,user='one')=>call(user,{base,account,doc:doc2})
 assert.equal((await save(0,doc,'two')).status,403)
-assert.equal((await save(0)).status,200)
+// Missing document version defaults to v1
+assert.equal((await save(0,{active,saved:doc.saved})).status,200)
 assert.deepEqual((await get()).doc,doc)
 assert.equal((await get('two')).doc,null)
 assert.equal((await save(0)).status,409)
 assert.equal((await save(1,{active:null})).status,400)
+// Indexed saved-plan validation
+const invalidSaved=await save(1,{active,saved:[...doc.saved,{state:{week:1,checks:{}}}]})
+assert.equal(invalidSaved.status,400)
+assert.match((await invalidSaved.json()).error,/saved\[1\]/)
 const wins=await Promise.all([save(1),save(1)])
 assert.deepEqual(wins.map(w=>w.status).sort(),[200,409])
 assert.equal((await get('one','?head')).revision,2)
 assert.deepEqual((await get('one','?revision=1')).doc,doc)
 for(let i=2;i<23;i++)assert.equal((await save(i)).status,200)
+// Positive revision validation
+for(const value of ['','0','-1','1.2','abc','Infinity','9007199254740992']){
+ assert.equal((await call('one',null,'?revision='+value)).status,400)
+}
 assert.equal((await get('one','?history')).versions.length,20)
 assert.equal((await call('one',null,'?revision=1')).status,404)
-for(const name of ['exercise_logs','recovery_logs','training_blocks','body_measurements','strength_tests','athlete_profile','workouts','liftosaur_links'])assert.equal(DB.prepare('SELECT count(*) n FROM '+name).first().n,1)
+// Projection contents and same-week measurement precedence
+const expected={
+ athlete_profile:{current:active.c},
+ training_cycles:{active:{week:1},0:{title:'First',week:1}},
+ training_blocks:{1:{start:1,review:{},decisions:[],interventions:[]}},
+ strength_tests:{'1-press':{week:1,movement:'press',max:7}},
+ workouts:{'1-0':{entries:{'1-0-0':{checked:false,movement:'Box HSPU'}}}},
+ exercise_logs:active.logs,
+ recovery_logs:{'1-0-0':{movement:'Box HSPU',joints:'ok',form:'yes'}},
+ liftosaur_links:active.links,
+ body_measurements:{3:{kg:81,arm:40},4:{kg:83}}
+}
+for(const [table,rows] of Object.entries(expected)){
+ const stored=DB.prepare('SELECT slot,details FROM '+table+' WHERE owner=?').bind(account).all().results
+ assert.deepEqual(Object.fromEntries(stored.map(r=>[r.slot,JSON.parse(r.details)])),rows,table)
+}
+// Invalid body and sparse test batches
+for(const body of ['null','[]','"x"','{']){
+ const request=new Request('https://localhost/api/storage',{method:'PUT',body,
+  headers:{'X-Setform':'plans','Content-Type':'application/json','oai-authenticated-user-id':'one'}})
+ assert.equal((await site.fetch(request,{DB})).status,400)
+}
+const sparse={...doc,active:{...active,tests:{1:null,2:'invalid',3:[],4:{press:{max:7}}}}}
+assert.equal((await save(23,sparse)).status,200)
+assert.deepEqual((await get()).doc,sparse)
+assert.deepEqual(DB.prepare('SELECT slot FROM strength_tests').all().results.map(r=>r.slot),['4-press'])
 console.log('Verified migration, account boundaries, concurrent writes, rollback, revisions and projections')
 const source=f=>fs.readFileSync('web/'+f+'.js','utf8')
 const stats=new Function(source('engine')+source('navigation')+source('review').split("$('#insights')")[0]+';return blockStats')()

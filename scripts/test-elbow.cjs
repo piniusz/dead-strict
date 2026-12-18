@@ -64,7 +64,7 @@ assert.equal(sportMove(state,p,1,localDate(),121*hour),true)
 assert.equal(p.good,0)
 assert.equal(p.pullGood,0)
 assert.equal(sportMove(state,p,1,localDate(),121*hour),false)
-const nodes={},$=id=>nodes[id],write=()=>true,render=()=>{},FormData=class{constructor(f){return Object.entries(f)}}
+const nodes={},$=id=>nodes[id],persist=next=>{state=next;return true},render=()=>{},FormData=class{constructor(f){return Object.entries(f)}}
 let page
 function show(t,html){page=html;for(const m of html.matchAll(/id="([^"]+)"/g))nodes['#'+m[1]]={}}
 elbowDialog()

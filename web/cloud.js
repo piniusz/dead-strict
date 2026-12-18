@@ -1,20 +1,30 @@
 (()=>{
 const endpoint='/api/storage', label=$('#cloudLabel')
-let meta=read('cloud',{}),busy=false,stale=false,conflict=false,timer,installPrompt
-const localDoc=()=>({active:read('active',null),saved:read('saved',[])})
+let meta=read('cloud',{}),storageFull=false,busy=false,stale=false,conflict=false,timer,installPrompt
+const normalizeDoc=doc=>({v:doc.v??1,active:normalizeState(doc.active),saved:normalizeSaved(doc.saved)})
+const localDoc=()=>normalizeDoc({active:read('active',null),saved:read('saved',[])})
 const describe=d=>!d?.active?'No active plan · '+(d?.saved?.length||0)+' saved':esc(windowLabel(d.active.c))+' · Week '+d.active.week+' · '+Object.keys(d.active.logs||{}).length+' exercise logs · '+d.saved.length+' saved'
 const windowLabel=c=>[goals.push[c.push]?.[0],goals.pull[c.pull]?.[0]].filter(Boolean).join(' + ')
 const date=t=>new Date(t).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})
 function status(title,kind=''){
  label.textContent=title;$('#cloud').dataset.sync=kind
 }
-function remember(m){
- if(!write('cloud',m)){status('Storage full · Export JSON','alert');throw Error('Storage full. Download your JSON backup.')}
+function remember(m,required=false){
+ const old=meta
  meta=m
+ storageFull=!write('cloud',m)
+ if(!storageFull)return
+ status('Storage full · Export JSON','alert')
+ if(required){
+  meta=old
+  throw Error('Storage full. Download your JSON backup.')
+ }
 }
 function paint(){
  if(stale)return status('Reload this tab','alert')
+ if(storageFull)return status('Storage full · Export JSON','alert')
  if(conflict)return status('Review both copies','alert')
+ if(meta.invalid)return status(meta.invalid,'alert')
  if(!meta.owner)return status('Set up cloud sync')
  if(!navigator.onLine)return status(meta.dirty?'Offline · Changes queued':'Offline · Device copy','alert')
  if(busy)return status('Syncing…')
@@ -24,9 +34,14 @@ function paint(){
 async function request(query='',payload){
  const response=await fetch(endpoint+query,{method:payload?'PUT':'GET',cache:'no-store',redirect:'error',headers:{'X-Setform':'plans','Content-Type':'application/json'},body:payload?JSON.stringify(payload):undefined,signal:AbortSignal.timeout(16000)})
  const result=await response.json().catch(()=>({error:'Reopen Dead Strict online to sign in.'}))
+ if(response.status===400&&payload&&!stale&&JSON.stringify(payload.doc)===JSON.stringify(localDoc())){
+  meta={...meta,invalid:result.error||'Invalid plan. Local copy kept.'}
+  remember(meta)
+ }
  if(response.status===409)conflict=true
  if(!response.ok||result.error)throw Error(result.error||'Sync failed. Device copy kept.')
  if(meta.owner&&result.owner&&meta.owner!==result.owner)throw Error('Account changed. Switch back before syncing.')
+ if(result.doc)result.doc=normalizeDoc(result.doc)
  return result
 }
 function exportDoc(doc){
@@ -35,14 +50,25 @@ function exportDoc(doc){
 }
 function replace(doc,head){
  if(stale||!doc?.active)throw Error('Reload to continue.')
- const before=localDoc(),old=meta
+ const before=['active','saved'].map(k=>['setform2-'+k,localStorage.getItem('setform2-'+k)])
+ const old=meta
+ doc=normalizeDoc(doc)
  try{
   localStorage.setItem('setform2-active',JSON.stringify(doc.active))
   localStorage.setItem('setform2-saved',JSON.stringify(doc.saved))
-  remember({owner:head.owner,revision:head.revision,updated:head.updated,dirty:false})
+  remember({owner:head.owner,revision:head.revision,updated:head.updated,dirty:false},true)
  }catch(err){
-  localStorage.setItem('setform2-active',JSON.stringify(before.active))
-  localStorage.setItem('setform2-saved',JSON.stringify(before.saved))
+  // Undo in reverse order so each intermediate pair also fits the quota.
+  try{
+   for(const [key,value] of before.reverse()){
+    if(localStorage.getItem(key)===value)continue
+    if(value===null)localStorage.removeItem(key)
+    else localStorage.setItem(key,value)
+   }
+  }catch(undo){
+   // DOMException.message may be read-only.
+   Object.defineProperty(err,'message',{value:err.message+' · Undo failed: '+undo.message,configurable:true})
+  }
   meta=old;throw err
  }
  state=doc.active;saved=doc.saved;draft={...state.c};openDays=[0];conflict=false;controls();render();paint()
@@ -51,15 +77,24 @@ function canRefresh(){
  return !$('#track').open&&!$('#dialog').open&&!$('#review')&&!$('#assessment')&&JSON.stringify(draft)===JSON.stringify(state.c)&&!document.activeElement?.matches('input,textarea,select')
 }
 async function sync(){
- if(stale||busy||conflict||!meta.owner||!navigator.onLine)return paint()
+ if(stale||busy||conflict||meta.invalid||!meta.owner||!navigator.onLine)return paint()
+ if(storageFull&&!meta.dirty){remember(meta);return paint()}
  busy=true;paint()
  let failed=false
  try{
   if(meta.dirty){
    const doc=localDoc(),base=meta.revision
    if(!doc.active)return
-   const head=await request('',{account:meta.owner,base,doc})
-   if(!stale)remember({...meta,revision:head.revision,updated:head.updated,dirty:JSON.stringify(doc)!==JSON.stringify(localDoc())})
+   let head
+   try{head=await request('',{account:meta.owner,base,doc})}
+   catch(err){
+    if(!conflict||stale)throw err
+    const latest=await request()
+    if(stale||JSON.stringify(latest.doc)!==JSON.stringify(localDoc()))throw err
+    conflict=false
+    head=latest
+   }
+   if(!stale)remember({...meta,revision:head.revision,updated:head.updated,dirty:JSON.stringify(head.doc??doc)!==JSON.stringify(localDoc())})
   }else{
    const head=await request('?head')
    if(head.revision!==meta.revision){
@@ -71,13 +106,14 @@ async function sync(){
     replace(latest.doc,latest);toast('Updated from your private cloud')
    }
   }
- }catch(e){failed=true;status(conflict?'Review both copies':'Sync paused · Retry','alert')}
+ }catch(e){failed=true;if(storageFull||meta.invalid)return paint();status(conflict?'Review both copies':'Sync paused · Retry','alert')}
  finally{busy=false;if(!failed){paint();if(meta.dirty&&!conflict&&!stale&&navigator.onLine)schedule()}}
 }
 function schedule(){clearTimeout(timer);timer=setTimeout(sync,750)}
 window.planChanged=()=>{
  if(!meta.owner||stale)return
- remember({...meta,dirty:true});paint();schedule()
+ meta={...meta,dirty:true,invalid:undefined}
+ schedule();remember(meta);paint()
 }
 window.blockOldTab=()=>{if(stale)toast('Another tab changed the plan. Reload before editing.');return stale}
 window.addEventListener('storage',e=>{
@@ -87,11 +123,17 @@ window.addEventListener('storage',e=>{
 })
 const button=(id,title,main=false)=>'<button class="wide '+(main?'primary':'btn')+'" id="'+id+'">'+title+'</button>'
 function combine(first,second){
- if(!second?.active)return {...first,saved:[...first.saved,...(second?.saved||[])]}
- const all=[...first.saved,...second.saved]
- if(!first?.active)return combine(second,first);if(JSON.stringify(first.active)!==JSON.stringify(second.active))all.unshift({title:'Other copy · '+date(Date.now()),state:second.active})
- const seen=new Set()
- return {active:first.active,saved:all.filter(s=>{const key=JSON.stringify(s);if(seen.has(key))return false;seen.add(key);return true})}
+ if(!first?.active&&second?.active)return combine(second,first)
+ const all=[...(first?.saved||[]),...(second?.saved||[])]
+ if(second?.active&&JSON.stringify(first.active)!==JSON.stringify(second.active))all.unshift({title:'Other copy · '+date(Date.now()),state:second.active})
+ const copies=new Map()
+ for(const entry of all){
+  const key=JSON.stringify(entry.state),prior=copies.get(key)
+  if(!prior){copies.set(key,{...entry});continue}
+  const titles=[prior.title,entry.title].filter(Boolean).flatMap(title=>title.split(' / '))
+  prior.title=[...new Set(titles)].join(' / ')
+ }
+ return {active:first?.active,saved:[...copies.values()]}
 }
 async function openCloud(){
  if(stale){location.reload();return}
@@ -127,6 +169,7 @@ async function openCloud(){
    }
   }
   async function send(doc){
+   doc=normalizeDoc(doc)
    const head=await request('',{base:remote.revision,account:remote.owner,doc})
    if(JSON.stringify(local)!==JSON.stringify(localDoc())){conflict=true;throw Error('Device changed. Review copies again.')}
    replace(doc,head)
@@ -135,7 +178,7 @@ async function openCloud(){
   action('keepLocal',()=>send(combine(local,other)))
   action('keepCloud',()=>send(combine(other,local)))
   action('pullDoc',async()=>{const latest=await request();if(JSON.stringify(local)!==JSON.stringify(localDoc()))throw Error('Device changed. Reopen Private cloud.');replace(latest.doc,latest)})
-  action('pauseCloud',()=>{remember({});conflict=false})
+  action('pauseCloud',()=>{remember({},true);conflict=false})
   if(other){
    const {versions}=await request('?history')
    if(!panel.isConnected)return

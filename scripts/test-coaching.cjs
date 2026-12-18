@@ -372,6 +372,7 @@ assert.equal(selected,3);assert.equal(painted,3)
 {
  const s=weighted(),ts=movements(s,13),t=ts[0]
  s.week=16;s.modelCycle=2
+ s.recoveredWorkouts=['Press · 3 reps']
  s.athleteMemory={irritants:['Elbow'],trials:[{cycle:2,start:5,movementKey:t.key},{cycle:2,start:13,movementKey:t.key,focus:'speed',limiter:'Grip'}]}
  for(const w of [13,14])record(s,w,...t.tracks[0].split('-').map(Number),{sticking:'Middle'})
  const reviews={[t.key]:{action:'Reset',stage:0,focus:'none'}}
@@ -383,6 +384,9 @@ assert.equal(selected,3);assert.equal(painted,3)
  assert.equal(JSON.stringify(s),original)
  const {next,archive}=prepare(weakChoiceId(f.candidates[0]))
  assert.equal(JSON.stringify(s),original)
+ // Recovered notes survive cycle rollover independently of the archive
+ assert.deepEqual(next.recoveredWorkouts,s.recoveredWorkouts)
+ assert.notEqual(next.recoveredWorkouts,archive.recoveredWorkouts)
  assert.equal(next.modelCycle,3)
  assert.deepEqual(next.athleteMemory.trials.map(r=>r.outcome),['Inconclusive','Inconclusive',undefined])
  assert.equal(archive.athleteMemory.trials.length,2)

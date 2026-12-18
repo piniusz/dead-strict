@@ -276,12 +276,21 @@ function reviewBlock(start){
  try{
   prepared=prepareBlockReview(s,start,items,cards.map(card=>card.querySelector('[name="mode"]').value),{bw,tests,reviews,preview},weakChoices)
  }catch(err){return fail(err.message||'Check the selected trials before submitting.')}
- if(finish&&!archiveCurrent(prepared.archive))return
- state=prepared.next
- if(finish)draft={...state.c}
+ if(!commitBlock(prepared,finish))return fail('Could not save the next block. Current plan kept.')
  write(storage,{});go();toast('Your next four weeks are ready')
  }
  paintScreen();window.scrollTo(0,0)
+}
+
+function commitBlock(prepared,finish){
+ const prior=saved
+ if(finish&&!archiveCurrent(prepared.archive))return false
+ if(!persist(prepared.next)){
+  if(saved!==prior&&write('saved',prior))saved=prior
+  return false
+ }
+ if(finish)draft={...state.c}
+ return true
 }
 
 function transitionFields(t,today,a){
@@ -322,6 +331,7 @@ function prepareBlockReview(current,start,items,modes,result,weakChoices){
  }
  })
  next={c:renewed,...carryRecovery(s),singles:s.singles,boxSetup:s.boxSetup,...carryModels(s),accessories:carryAccessories(s),week:1,checks:{},logs:{},tests:{1:base},reviews:{1:reviews}}
+ if(s.recoveredWorkouts?.length)next.recoveredWorkouts=[...s.recoveredWorkouts]
  s.athleteMemory=structuredClone(next.athleteMemory)
  }else{
  s.tests[start]=tests
