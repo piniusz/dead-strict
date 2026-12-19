@@ -1,4 +1,5 @@
 // Descriptive only. No correction of recorded RIR or changes to dose.
+import { catalog } from './catalog.js'
 import { numberOrNull } from './learning-records.js'
 
 function consistency(groups) {
@@ -16,33 +17,49 @@ function consistency(groups) {
   return { sessions, df, spread, uncertaintyWeight: spread === null ? null : 1 / (1 + spread ** 2) }
 }
 
-function comparableGroups(rows) {
-  const groups = new Map()
+// Use external kg for loaded lifts. Pull capacity includes bodyweight,
+// while depth is already signed in the ledger's difficulty field.
+function comparableGroups(rows, matchReps) {
+  const groups = []
   for (const row of rows) {
-    const rir = Number(row.firstRir)
-    const reps = row.capacity.raw - rir
-    const key = JSON.stringify([row.capacity.difficulty, reps, row.bodyweight])
-    if (!groups.has(key)) groups.set(key, [])
-    groups.get(key).push(rir)
+    const difficulty = row.load ?? row.capacity.difficulty
+    const reps = matchReps ? row.capacity.raw - Number(row.firstRir) : null
+    const kg = row.bodyweight
+    const match = groups.find(group => {
+      if (group.difficulty !== difficulty || group.depth !== row.depthCm || group.reps !== reps) return false
+      if (kg == null || group.min == null) return kg === group.min
+      return Math.max(group.max, kg) - Math.min(group.min, kg) <= 1
+    })
+    if (!match) {
+      groups.push({ difficulty, depth: row.depthCm, reps, min: kg, max: kg, rows: [row] })
+      continue
+    }
+    if (kg != null) {
+      match.min = Math.min(match.min, kg)
+      match.max = Math.max(match.max, kg)
+    }
+    match.rows.push(row)
   }
-  return [...groups.values()].filter(values => values.length >= 2)
+  return groups.map(group => group.rows)
 }
 
-function fatigueEvidence(rows, events, prior) {
+function fatigueEvidence(rows, performed, events, prior) {
   const drops = new Set(events.filter(event => event.signals.includes('reserveDrops')).map(event => event.key))
-  const reserveDrops = rows.filter(row => drops.has(row.key)).map(row => row.key)
+  const sessions = new Map()
+  for (const row of performed) {
+    if (drops.has(row.key) && !sessions.has(row.session)) sessions.set(row.session, row.key)
+  }
+  const reserveDrops = [...sessions.values()]
   // Compare only like-for-like work. A noisy prior widens the one-rep screen.
   const threshold = prior.uncertaintyWeight === null ? 1 : 1 / Math.sqrt(prior.uncertaintyWeight)
   const declines = []
-  const baselines = new Map()
   let comparable = 0
-  for (const row of rows) {
-    const key = JSON.stringify([row.capacity.difficulty, row.bodyweight])
-    if (!baselines.has(key)) baselines.set(key, { raw: row.capacity.raw, count: 0 })
-    const baseline = baselines.get(key)
-    baseline.count++
-    comparable = Math.max(comparable, baseline.count)
-    if (baseline.raw - row.capacity.raw >= threshold) declines.push(row.key)
+  for (const group of comparableGroups(rows, false)) {
+    comparable = Math.max(comparable, group.length)
+    const baseline = group[0].capacity.raw
+    for (const row of group.slice(1)) {
+      if (baseline - row.capacity.raw >= threshold) declines.push(row.key)
+    }
   }
   const repeated = reserveDrops.length >= 2 || declines.length >= 2
   let status = 'insufficient evidence'
@@ -64,13 +81,19 @@ function liftReport(period, lift, records, histories) {
       rows.push(row)
     }
   }
-  const gap = (Date.parse(rows[0]?.date) - Date.parse(prior?.lastDate)) / 86400000
-  const continuous = prior?.start === period.sequenceStart - 4 && gap > 0 && gap <= 21
+  // Washout affects the performance fit, not attendance or symptom costs.
+  const performed = [...records.values()].filter(row =>
+    row.id === lift.id && row.setup === lift.setup && row.sets > 0 &&
+    !row.inferredSets && !row.context.protect)
+  const dates = performed.map(row => row.date).filter(Boolean).sort()
+  const gap = (Date.parse(dates[0]) - Date.parse(prior?.lastDate)) / 86400000
+  const continuous = rows.length > 0 && prior?.start === period.sequenceStart - 4 && gap > 0 && gap <= 21
   const history = continuous ? prior.groups : []
   const entering = consistency(history)
-  const groups = history.concat(comparableGroups(rows))
-  const fatigue = fatigueEvidence(rows, period.costs.events, entering)
-  histories.set(series, { start: period.sequenceStart, groups, lastDate: rows.at(-1)?.date })
+  const current = comparableGroups(rows, true).filter(group => group.length >= 2)
+  const groups = history.concat(current.map(group => group.map(row => Number(row.firstRir))))
+  const fatigue = fatigueEvidence(rows, performed, period.costs.events, entering)
+  histories.set(series, { start: period.sequenceStart, groups, lastDate: rows.length ? dates.at(-1) : null })
   return {
     id: lift.id, setup: lift.setup, pattern: lift.pattern, protected: lift.protected,
     flags: lift.flags, entering, consistency: consistency(groups), fatigue,
@@ -81,18 +104,29 @@ function liftReport(period, lift, records, histories) {
   }
 }
 
+// The retest ledger stores both timed and rep maxima in the same field.
+const timedPatterns = new Set(['straight-arm-push', 'straight-arm-pull'])
+
+function repBenchmark(period, test) {
+  const entry = catalog.find(item => item.id === test.id)
+  if (!entry || entry.returnOnly || entry.role !== 'main' || timedPatterns.has(entry.pattern)) return false
+  if (entry.id === 'bent-arm-planche' || (entry.pattern === 'balance' && entry.id !== 'handstand-heel-pulls')) return false
+  // Require a known protection status for this lift in this block.
+  return period.lifts.some(lift => lift.id === test.id && lift.protected === false)
+}
+
 // A checkpoint must come from the very same set as a confirmed zero-RIR
 // benchmark. A nearby training day or a testRir value alone cannot verify it.
 function accuracy(period, checkpoints) {
   const pairs = []
   for (const test of period.retests) {
-    if (!test.confirmed || !test.id || !test.date || !Number.isInteger(test.reps) ||
+    if (!test.confirmed || !repBenchmark(period, test) || !test.date || !Number.isInteger(test.reps) ||
         test.reps <= 0 || numberOrNull(test.testRir) !== 0) continue
     const matches = checkpoints.filter(point => point?.planId === period.planId && point.key === test.key)
     if (matches.length !== 1) continue
     const point = matches[0]
     if (point.sameSet !== true || point.date !== test.date || point.id !== test.id ||
-        !Number.isInteger(point.reps) || point.reps < 1 || point.reps >= test.reps ||
+        !Number.isInteger(point.reps) || point.reps < 1 || point.reps > test.reps ||
         !Number.isInteger(point.predictedRir) || point.predictedRir < 0 || point.predictedRir > 4) continue
     const actualRir = test.reps - point.reps
     pairs.push({ key: test.key, id: test.id, testKey: test.testKey, date: test.date,

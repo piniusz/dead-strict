@@ -533,7 +533,7 @@ it. This phase makes no recovery-time estimate or volume decision.
 
 ### Which observations count
 
-Start with the exact sample keys admitted to the Phase 2 lift fit. This
+For RIR spread and capacity declines, use the Phase 2 lift fit sample keys. This
 inherits observationReason, dose washout, deload, readiness and protection
 exclusions. Keep only normal dated observations, at most one per date per
 setup. Exclude protected series and periods flagged for setup, stage or
@@ -544,14 +544,21 @@ Budget failures and pauses remain authoritative in the original ledger.
 
 ### Consistency and fatigue
 
-Group first-set RIR by lift, physical setup, block, exact difficulty,
-bodyweight and completed first-set reps. Only repeated observations
+Group first-set RIR by lift, physical setup, block, exact external load
+or depth and completed first-set reps. For pulls compare added kg separately
+from bodyweight, preserving total-system difficulty in the original sample.
+In date order, use the first matching group whose full bodyweight range
+stays within 1 kg inclusive. Never chain small differences across a wider
+range or mix missing with measured bodyweight. Only repeated groups
 contribute. Pool the within-group sums of squares and degrees of freedom
 across consecutive blocks for this lift and setup. Reset after a missing
 block, missing eligible observations, nonpositive date gap or gap above
-21 days. Between-block changes in group means do not contribute. Fewer
+21 days. Measure the gap from the last to the first dated, performed,
+non-protected record of that lift and setup across the boundary, including
+washout sessions. Inferred sets cannot bridge a layoff. Between-block changes
+in group means do not contribute. Fewer
 than two residual degrees of freedom gives null spread and weight.
-Exact matching is conservative and may leave little data during a cut.
+The Phase 2 bodyweight shift flag still excludes the whole affected lift period.
 
 Spread is the pooled sample SD in reps. Report uncertainty weight
 `1 / (1 + spread²)` relative to a provisional one-rep variance. The
@@ -559,10 +566,16 @@ entering estimate uses earlier blocks only. The updated estimate includes
 this block. Spread combines true performance changes and reporting noise.
 Even a consistent two-rep bias could give zero spread.
 
-Flag possible fatigue after either two distinct eligible reserveDrop
-sessions from the existing engine or two later capacity shortfalls against
-the first comparable session at the same difficulty and bodyweight in
-this block. A shortfall must reach one rep divided by the square root of
+For reserve drops, match ledger cost events by source key to every
+non-protected performed record of the same lift and setup. Count each
+session once, even across multiple slots. This includes washout, flagged
+blocks and 5+ first RIR without adding them to the capacity fit.
+
+Flag possible fatigue after two distinct reserve-drop sessions or two
+later capacity shortfalls against the first comparable session in each
+group. Use the same load, depth and 1 kg range rules for declines, allowing
+first-set reps to vary. A shortfall must reach one rep divided by the
+square root of
 the entering weight, defaulting to one rep without prior evidence. Raw
 capacity is first reps plus reported first RIR. A single unusually good
 first session can make later sessions look low. These are descriptive
@@ -577,7 +590,11 @@ testRir cannot verify what someone predicted earlier in that same set.
 For analysis only, a caller may provide a checkpoint with planId, positional
 benchmark key, date, catalog id, sameSet true, completed reps and predictedRir
 (integer 0–4). Require one unique checkpoint, a matching confirmed dated
-retest with explicit zero testRir, and more final reps than checkpoint reps.
+rep-based main-lift retest with explicit zero testRir and an unprotected
+series of that exercise in the block. Reject timed holds, return-only
+movements and benchmarks without a known protection status. Checkpoint
+reps can equal final reps (zero remaining). Reject counts above the final
+total.
 Compare the prediction against final reps minus checkpoint reps. Positive
 error means overestimation. Report each pair separately. Do not extrapolate
 to other lifts, pool setups, infer pairs by date, or correct logged RIR.

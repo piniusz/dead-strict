@@ -121,7 +121,7 @@ assert.equal(paired.mode, 'paired AMRAP')
 assert.equal(paired.accuracy[0].actualRir, 2)
 assert.equal(paired.accuracy[0].error, 1)
 for (const changes of [{ planId: 'other' }, { key: '4-1' }, { id: 'box-hspu' }, { sameSet: false },
-  { date: '2026-01-27' }, { reps: 7 }, { predictedRir: 2.5 }]) {
+  { date: '2026-01-27' }, { reps: 8 }, { predictedRir: 2.5 }]) {
   assert.equal(fatigueReport(assessed, [{ ...pair, ...changes }])[0].accuracy, null)
 }
 assert.equal(fatigueReport(assessed, [pair, pair])[0].accuracy, null)
@@ -130,4 +130,102 @@ for (const changes of [{ testRir: '' }, { testRir: '1' }, { confirmed: false }, 
   assessed.benchmarks['4-0'] = { ...test, ...changes }
   assert.equal(fatigueReport(assessed, [pair])[0].accuracy, null)
 }
-console.log('Verified RIR spread, evidence isolation, washout, fatigue signals and explicit AMRAP pairs')
+
+function weighed(weights, pull = false) {
+  const state = fixture([3,2,2])
+  for (const [index, bw] of weights.entries()) {
+    const log = state.logs[(index + 1) + '-0-0']
+    if (pull) {
+      log.modelValue = 15
+      log.snapshot = { n: 'Weighted pull-up', s: 3, grip: 'Overhand fixed bar',
+        model: { key: 'pull-bar', kind: 'pull', rate: 2.5, bw } }
+    } else log.snapshot.model.bw = bw
+  }
+  return state
+}
+
+for (const pull of [false, true]) {
+  const jitter = weighed([99.1,98.9,99.2], pull)
+  const result = lift(jitter)
+  assert.equal(result.consistency.sessions, 3)
+  assert.ok(Math.abs(result.consistency.spread - Math.sqrt(1 / 3)) < 1e-10)
+  assert.deepEqual(result.fatigue.declines, ['2-0-0','3-0-0'])
+  assert.equal(result.fatigue.status, 'possible fatigue')
+  jitter.logs['2-0-0'].modelValue += 0.5
+  assert.equal(lift(jitter).consistency.spread, null)
+  assert.equal(lift(jitter).fatigue.status, 'insufficient evidence')
+  assert.equal(lift(weighed([99,98.5,99.5], pull)).consistency.sessions, 3)
+  assert.equal(lift(weighed([99,98.4,99.6], pull)).consistency.spread, null)
+  const shifted = lift(weighed([99,100,102], pull))
+  assert.ok(shifted.flags.includes('Bodyweight shift'))
+  assert.equal(shifted.observations.length, 0)
+  assert.equal(shifted.fatigue.declines.length, 0)
+}
+
+function checkDrops(state, keys, block = 0) {
+  for (const key of keys) {
+    const log = state.logs[key]
+    if (log.firstRir !== '5+') log.firstRir = '3'
+    log.lastRir = '1'
+  }
+  const costs = outcomeLedger(state)[block].costs
+  assert.equal(costs.reserveDrops, 2)
+  assert.equal(costs.budget, 'over budget')
+  const result = fatigueReport(state)[block].lifts[0]
+  assert.deepEqual(result.fatigue.reserveDrops, keys)
+  assert.equal(result.fatigue.status, 'possible fatigue')
+  return result
+}
+const fivePlus = fixture(['5+',3,2])
+assert.equal(checkDrops(fivePlus, ['1-0-0','2-0-0']).observations.length, 2)
+assert.equal(checkDrops(weighed([99,100,102]), ['1-0-0','2-0-0']).observations.length, 0)
+const returning = weighed([99,99,99], true)
+returning.c = { kg: 99, rehab: true, pull: 'pullup' }
+for (const log of Object.values(returning.logs)) Object.assign(log, { firstRir: '3', lastRir: '1' })
+assert.equal(lift(returning).protected, true)
+assert.deepEqual(lift(returning).fatigue.reserveDrops, [])
+const separate = structuredClone(mixed)
+for (const log of Object.values(separate.logs)) log.firstRir = '3'
+for (const key of ['1-1-0','2-2-0']) {
+  Object.assign(separate.logs[key], { firstRir: '3', lastRir: '1' })
+}
+const boxes = fatigueReport(separate)[0].lifts.filter(row => row.id === 'box-hspu')
+assert.deepEqual(boxes.map(row => row.fatigue.reserveDrops), [['1-1-0'], ['2-2-0']])
+assert.ok(boxes.every(row => row.fatigue.status !== 'possible fatigue'))
+const duplicate = fixture([3])
+duplicate.logs['1-0-0'].lastRir = '1'
+duplicate.logs['1-0-1'] = structuredClone(duplicate.logs['1-0-0'])
+assert.equal(lift(duplicate).fatigue.reserveDrops.length, 1)
+assert.equal(lift(duplicate).fatigue.status, 'insufficient evidence')
+
+const boundary = fixture([1,3,2,3,3,2])
+boundary.learning = washout.learning
+boundary.logs['6-0-0'].workoutDate = '2026-02-10'
+const onTime = checkDrops(boundary, ['5-0-0','6-0-0'], 1)
+assert.equal(onTime.entering.spread, 1)
+assert.deepEqual(onTime.observations.map(row => row.key), ['6-0-0','7-0-0'])
+boundary.logs['5-0-0'].workoutDate = '2026-02-10'
+boundary.logs['6-0-0'].workoutDate = '2026-02-17'
+boundary.logs['7-0-0'].workoutDate = '2026-02-24'
+assert.equal(fatigueReport(boundary)[1].lifts[0].entering.spread, null)
+
+assessed.benchmarks['4-0'] = test
+for (const predictedRir of [0,2]) {
+  const [zero] = fatigueReport(assessed, [{ ...pair, reps: 7, predictedRir }])[0].accuracy
+  assert.equal(zero.actualRir, 0)
+  assert.equal(zero.error, predictedRir)
+}
+const unknown = { ...assessed, logs: {} }
+assert.equal(fatigueReport(unknown, [pair])[0].accuracy, null)
+for (const [movement, id] of [
+  ['Weighted pull-up','pull-up'], ['Feet-assisted ring pull','return-rings'],
+  ['Tuck planche','planche-tuck'], ['Tuck front lever','lever-tuck'],
+  ['Wall handstand','handstand-wall'], ['Bent-arm planche hold','bent-arm-planche']
+]) {
+  const invalid = movement === 'Weighted pull-up' ? structuredClone(returning) : fixture([2,2,2])
+  for (const log of Object.values(invalid.logs)) log.snapshot.n = movement
+  invalid.benchmarks = { '4-0': { ...test, movement, depth: undefined } }
+  assert.equal(outcomeLedger(invalid)[0].retests[0].id, id)
+  assert.equal(fatigueReport(invalid, [{ ...pair, id }])[0].accuracy, null)
+}
+console.log('Verified RIR spread, weight tolerance, reserve costs, continuity and paired AMRAP boundaries')
