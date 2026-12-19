@@ -328,26 +328,113 @@ the athlete's first block. Leave logging unchanged during the block.
    cover both endpoints with explicit provenance. Do not add a middle-set
    RIR requirement just to obtain a narrower volume estimate.
 
-## Remaining order
+## Approved roadmap and architecture
 
-Historical replay waits for roughly 8–12 weeks of real logs. Stop after
-each phase for review. Existing safety rules including symptom pauses,
-return stages, elbow protocol, vest and station limits and no cramming
-remain authoritative.
+Phases 1–3 are complete on main at `574bed1`. Phase 4 is awaiting
+independent review at `4bbb845c`. Stop after each phase. The following
+contract describes future work as well as current audit criteria.
 
-3. **Simulator.** Simulate one pattern and volume only in Node, about
-   100 athletes over two years, with fitness-fatigue and separate tissue
-   tolerance/hazard generators. Hold out one family and seeds. Include typical,
-   flat, optimal, delayed, rebound and changing responses, biased RIR, stress,
-   plateaus and fatigue-related missing logs. Compare cooldowns of one and two
-   blocks. Check regret against oracle and engine, time above/below optimum,
-   intervention rate, wrong conclusions after confirmation, adaptation lag,
-   interval coverage and zero safety violations. Defer chronological replay against the existing
-   engine and stability checks until about 8–12 weeks of real logs exist.
-   Use prospective experiments for counterfactual comparisons.
-4. **Fatigue and RIR.** Use comparable-session spread for uncertainty.
-   Keep raw values. Report accuracy only with paired AMRAP benchmarks.
-5. **Volume experiments.** Vertical push only, one experiment program-wide,
+- **Phase 4 — Fatigue and RIR.** Preserve raw values, use comparable-session
+  spread for uncertainty and report accuracy only from paired AMRAP evidence.
+  Audit exercise and setup isolation before adding variation metadata.
+- **Phase 4A — Execution modifiers and slot purposes.** Data model and
+  ledger compatibility only. Preserve historical positional keys and logs.
+- **Phase 4B — Cross-exercise strength estimation.** Validate Bayesian
+  calibration and initial prescriptions in the Node simulator first.
+- **Phase 5 — Adaptive secondary and accessory selection.** Shadow proposals
+  only. Change one slot program-wide at fixed weekly sets and frequency.
+- **Phase 6 — Unified shadow review.** One comparison table and evidence
+  list showing the current plan, proposed swap, 4B starting prescription,
+  confidence and rationale. Require explicit opt-in before any change.
+- **Phase 5B / later — Volume and transfer.** Deferred until at least
+  roughly 8–12 weeks of real logs and validation of a higher-power estimator,
+  such as multi-lift pooling or fresh benchmarks across blocks. Chronological
+  replay against the existing engine and decision stability checks also
+  wait for real logs.
+
+### Slot identity and safety
+
+Within a goal and stage, keep each slot's purpose fixed (`primary`,
+`secondary-volume`, `secondary-strength`, `accessory`). Both Box HSPU days
+are secondary. Lock the primary during swaps. Only a deliberate goal or
+stage transition can redefine purposes. The engine owns graduations such
+as full-ROM wall HSPUs. Start a fresh comparison baseline on graduation
+and preserve earlier history.
+
+Keep all 54 catalog IDs frozen. Add a base movement only for a genuinely
+distinct biomechanical or joint profile that modifiers cannot represent.
+Attach execution metadata such as `pauseSec`, `pausePos`, `tempo`, `deadStop`
+and `rom` to the base ID. Every modifier change must produce a distinct
+outcomeLedger setup. Include slot purpose and physical target so a second
+wall day at a different depth cannot enter the primary trend. Preserve
+ordinary load progression within a series. Never infer a historical
+variation from today's slot or rewrite old logs.
+
+The engine's symptom pauses (discomfort ≥5/10 or worse mornings), elbow
+protocol, return stages, vest and station limits and no-cramming rules
+always prevail. Lock pulling variations throughout protected return.
+Before a swap, subtract the outgoing joint exposure and add the proposed
+exposure across the whole week. Check configured caps and symptom history.
+Equal sets can raise exposure, for example replacing a Box weight of 0.75
+with a wall weight of 1.0 per set for shoulder and wrist.
+
+### Variation and calibration rules
+
+**A. Direct references.** Choose the most reliable relevant reference,
+including another secondary movement. A paused deep Box HSPU can use the
+same unpaused depth. Require recent, healthy, non-familiarization evidence
+on the reference itself. Never chain estimates. Without an eligible
+one-hop reference, use a conservative prior and a calibration session.
+
+For weighted pulls, chins and dips use total-system load. Estimate added
+load as `(BW + added) * k - BW`, apply a conservative first-session buffer
+and round down to available equipment. For bodyweight and depth HSPUs use
+rep offsets with uncertainty or a difficulty shift at a fixed setup.
+Update from raw reps plus first RIR in native units. Account for changes
+in contemporaneous reference and primary strength before updating personal
+relationships. Avoid assuming a fixed fraction of bodyweight on the hands.
+
+**B. First-session calibration.** Use the first normal workout instead of
+requiring a separate maximum test for every variation. Explicitly tag
+calibration and any adjustment after set 1. Keep the actual first-set load,
+reps and RIR for calibration. Exclude mixed-load sessions from straight-set
+capacity slopes. Conservatively cap day-one upward jumps even at 5+ RIR
+and retain the next-morning symptom check. A high reserve never overrides
+tendon precautions. Initial adjustments require approval.
+
+**C. Variation-specific RIR.** Separate reliability by exercise and setup,
+including execution modifiers. Do not copy regular-lift confidence onto a
+new pause or tempo. During Phase 4 audit verify existing setup separation.
+Phase 4A must extend those keys before variations contribute evidence.
+
+**D. Familiarization.** Use early exposures for working-load calibration.
+Downweight or exclude them only from long-term personal relationships and
+transfer history. Never discount raw volume, joint exposure or symptom
+costs. Previously learned variations can need less familiarization.
+
+**E. Curated candidates.** Define the base ID, modifiers, intended
+limitation, eligible slots, equipment, joint considerations, reference,
+evidence quality, calibration method and exit criteria. No arbitrary
+modifier combinations. Start with objective divergence (shallow versus
+deep Box, Box versus wall), fatigue, reserve and symptom evidence.
+Sticking-point tags remain optional on missed or slow sets or at review.
+Do not add a mandatory workout field.
+
+**F. Keep the plan when appropriate.** Address safety and recovery first.
+Maintain productive work. Investigate technique and setup before proposing
+a targeted swap for a persistent limitation. Record the hypothesis, joint
+tolerance and descriptive outcomes. Predicting a variation's starting load
+does not establish transfer to the primary lift. A single block cannot
+prove causality, especially across many candidate comparisons.
+
+### Deferred volume rules
+
+The Phase 3 probe detected zero of 106 above-margin comparisons across
+the tested synthetic families and schedules. This describes that estimator
+under those assumptions. It does not bound the power of other methods.
+Keep the following rules parked outside Phase 5.
+
+- **Volume experiments.** Vertical push only, one experiment program-wide,
    at least one baseline block between experiments on a pattern. Pre-register
    rules and pool repeated comparisons. Use period slopes of raw session
    capacity in reps at a reference setup per lift. Exclude deloads and week
@@ -362,7 +449,7 @@ remain authoritative.
    over two consecutive non-inferior periods. Respect the prior effective
    minimum and limit consecutive decreases to two. Use priority budgets
    with maintenance for lower priorities.
-6. **Shadow review.** One comparison table and evidence counts per dose.
+- **Deferred volume review.** One comparison table and evidence counts per dose.
    Show supported, equivalent, worse, over budget, untested or insufficient
    evidence. Prefer the lowest supported or equivalent dose. No prescription
    changes without explicit opt-in.
