@@ -23,29 +23,52 @@ export function step(previous, direction) {
   return previous + Math.sign(direction) * distance
 }
 
-export function evaluate(previous, target, weeks) {
+function sessionLog(row, index, day) {
+  const box = day !== 0
+  const depth = day === 1 ? 11 : 22
+  const testKey = box ? 'Box HSPU • ' + depth + ' cm deficit' + (day === 2 ? ' · No vest' : '')
+    : 'Wall HSPU partials • 12 cm head target · Hands on floor'
+  const model = box ? { key: day === 1 ? 'box-volume-11' : 'box-strength-22', kind: 'box', rate: 2.5, bw: 99 }
+    : { key: 'wall-floor', kind: 'depth', rate: 2, bw: 99, partial: true }
+  return {
+    workoutDate: new Date(Date.UTC(2026, 0, 5 + index * 7 + day * 2)).toISOString().slice(0, 10),
+    actual: Array(row.sets).fill(row.reps).join(','), firstRir: String(row.firstRir),
+    lastRir: String(row.lastRir ?? row.firstRir), standardSet: 'on', modelValue: box ? 0 : 12,
+    form: 'yes', complete: 'yes', joints: row.worse ? 'worse' : 'ok',
+    discomfort: row.discomfort, slow: 'no',
+    snapshot: { n: box ? 'Box HSPU' : 'Wall HSPU partials', testKey, s: row.sets, rir: 2, handHeight: 0, model }
+  }
+}
+
+export function inspectPeriod(previous, target, weeks) {
   const dose = value => ({ dose: { 'vertical-push': value } })
   const state = { c: { kg: 99 }, learning: { weeks: { 3: dose(previous) } }, logs: {} }
   for (const [i, row] of weeks.entries()) {
     const week = 5 + i
     if (i < 3) state.learning.weeks[week] = dose(target)
-    if (!row.sets || row.missing) continue
-    state.logs[week + '-0-0'] = {
-      workoutDate: new Date(Date.UTC(2026, 0, 5 + i * 7)).toISOString().slice(0, 10),
-      actual: Array(row.sets).fill(row.reps).join(','), firstRir: String(row.firstRir),
-      lastRir: String(Math.max(0, row.firstRir - 1)), standardSet: 'on', modelValue: 12,
-      form: 'yes', complete: 'yes', joints: row.worse ? 'worse' : 'ok',
-      discomfort: row.discomfort, slow: 'no',
-      snapshot: { n: 'Wall HSPU partials', s: row.sets, rir: 2, handHeight: 0,
-        model: { key: 'wall-floor', kind: 'depth', rate: 2, bw: 99, partial: true } }
+    for (const [day, session] of (row.sessions ?? [row]).entries()) {
+      if (!session.sets || session.missing) continue
+      state.logs[week + '-' + day + '-0'] = sessionLog(session, i, day)
     }
   }
-  const period = outcomeLedger(state).find(block => block.start === 5)
-  const lift = period?.lifts[0]
-  if (!lift || !lift.healthyWeight) return null
-  // No residual variance estimate with two points. Use a session prior and
-  // independent period variation, never zero error for a perfect line.
+  return outcomeLedger(state).find(block => block.start === 5)
+}
+
+export function evaluate(previous, target, weeks) {
+  return evaluatePeriod(previous, target, weeks).estimate
+}
+
+export function evaluatePeriod(previous, target, weeks) {
+  const diagnostics = {}
+  const period = inspectPeriod(previous, target, weeks)
+  const lift = period?.lifts.find(item => item.id === 'wall-hspu')
+  diagnostics.overBudget = period?.costs.budget === 'over budget'
+  diagnostics.missingWashout = previous !== target && !lift?.loadingWeeksObserved.includes(5)
+  diagnostics.reserveDrops = period?.costs.reserveDrops ?? 0
+  if (diagnostics.overBudget || !lift?.healthyWeight) return { estimate: null, diagnostics }
   const sessionSD = Math.max(0.65, (lift.slopeSE ?? 0) * Math.sqrt(lift.sxx))
-  return { n: lift.samples.length, df: lift.df, gain: lift.repsPerPeriod,
+  const estimate = { n: lift.samples.length, df: lift.df, gain: lift.repsPerPeriod,
+    indices: lift.samples.map(sample => parseInt(sample.key, 10) - 5),
     se: Math.hypot(4 * sessionSD / Math.sqrt(lift.sxx), 0.35) }
+  return { estimate, diagnostics }
 }
