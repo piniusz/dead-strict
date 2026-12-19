@@ -1,3 +1,4 @@
+import { fatiguePeriods } from './learning-fatigue.js'
 import { planHistory } from './learning-plans.js'
 import { trainingRecords, numberOrNull, weeklyContext } from './learning-records.js'
 import { periodOutcomes } from './learning-outcomes.js'
@@ -211,5 +212,9 @@ export function createLearningLayer(rules) {
     return qualityReport(input, rules)
   }
 
-  return { doseLedger, outcomeLedger, dataQualityReport }
+  function fatigueReport(input, checkpoints) {
+    return fatiguePeriods(analyze(input, true), checkpoints)
+  }
+
+  return { doseLedger, outcomeLedger, dataQualityReport, fatigueReport }
 }

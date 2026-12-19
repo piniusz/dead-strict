@@ -435,3 +435,63 @@ follows the nominal optimum with bounded steps. Negative meanEngineRegret
 means the probe outgained the repeated fixed-benchmark engine forecast
 [8, 10, 13, 5] under these assumptions. This static comparator cannot
 establish an advantage over live coaching. Dynamic replay remains deferred.
+
+## Phase 4 — fatigue and RIR consistency
+
+Run `node scripts/test-fatigue.mjs`. The Node adapter exports
+`fatigueReport(input, checkpoints = [])` for the same plan or backup as
+the ledgers. It returns one report per plan and block. It never writes to
+logs, changes a capacity observation or emits an action. No screen imports
+it. This phase makes no recovery-time estimate or volume decision.
+
+### Which observations count
+
+Start with the exact sample keys admitted to the Phase 2 lift fit. This
+inherits observationReason, dose washout, deload, readiness and protection
+exclusions. Keep only normal dated observations, at most one per date per
+setup. Exclude protected series and periods flagged for setup, stage or
+bodyweight changes. Keep raw first and last RIR alongside the original
+keys. A missing last RIR supplies no evidence of a reserve drop. The report
+can describe an incomplete period without turning it into dose evidence.
+Budget failures and pauses remain authoritative in the original ledger.
+
+### Consistency and fatigue
+
+Group first-set RIR by lift, physical setup, block, exact difficulty,
+bodyweight and completed first-set reps. Only repeated observations
+contribute. Pool the within-group sums of squares and degrees of freedom
+across consecutive blocks for this lift and setup. Reset after a missing
+block, missing eligible observations, nonpositive date gap or gap above
+21 days. Between-block changes in group means do not contribute. Fewer
+than two residual degrees of freedom gives null spread and weight.
+Exact matching is conservative and may leave little data during a cut.
+
+Spread is the pooled sample SD in reps. Report uncertainty weight
+`1 / (1 + spread²)` relative to a provisional one-rep variance. The
+entering estimate uses earlier blocks only. The updated estimate includes
+this block. Spread combines true performance changes and reporting noise.
+Even a consistent two-rep bias could give zero spread.
+
+Flag possible fatigue after either two distinct eligible reserveDrop
+sessions from the existing engine or two later capacity shortfalls against
+the first comparable session at the same difficulty and bodyweight in
+this block. A shortfall must reach one rep divided by the square root of
+the entering weight, defaulting to one rep without prior evidence. Raw
+capacity is first reps plus reported first RIR. A single unusually good
+first session can make later sessions look low. These are descriptive
+signals, with source keys, not a diagnosis. Without three matched sessions
+or repeated signals the result is insufficient evidence. In particular a
+two-point washout block cannot establish a repeated performance decline.
+
+### Accuracy requires an independent observation
+
+Current logs default to consistency only. A test maximum plus optional
+testRir cannot verify what someone predicted earlier in that same set.
+For analysis only, a caller may provide a checkpoint with planId, positional
+benchmark key, date, catalog id, sameSet true, completed reps and predictedRir
+(integer 0–4). Require one unique checkpoint, a matching confirmed dated
+retest with explicit zero testRir, and more final reps than checkpoint reps.
+Compare the prediction against final reps minus checkpoint reps. Positive
+error means overestimation. Report each pair separately. Do not extrapolate
+to other lifts, pool setups, infer pairs by date, or correct logged RIR.
+No current UI captures these checkpoints. Only synthetic pairs were tested.

@@ -15,4 +15,4 @@ export function auditExport(doc) {
   return audit(doc, rules)
 }
 
-export const { doseLedger, outcomeLedger, dataQualityReport } = createLearningLayer(rules)
+export const { doseLedger, outcomeLedger, dataQualityReport, fatigueReport } = createLearningLayer(rules)
