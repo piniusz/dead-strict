@@ -28,6 +28,7 @@ export function executionModifiers(input = {}) {
       Object.keys(input).some(key => !fields.includes(key))) return null
   const { pauseSec = 0, pausePos = null, tempo = null, deadStop = false, rom = null } = input
   if (!Number.isFinite(pauseSec) || pauseSec < 0 || typeof deadStop !== 'boolean') return null
+  if ((pauseSec === 0) !== (pausePos === null)) return null
   if (pausePos !== null && !identifier(pausePos)) return null
   if (rom !== null && !identifier(rom)) return null
   if (tempo !== null && !identifier(tempo)) return null
@@ -81,7 +82,7 @@ export function variationMetadata(log, movement, track) {
   const slotId = read('slotId') ?? track
   const goalId = read('goalId')
   const stageId = read('stageId')
-  const targetCm = read('targetCm') ?? movement?.depthCm ?? null
+  const targetCm = read('targetCm') ?? null
   const tagged = ['variationId', 'execution', 'slotPurpose', 'slotId', 'goalId', 'stageId', 'targetCm']
     .some(key => read(key) != null)
   if (!tagged) return null

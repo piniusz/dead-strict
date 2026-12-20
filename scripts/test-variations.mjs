@@ -75,7 +75,7 @@ for (const change of [{ variationId: 'unknown' }, { variationId: 'box-bottom-pau
 const plan = { planId: 'fiction', c: { kg: 100 }, logs: {} }
 for (const week of [1,2,3]) {
   plan.logs[week + '-0-0'] = press(week,0,wallPartialSlots.wall)
-  plan.logs[week + '-2-0'] = press(week,2,{ ...slot, variationId: 'wall-reduced-range' },16)
+  plan.logs[week + '-2-0'] = press(week,2,{ ...slot, variationId: 'wall-reduced-range', targetCm: 16 },16)
   plan.logs[week + '-2-0'].firstRir = String(4 - week)
 }
 const before = structuredClone(plan)
@@ -164,4 +164,100 @@ assert.equal(outcome.taggedSessions[0].firstSet.load, 10)
 assert.equal(fatigueReport(combined)[0].lifts[0].observations.length, 1)
 assert.equal(record({ ...trial, setLoads: undefined }).jointUnits, null)
 assert.equal(record({ ...trial, adjustedAfterSet1: false, calibration: true }).standard, false)
-console.log('Verified frozen IDs, stage slots, variation isolation, benchmark attribution and calibration evidence')
+
+function twoBlocks(build) {
+  const logs = {}
+  for (const week of [1,2,3,5,6,7]) logs[week + '-2-0'] = build(week)
+  return { logs }
+}
+
+// Performed depth progresses within a primary series. An explicit target is identity.
+for (const changeWeek of [2,5]) {
+  const progression = twoBlocks(week => press(week,2,wallPartialSlots.wall,week < changeWeek ? 12 : 10))
+  const [a,b] = outcomeLedger(progression)
+  for (const period of [a,b]) {
+    assert.equal(period.lifts.length, 1)
+    assert.equal(period.lifts[0].variation.targetCm, null)
+    assert.deepEqual(period.lifts[0].flags, [])
+    assert.equal(period.lifts[0].healthyWeight, 1)
+  }
+  assert.equal(a.lifts[0].setup, b.lifts[0].setup)
+  assert.equal(b.lifts[0].enteringTrend, a.lifts[0].repsPerWeek)
+  assert.equal(b.lifts[0].reference.key, '1-2-0')
+  const [firstBlock, nextBlock] = fatigueReport(progression)
+  assert.equal(nextBlock.lifts[0].observations.length, 3)
+  assert.deepEqual(nextBlock.lifts[0].entering, firstBlock.lifts[0].consistency)
+  if (changeWeek === 5) assert.equal(nextBlock.lifts[0].entering.spread, 0)
+}
+const reduced = { ...slot, variationId: 'wall-reduced-range' }
+assert.notEqual(key({ ...reduced, targetCm: 14 }), key({ ...reduced, targetCm: 16 }))
+
+function boxBlock(changeWeek, patch = {}) {
+  return twoBlocks(week => press(week,2,{
+    ...slot, n: 'Box HSPU', testKey: 'Box HSPU • 22 cm deficit · No vest',
+    boxSetup: 'heels at tape', model: { key: 'box-strength-22', kind: 'box', rate: 2, bw: 100 },
+    ...(week >= changeWeek ? { variationId: 'box-bottom-pause', ...patch } : {})
+  },0))
+}
+
+const graduated = twoBlocks(week => press(week,2,{
+  ...wallPartialSlots.wall, stageId: week < 5 ? 'partials' : 'next-stage'
+}))
+for (const swap of [changed, boxBlock(5), graduated]) {
+  const [oldPeriod, newPeriod] = outcomeLedger(swap)
+  const [fresh] = newPeriod.lifts
+  assert.notEqual(fresh.setup, oldPeriod.lifts[0].setup)
+  assert.equal(fresh.enteringTrend, null)
+  assert.equal(fresh.reference.key, '5-2-0')
+  assert.deepEqual(fresh.flags, [])
+  assert.equal(fresh.healthyWeight, 1)
+  const [fatigue] = fatigueReport(swap)[1].lifts
+  assert.equal(fatigue.entering.spread, null)
+  assert.equal(fatigue.observations.length, 3)
+  assert.equal(fatigue.consistency.sessions, 3)
+  assert.equal(fatigue.consistency.spread, 0)
+}
+const full = structuredClone(graduated)
+for (const week of [5,6,7]) full.logs[week + '-2-0'].snapshot.n = 'Full-ROM wall HSPU'
+const fullLift = outcomeLedger(full)[1].lifts[0]
+assert.equal(fullLift.id, 'wall-hspu-full')
+assert.deepEqual(fullLift.flags, [])
+assert.equal(fullLift.enteringTrend, null)
+const explicitChange = boxBlock(5)
+explicitChange.learning = { weeks: { 5: { setupChange: true } } }
+assert.ok(outcomeLedger(explicitChange)[1].lifts[0].flags.includes('Setup change'))
+for (const week of [2,5]) {
+  const arms = twoBlocks(w => press(w,2,{ ...wallPartialSlots.arms, n: 'Cable pressdown',
+    variationId: w >= week ? 'pressdown-pause' : undefined }))
+  const change = doseLedger(arms).find(group => group.week === week)
+  assert.equal(change.records[0].context.setupChange, week === 2)
+}
+assert.ok(outcomeLedger(boxBlock(2))[0].lifts[1].flags.includes('Setup change'))
+for (const patch of [{ handHeight: 5 }, { boxSetup: 'new support' }, { grip: 'different' }]) {
+  assert.ok(outcomeLedger(boxBlock(5,patch))[1].lifts[0].flags.includes('Setup change'))
+}
+const drift = twoBlocks(week => press(week,2,{ ...reduced, targetCm: week < 5 ? 14 : 16 }))
+assert.ok(outcomeLedger(drift)[1].lifts[0].flags.includes('Setup change'))
+
+const mainPull = stageSlots('chin-up','weighted',{ pull: 'primary' }).pull
+const bridge = press(1,0,{ ...mainPull, n: 'Bodyweight pull-up' })
+const healthy = press(5,0,{ ...mainPull, n: 'Weighted chin-up', testKey: 'Weighted chin-up',
+  model: { key: 'chin', kind: 'pull', rate: 2.5, bw: 100 } },15)
+const [protectedRow, healthyRow] = doseLedger({ logs: { '1-0-0': bridge, '5-0-0': healthy } })
+  .flatMap(group => group.records)
+assert.equal(protectedRow.id, 'return-bodyweight')
+assert.equal(protectedRow.context.protect, true)
+assert.equal(healthyRow.id, 'chin-up')
+assert.equal(healthyRow.variation.valid, true)
+assert.equal(healthyRow.capacity.reason, null)
+
+assert.equal(executionModifiers({ pauseSec: 0, pausePos: 'bottom' }), null)
+assert.equal(executionModifiers({ pauseSec: 2 }), null)
+assert.equal(executionModifiers({ pauseSec: 0, pausePos: null }).pauseSec, 0)
+const stray = { ...trial, snapshot: { n: 'Pulling rehab' }, actual: '3,3,3', calibration: true }
+const placeholder = doseLedger({ c: { kg: 100 }, logs: { '1-0-0': stray } })[0].records[0]
+assert.equal(placeholder.id, 'return-unloaded')
+assert.equal(placeholder.sets, 0)
+assert.equal(placeholder.jointUnits, 0)
+assert.equal(placeholder.tags.firstSet, null)
+console.log('Verified variation isolation, depth progression, block swaps, slot protection and calibration costs')

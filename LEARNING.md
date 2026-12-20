@@ -614,8 +614,9 @@ coefficient, ranking, transfer estimate or Bayesian update is computed.
 `stageSlots(goalId, stageId, purposes)` constructor and a wall partial
 example. The caller supplies stable goal and stage identifiers, independent
 of weekly progression. Use a new stage identifier on graduation. An
-explicit goal, stage and slot ID binds the first valid purpose in the
-deduplicated plan history. A later change of purpose or base movement
+explicit goal, stage and slot ID binds the first valid purpose outside
+protected work in the deduplicated plan history. Rehabilitation and return
+records neither establish nor challenge that binding. A later change of purpose or base movement
 in the primary slot is excluded from capacity, preserving the original
 records and costs. Secondary and accessory occupants can change. No
 purpose is assigned from today's configuration.
@@ -637,7 +638,9 @@ For example, this is metadata on a fictional deep-day Box HSPU snapshot.
 Read fields from the individual log first, then its snapshot. The execution
 object has fixed field order, nonnegative numeric pauseSec, optional string
 pausePos, tempo and rom, and boolean deadStop. Defaults are zero, null,
-null, null and false respectively. Tempo uses a string such as 3-0-X-0.
+null, null and false respectively. A positive duration requires a nonempty
+pause position. A zero duration requires a null position. Tempo uses a
+string such as 3-0-X-0.
 A named variation supplies the execution when omitted. If both are given
 they must agree. Unknown fields in execution, incompatible base IDs,
 unlisted candidate IDs and ineligible purposes quarantine the observation
@@ -658,11 +661,22 @@ prior and calibration. This phase only declares those constraints.
 The ledger retains each original week-day-slot key. A tagged setup extends
 the historical axis, support, grip and hand height with the stored stage,
 slot, purpose, target and execution identity. Use signed targetCm (positive
-above the hands, negative deficit). Without it a tagged wall observation
-uses recorded depth. An omitted slot ID falls back to the recorded track.
+above the hands, negative deficit) only for an explicitly recorded fixed
+target. Otherwise targetCm stays null. Actual depth is a performance
+measurement, so progression from 12 to 10 cm keeps the same series.
+An omitted slot ID falls back to the recorded track.
 Changes to added load or vest kg alone remain comparable. Outcome slopes,
 prior references, entering trends, fatigue and RIR histories all follow
 the same exercise ID and setup key.
+
+At the first week of a block, a tagged secondary or accessory slot can
+change execution or variation within the same goal and stage. The new
+setup isolates its trend, reference and RIR history. The swap alone does
+not reduce evidence weight or suppress the first block's observations.
+A declared stage graduation at the boundary also starts a distinct series.
+Mid-block variation changes, physical drift in support, grip or hand
+height, and changes of fixed target within a stage still flag setup changes.
+An explicit setup-change flag remains authoritative.
 
 Untagged logs keep the previous setup convention, including a single
 wall track progressing in depth. When several legacy wall tracks share an
@@ -685,4 +699,6 @@ from straight-set capacity and RIR spread. Retain the first performed
 set's reps, raw first RIR and first load from setLoads. Never substitute
 the final load for an unknown adjusted first load. With complete numeric
 per-set loads compute exposure set by set and skip zero-rep placeholders.
-Otherwise mixed exposure remains unknown. No adjustment is suggested here.
+Otherwise mixed exposure remains unknown. Unloaded return placeholders
+always contribute zero sets, zero joint exposure and no calibration first
+set, even with stray reps and per-set loads. No adjustment is suggested here.

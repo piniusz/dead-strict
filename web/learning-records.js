@@ -190,14 +190,15 @@ export function trainingRecords(input, rules, tracks = new Map(), bindings = new
     const role = log.aux || snapshot.n === 'Two-arm pull-up' ? 'accessory' : entry?.role
     const bodyweight = numberOrNull(model?.bw) ?? numberOrNull(rules.bodyAt(state, week))
     const load = numberOrNull(log.actualLoad) ?? (model && model.kind !== 'depth' ? numberOrNull(log.modelValue) : null)
-    const reps = performedSets(log)
+    const reps = entry?.id === 'return-unloaded' ? [] : performedSets(log)
     const variableLoad = mixedLoad(log, reps)
     const tags = sessionTags(log, reps, variableLoad ? null : load)
     const mixed = tags.adjustedAfterSet1 || variableLoad
-    const volume = work(log, entry?.id === 'return-unloaded' ? [] : reps, mixed)
+    const volume = work(log, reps, mixed)
     const reference = numberOrNull(state.c.kg) ?? bodyweight
     let exposure = jointExposure(entry, volume.sets, bodyweight, reference, load, mixed)
-    if (tags.calibration && mixed && reps && Array.isArray(log.setLoads) && log.setLoads.length === reps.length) {
+    if (volume.sets > 0 && tags.calibration && mixed && reps &&
+        Array.isArray(log.setLoads) && log.setLoads.length === reps.length) {
       const units = reps.map((count, i) =>
         jointExposure(entry, count > 0 ? 1 : 0, bodyweight, reference, numberOrNull(log.setLoads[i]), false))
       if (units.every(unit => unit !== null)) exposure = units.reduce((sum, unit) => sum + unit, 0)
@@ -247,8 +248,9 @@ export function trainingRecords(input, rules, tracks = new Map(), bindings = new
       row.setup = JSON.stringify([row.setup, { invalid: row.key }])
     }
     if (row.variation?.valid === false) continue
-    if (row.role === 'main' && !row.context.protect && !row.context.deload) {
-      markTransitions(row, tracks)
+    const tracked = row.role === 'main' || row.variation?.slotPurpose === 'accessory'
+    if (tracked && !row.context.protect && !row.context.deload) {
+      markTransitions(row, tracks, rules.blockStart(row.week))
     }
   }
   return ordered
@@ -257,6 +259,7 @@ export function trainingRecords(input, rules, tracks = new Map(), bindings = new
 // Only explicitly declared slots establish bindings. A corrupt later
 // snapshot must not redefine the slot or invalidate earlier observations.
 function consistentSlot(row, bindings) {
+  if (row.context.protect) return true
   const meta = row.variation
   if (!meta?.valid || !meta.goalId || !meta.stageId || !meta.slotPurpose || !row.id) return true
   const key = JSON.stringify([meta.goalId, meta.stageId, meta.slotId])
@@ -288,17 +291,37 @@ function isolateConcurrentWallTargets(records, rules) {
   }
 }
 
-function markTransitions(row, tracks) {
+// Only waive the transition penalty when a new series is expected.
+// The first four setup fields describe axis, support, grip and hand height.
+function plannedTransition(prior, row, blockStart) {
+  const before = prior.variation
+  const after = row.variation
+  if (row.week !== blockStart || !before || !after ||
+      before.goalId !== after.goalId || before.slotId !== after.slotId) return false
+  const graduation = Boolean(before.stageId && after.stageId && before.stageId !== after.stageId)
+  if (prior.id !== row.id) return graduation
+  const physical = setup => JSON.stringify(JSON.parse(setup).slice(0, 4))
+  if (physical(prior.setup) !== physical(row.setup)) return false
+  if (graduation) return true
+  if (before.stageId !== after.stageId || before.targetCm !== after.targetCm ||
+      before.slotPurpose !== after.slotPurpose) return false
+  if (!['secondary-volume', 'secondary-strength', 'accessory'].includes(after.slotPurpose)) return false
+  return before.variationId !== after.variationId ||
+    JSON.stringify(before.execution) !== JSON.stringify(after.execution)
+}
+
+function markTransitions(row, tracks, blockStart) {
   // Compare only successive uses of this scheduled day and exercise slot.
   const track = row.track
   const prior = tracks.get(track)
-  if (prior && prior.id !== row.id && prior.family === row.family) {
+  tracks.set(track, row)
+  if (!prior || plannedTransition(prior, row, blockStart)) return
+  if (prior.id !== row.id && prior.family === row.family) {
     row.context.stageChange = true
     row.context.normal = false
   }
-  if (prior && prior.id === row.id && prior.setup !== row.setup) {
+  if (prior.id === row.id && prior.setup !== row.setup) {
     row.context.setupChange = true
     row.context.normal = false
   }
-  tracks.set(track, row)
 }
