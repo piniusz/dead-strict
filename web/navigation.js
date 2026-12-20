@@ -128,16 +128,24 @@ function liftSeries(s,t,points){
  for(const [,rows] of groups.values())rows.sort((a,b)=>String(a.date).localeCompare(String(b.date)))
  return [...groups.values()].sort((a,b)=>String(b[1].at(-1).date).localeCompare(String(a[1].at(-1).date)))
 }
+// A fresh test and a working set plus reserve measure different things.
+function sourceSeries(rows){
+ return [...new Set(rows.map(r=>r.source))].map(source=>rows.filter(r=>r.source===source))
+  .sort((a,b)=>b.at(-1).date.localeCompare(a.at(-1).date))
+}
 function strengthLine([setup,rows],unit){
+ return sourceSeries(rows).map(series=>strengthTrend(setup,series,unit)).join('')
+}
+function strengthTrend(setup,rows,unit){
  const last=rows.at(-1),first=rows[0],logs=rows.filter(r=>r.source!=='Test')
  const best=(logs.length?logs:rows).reduce((a,b)=>a.reps>b.reps?a:b)
  const bestLabel=(logs.length?'Best logged set ':'Best test ')+best.reps+' '+unit+(best.rir!=null&&best.rir!==''?' @ RIR '+esc(best.rir):'')
- const values=rows.map(r=>r.capacity),low=Math.min(...values),range=Math.max(...values)-low
+ const values=rows.map(r=>logs.length?r.capacity:r.reps),low=Math.min(...values),range=Math.max(...values)-low
  const coords=values.map((v,i)=>[4+292*i/Math.max(1,values.length-1),range?36-30*(v-low)/range:21])
  const chart=rows.length<2?'<small>Trend starts with a second result.</small>':
   '<svg viewBox="0 0 300 42" aria-hidden="true"><polyline points="'+coords.join(' ')+'" fill="none" stroke="currentColor" stroke-width="2"/>'+
   coords.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="3" fill="currentColor"/>').join('')+'</svg>'
- return '<details class="series"><summary>'+esc(setup||'Standard setup')+'<span><b>Estimated max '+last.capacity+' '+unit+'</b>'+bestLabel+'</span>'+chart+
+ return '<details class="series"><summary>'+esc(setup||'Standard setup')+(logs.length?' · Training':' · Tests')+'<span><b>'+(logs.length?'Estimated max ':'Latest test ')+(logs.length?last.capacity:last.reps)+' '+unit+'</b>'+bestLabel+'</span>'+chart+
  '<small>'+esc(first.date)+(rows.length>1?' – '+esc(last.date):'')+' · '+rows.length+' result'+(rows.length===1?'':'s')+'</small></summary>'+
  rows.map(r=>'<p>'+esc(r.date)+' · '+r.source+' · '+r.reps+(r.capacity!==r.reps?' + '+(r.capacity-r.reps)+' RIR':'')+'</p>').join('')+'</details>'
 }
@@ -145,12 +153,13 @@ function goalHeadline(s,lifts,points){
  const t=lifts.find(t=>t.name==='Wall HSPU partials')||lifts[0]
  if(!t)return ''
  const [setup,rows]=liftSeries(s,t,points)[0]||['Awaiting baseline',[]]
- const block=rows.filter(r=>blockStart(r.w)===blockStart(s.week))
- const delta=block.length>1?block.at(-1).capacity-block[0].capacity:null
+ const block=sourceSeries(rows.filter(r=>blockStart(r.w)===blockStart(s.week))).find(series=>series.length>=2)||[]
+ const metric=r=>r.source==='Test'?r.reps:r.capacity
+ const delta=block.length>1?metric(block.at(-1))-metric(block[0]):null
  const wall=t.name==='Wall HSPU partials'
  const depth=wall&&rows.at(-1)?.depth
- const distance=depth>0?' · '+Math.ceil(depth)+' steps to floor':''
- const change=delta==null?'Awaiting comparable results':(delta>0?'+':'')+delta+(t.seconds?' sec':Math.abs(delta)===1?' rep':' reps')+' this block'
+ const distance=depth>0?' · '+depth+' cm to floor':''
+ const change=delta==null?'Awaiting comparable results':(delta>0?'+':'')+delta+(t.seconds?' sec':Math.abs(delta)===1?' rep':' reps')+(block[0].source==='Test'?' in tests':' in training')+' this block'
  return '<section class="goalLead"><b>'+esc(wall?'Wall HSPU':t.name)+' · '+esc(setup)+'</b><div>'+change+distance+'</div></section>'
 }
 function strengthPanel(s){

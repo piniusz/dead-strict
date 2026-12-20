@@ -98,6 +98,7 @@ function sessionCue(d,print){
 }
 function sessionBasis(x,print){
  if(!x.basis)return ''
+ if(!print&&x.n==='Box HSPU'&&x.id&&x.steps&&x.s&&/^(Intensification · Tested load · )?(Volume|Strength) · .*kg\/rep/.test(x.basis))return ''
  const text='<span class="detail">'+(x.projected?'Planned · ':'')+esc(x.basis)+'</span>'
  return !print&&!x.projected&&/^(Test · |Log reps per set, weight and RIR to progress\.$)/.test(x.basis)?
   '<details class="cue"><summary>'+(x.slot?'Progression':'Baseline')+'</summary>'+text+'</details>':text

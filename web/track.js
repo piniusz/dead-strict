@@ -146,9 +146,15 @@ function trackCommit(next){
  alert('Could not save. Check device storage and cloud status before retrying.')
  return false
 }
+function morningTitle(date,count,today){
+ const prior=new Date(today+'T00:00:00Z')
+ prior.setUTCDate(prior.getUTCDate()-1)
+ const title=prior.toISOString().slice(0,10)===date?"Yesterday's workout":'Morning check · '+date
+ return title+' · '+count+' exercise'+(count===1?'':'s')
+}
 function renderTrackHome(){
  const host=$('#trackHome'),d=read(liveKey,null)
- host.innerHTML=(d?'<div class="morning"><b>Workout in progress · W'+Number(d.w)+' · Day '+(Number(d.i)+1)+'</b><button data-resume>Resume</button><button data-discard>Discard</button></div>':'')+Object.entries(morningGroups(state,localDate())).sort().map(([date,ids])=>'<section class="morning checkDue"><b>Morning check · '+esc(date)+' ('+ids.length+' exercise'+(ids.length===1?'':'s')+')</b><span>How do your joints feel?</span><button data-ok="'+esc(date)+'">All good ✓</button><button data-flag="'+esc(date)+'">Something hurts</button></section>').join('')
+ host.innerHTML=(d?'<div class="morning"><b>Workout in progress · W'+Number(d.w)+' · Day '+(Number(d.i)+1)+'</b><button data-resume>Resume</button><button data-discard>Discard</button></div>':'')+Object.entries(morningGroups(state,localDate())).sort().map(([date,ids])=>'<section class="morning checkDue"><b>'+esc(morningTitle(date,ids.length,localDate()))+'</b><span>How do your joints feel?</span><button data-ok="'+esc(date)+'">All good ✓</button><button data-flag="'+esc(date)+'">Something hurts</button></section>').join('')
  if(state.recoveredWorkouts?.length)host.innerHTML+='<details><summary>Recovered workout notes</summary>'+state.recoveredWorkouts.map((note,i)=>'<p>'+esc(note)+' <button type="button" data-dismiss-note="'+i+'">Dismiss</button></p>').join('')+'</details>'
  host.onclick=e=>{
   const k=e.target.dataset
@@ -189,7 +195,7 @@ function trackStepper(c,row,key,label){
  const step=key==='value'?c.step:1
  return '<div class="stepper">'+trackBtn('minus:'+key,'−',false,'Decrease '+label)+'<input aria-label="'+label+'" inputmode="'+(step===1?'numeric':'decimal')+'" type="number" min="0" step="any" data-field="'+key+'" value="'+row[key]+'">'+trackBtn('plus:'+key,'+',false,'Increase '+label)+'</div>'
 }
-function previousSets(s,c){
+function previousSets(s,c,raw=false){
  if(!c.id||c.b)return []
  const [week,...slot]=c.id.split('-')
  for(let w=week-1;w>0;w--){
@@ -203,6 +209,7 @@ function previousSets(s,c){
    const rir=(j===0?a.firstRir:'')||(j===reps.length-1?a.lastRir:'')
    const value=loads?loads[j]:c.depth?a.modelValue:a.actualLoad
    const unit=mixed?.[2]||(c.depth?x.model?.partial?'Target cm':'Deficit cm':'kg')
+   if(raw)return {n,rir,value,unit,log:a}
    const load=value!=null&&value!==''?' @ '+value+' '+(unit==='kg'?'kg':unit==='Target cm'?'cm target':'cm deficit'):''
    return 'Last: '+n+(c.timed?'s':'')+load+(rir!==''&&rir!=null?', RIR '+rir:'')
   })
@@ -519,6 +526,30 @@ function verdictLabel(a){
  }
  return v+' · '+reason[v]
 }
+function recapLoad(value,unit,x){
+ if(value==null||value==='')return 'load unknown'
+ if(unit!=='kg')return value+(unit==='Target cm'?' cm target':' cm deficit')
+ if(+value===0)return implementLoad(x)?'load unknown':'bodyweight'
+ return (implementLoad(x)?'':'+')+value+' kg'
+}
+function recapSets(s,c,sets){
+ const mixed=sets.some(r=>r.value!==sets[0].value)
+ const previous=previousSets(s,c,true)
+ const unit=c.f.deeper?(c.next<0?'Deficit cm':'Target cm'):c.unit
+ const selected=mixed?sets:[sets.reduce((a,b)=>a.reps>=b.reps?a:b)]
+ return selected.map(row=>{
+  const i=c.rows.indexOf(row),prior=previous[i],past=prior?.log.snapshot
+  const comparable=!mixed&&!c.f.changed&&!c.f.form&&!c.b&&!c.x.returning&&prior&&
+   prior.unit===unit&&prior.value!=null&&prior.value!==''&&+prior.value===row.value&&
+   past.handHeight===c.x.handHeight&&past.step===c.x.step&&past.modification===c.x.modification&&
+   prior.log.form==='yes'&&!prior.log.supportUsed&&!c.x.rehab&&
+   (!(c.x.model||c.x.n==='Box HSPU')||prior.log.standardSet==='on')
+  const label=comparable?'Best this session':mixed?'Set '+(i+1):'This session'
+  const result=row.reps+(c.timed?' sec':' reps')+' @ '+recapLoad(row.value,unit,c.x)
+  const last=prior?'Last: '+prior.n+(c.timed?' sec':' reps')+' @ '+recapLoad(prior.value,prior.unit,c.x):''
+  return '<p>'+label+' · '+esc(result)+'</p>'+(last?'<small>'+esc(last)+'</small>':'')
+ }).join('')
+}
 function workoutSummary(d){
  const planned=d.cards.filter(c=>c.id)
  const count=fn=>planned.reduce((n,c)=>n+fn(c),0)
@@ -528,13 +559,8 @@ function workoutSummary(d){
  const rows=planned.map(c=>{
   const sets=c.rows.filter(r=>r.done)
   if(!sets.length)return ''
-  const best=sets.reduce((a,b)=>a.reps>=b.reps?a:b)
-  const prior=previousSets(state,c)[c.rows.indexOf(best)]
   const a=state.logs[c.id]
-  const unit=c.depth?((c.f.deeper?c.next<0:c.unit==='Deficit cm')?'cm deficit':'cm target'):'kg'
-  const setup=c.depth||best.value?' @ '+best.value+' '+unit:''
-  return '<div class="recap"><b>'+esc(c.x.n)+'</b><p>Best this session · '+best.reps+(c.timed?' sec':' reps')+esc(setup)+'</p>'+
-   (prior?'<small>Set '+(c.rows.indexOf(best)+1)+' · '+esc(prior)+'</small>':'')+
+  return '<div class="recap"><b>'+esc(c.x.n)+'</b>'+recapSets(state,c,sets)+
    (a?'<p>'+verdictLabel(a)+'</p>':'')+'</div>'
  }).join('')
  let preview='Review your block before the next session.'

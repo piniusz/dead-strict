@@ -75,7 +75,7 @@ function explain(id){
  const b=x.stage>=3?0:x.stage,p=weightedWave(state.c,a,i,b,w,bodyAt(state,w))
  math='Estimated total max · ('+(a.bw||state.c.kg)+' + '+a.kg+') × (1 + '+a.max+'/30) ≈ '+estimated(a,state.c.kg).toFixed(1)+' kg. '+(recovery(w)||x.stage>=3||x.light?'No added weight for this session.':p.role+' day · '+p.pct+'% of that estimate minus '+bodyAt(state,w)+' kg bodyweight, rounded to '+(state.c.increment||2.5)+' kg increments. '+p.load+'. Use a lower load if needed.')
  }
- if(x.model)math=(x.model.applied?'':math+'<br>')+esc(x.model.summary)+'<br>Estimated first-set capacity at the prescribed difficulty · '+x.model.predicted+' reps. See Training review → Performance model.'
+ if(x.model)math=(x.model.applied&&!boxDay(t)?'':math+'<br>')+esc(x.model.summary)+'<br>Estimated first-set capacity at the prescribed difficulty · '+x.model.predicted+' reps. See Training review → Performance model.'
  if(x.modification==='peak')math=esc(x.basis)
  if(x.stage>=3)math=esc(x.basis)+(x.stage===5?'. One set below the base prescription. Log clean sessions to unlock the next step.':'. Use assistance as needed. Keep the prescribed reserve throughout.')
  const prev=historyFor(state,t,Math.max(1,w-4),w).filter(r=>r.tr===x.track&&!recovery(r.n)&&!r.a.easy&&!r.a.resumed&&r.a.snapshot?.n===x.n&&(!x.grip||r.a.snapshot?.grip===x.grip)).at(-1)
