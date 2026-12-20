@@ -28,7 +28,7 @@ const lift=liftSeries(ok,t,trainingPoints(ok))
 assert.equal(lift.length,1)
 assert.deepEqual(lift[0][1].map(r=>r.capacity),[4,4])
 assert.match(strengthPanel(ok),/Head target.*Floor.*Deficit.*Full ROM/)
-assert.match(strengthPanel(ok),/Best set · 4 reps/)
+assert.match(strengthPanel(ok),/Best logged set 2 reps @ RIR 2/)
 const next=trackItems(ok,2,0)[0]
 assert.deepEqual(previousSets(ok,next),['Last: 2 @ 12 cm target, RIR 2','Last: 2 @ 12 cm target','Last: 2 @ 12 cm target, RIR 1'])
 assert.equal(JSON.stringify(ok),before)
@@ -38,6 +38,24 @@ ok.logs[c.id].notes='Per set · 11, 12, 13 Target cm'
 assert.match(previousSets(ok,next)[2],/@ 13 cm target/)
 ok.logs[c.id].snapshot.n='Other'
 assert.deepEqual(previousSets(ok,next),[])
+const implement=cards.find(c=>c.x.slot==='delts')
+assert.equal(implement.rows[0].value,'')
+implement.rows[0].done=true
+assert.throws(()=>trackFeedback(implement,date),/Set weight|Check reps/)
+implement.rows[0].value=0
+assert.throws(()=>trackFeedback(implement,date),/Set weight/)
+setAccessoryLoad(implement.x,0)
+assert.match(implement.x.note,/Set weight/)
+assert.doesNotMatch(implement.x.note,/Bodyweight/)
+const chest={slot:'chest',n:'Ring push-up',note:''}
+setAccessoryLoad(chest,0)
+assert.match(chest.note,/Bodyweight/)
+const box=movements(s).find(t=>boxDay(t)==='strength')
+const result=s.tests[1][box.key]
+const changed={...box,setup:'22 cm deficit · Start at bodyweight'}
+assert.equal(liftSeries(s,box,[])[0][0],liftSeries(s,changed,[])[0][0])
+assert.match(verdictLabel({...record,joints:'worse'}),/^Pause · /)
+assert.match(verdictLabel({...record,joints:'ok',complete:'yes',slow:'yes'}),/^Repeat · /)
 const aux=cards.find(a=>a.x.slot).x
 const step=(loadStep,loggedAt)=>({aux:true,snapshot:{n:aux.n},loadStep,loggedAt})
 assert.equal(lastIncrement({logs:[step('2.5','2026-09-04'),step('0.1','2026-09-06')]},aux),'2.5')

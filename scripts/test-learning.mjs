@@ -285,7 +285,7 @@ let demo = { c, week: 1, logs: {}, checks: {}, tests: { 1: tests }, reviews: {} 
 for (const [i, date] of ['2026-01-05', '2026-01-07', '2026-01-09'].entries()) {
   const cards = track.trackItems(demo, 1, i)
   for (const card of cards) {
-    for (const row of card.rows) row.done = true
+    for (const row of card.rows) { if (row.value === '') row.value = 5; row.done = true }
     card.f.first = '3'
     card.f.last = '2'
   }

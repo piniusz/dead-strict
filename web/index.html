@@ -13,4 +13,8 @@
 </aside><section id="program" aria-label="Generated plan"></section></div>
 <section data-page="progress" id="stats"><div id="numbers"></div><button class="primary wide" id="insights">Training review</button></section><footer>Dead Strict &nbsp; / &nbsp; Calisthenics planner <span>Device cache · Private cloud sync is optional.</span></footer></main>
 <dialog id="track" aria-label="Track workout"></dialog><dialog id="dialog"><div id="modal"></div></dialog><div id="toast" role="status"></div>
-<script src="engine.js"></script><script src="coach.js"></script><script src="workouts.js"></script><script src="integrations.js"></script><script src="sync.js"></script><script src="pathways.js"></script><script src="track.js"></script><script src="navigation.js"></script><script src="app.js"></script><script src="cloud.js"></script><script src="review.js"></script><script type="module" src="lab.js"></script></body></html>
+<script src="engine.js"></script><script src="coach.js"></script><script src="workouts.js"></script><script src="integrations.js"></script><script src="sync.js"></script><script src="pathways.js"></script><script src="track.js"></script><script src="navigation.js"></script><script src="app.js"></script><script src="cloud.js"></script><script src="review.js"></script><script type="module" src="lab.js"></script><script type="module">
+import {resolveExerciseId} from './catalog.js'
+window.exerciseIdForProgress=resolveExerciseId
+if(document.body.dataset.screen==='progress')paintScreen()
+</script></body></html>

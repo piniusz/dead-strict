@@ -309,3 +309,26 @@ main.wrap #sessionHead .hero{min-height:84px;padding:10px 14px;margin:9px 0}
 .sessionDate summary,.stepEdit summary{padding:7px 0;font-size:13px;color:#11674e;text-decoration:underline}
 #track .stepEdit summary{padding:12px 4px}
 #track .sessionDate summary{padding:5px 0}
+.goalLead,.morning.checkDue{background:#143f33;color:#fff;border-radius:18px;padding:17px;margin:12px 0}
+.goalLead div{font-size:14px;color:#dcf6ad;margin-top:6px}
+.morning.checkDue b{width:100%;margin-bottom:6px}
+.morning.checkDue button{flex:1;background:#ffffff20;color:#fff;padding:6px;min-height:44px}
+.morning.checkDue button[data-ok]{background:#dcf6ad;color:#143f33}
+.readyChoice summary{justify-content:center;min-height:38px;cursor:pointer;color:#11674e;text-decoration:underline;font-size:14px}
+#days .readyChoice{margin-top:-10px}
+#days .readyChoice .readiness{margin:0}
+#track .tbar [data-do=discard]{color:#923d30;font-size:13px;padding:5px}
+#track .tbar{font-size:13px;gap:4px}
+#track .tbar button{padding-inline:6px}
+.recap{padding:10px 0;border-bottom:1px solid var(--line)}
+.recap p{margin:5px 0;font-size:14px}
+#assessment [hidden]{display:none!important}
+#assessment>.eyebrow{margin-bottom:12px}
+#assessment .baselineReview p{border-bottom:1px solid var(--line);padding-bottom:10px}
+.series summary span{display:grid;gap:0}
+.morning.checkDue span{width:100%;margin-bottom:5px}
+body[data-screen=baseline] main.wrap .hero{min-height:90px;padding:12px 16px;margin:8px 0}
+body[data-screen=baseline] main.wrap .hero h1{font-size:20px;margin:2px 0}
+#assessment{scroll-margin-top:68px}
+#assessment>.eyebrow{letter-spacing:.03em}
+#assessment .line button.primary{min-height:46px;margin:0;flex:1}

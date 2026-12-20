@@ -1,5 +1,5 @@
 const version='setform-__BUILD__'
-const shell=['/','/style.css','/lab.css','/lab.js','/lab-motion.js','/lab-study.js','/engine.js','/coach.js','/workouts.js','/integrations.js','/sync.js','/pathways.js','/navigation.js','/app.js','/track.js','/cloud.js','/review.js','/athlete.svg','/DMSans_400Regular.ttf','/DMSans_700Bold.ttf','/manifest.webmanifest','/icon192.png','/icon512.png']
+const shell=['/','/style.css','/lab.css','/lab.js','/lab-motion.js','/lab-study.js','/catalog.js','/engine.js','/coach.js','/workouts.js','/integrations.js','/sync.js','/pathways.js','/navigation.js','/app.js','/track.js','/cloud.js','/review.js','/athlete.svg','/DMSans_400Regular.ttf','/DMSans_700Bold.ttf','/manifest.webmanifest','/icon192.png','/icon512.png']
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(version)
  await Promise.all(shell.map(async path=>{

@@ -857,7 +857,11 @@ function applyActions(s,w,days){
    }
    if(supportsLog(x)){
     x.auxId=id
-    if(log?.snapshot){Object.assign(x,log.snapshot);x.status=verdict(log)}
+    if(log?.snapshot){
+     Object.assign(x,log.snapshot)
+     if(implementLoad(x))x.note=x.note.replace(' · Bodyweight',' · Set weight')
+     x.status=verdict(log)
+    }
     const earlier=Object.entries(s.logs||{}).filter(([k,a])=>a.aux&&(a.snapshot?.n===x.n||slot&&accessoryIndex.get(a.snapshot?.n)?.slot===slot)&&(+k.split('-')[0]*10+(+k.split('-')[1])<w*10+i)).sort(([k],[m])=>k.localeCompare(m,'en',{numeric:true}))
     let paused=false
     for(const [,a] of earlier){if(verdict(a)==='Pause')paused=true;else if(a.resumed&&verdict(a)==='Progress')paused=false}
@@ -1039,9 +1043,12 @@ function carryAccessories(s){
  }))
 }
 
+function implementLoad(x){
+ return !!x.slot&&x.slot!=='chest'&&!(x.light&&x.note?.includes('No added load'))
+}
 function setAccessoryLoad(x,kg){
  x.loadKg=kg??null
- x.note=(x.note.startsWith('Optional')?'Optional · ':'')+accessoryIndex.get(x.n).note+(kg==null?'':kg?' · +'+kg+' kg':' · Bodyweight')
+ x.note=(x.note.startsWith('Optional')?'Optional · ':'')+accessoryIndex.get(x.n).note+(kg?' · +'+kg+' kg':implementLoad(x)?' · Set weight':kg==null?'':' · Bodyweight')
 }
 function accessoryProgress(s,x,w,i){
  const [min,max]=String(x.r).split('–').map(Number)
@@ -1053,7 +1060,7 @@ function accessoryProgress(s,x,w,i){
  }).sort(([a],[b])=>a.localeCompare(b,'en',{numeric:true}))
  const a=history.at(-1)?.[1]
  x.basis='Log reps per set, weight and RIR to progress.'
- if(!a)return
+ if(!a){if(implementLoad(x))x.note+=' · Set weight';return}
  const prior=history.slice().reverse().find(([,z])=>!z.easy&&!z.resumed&&z.actualLoad!=null&&z.actualLoad!==''&&Number.isFinite(+z.actualLoad)&&+z.actualLoad>=0)
  x.previousKg=prior?+prior[1].actualLoad:null
  setAccessoryLoad(x,x.previousKg)
