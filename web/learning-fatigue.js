@@ -1,4 +1,5 @@
 // Descriptive only. No correction of recorded RIR or changes to dose.
+import { matchesSeries } from './learning-variations.js'
 import { catalog } from './catalog.js'
 import { numberOrNull } from './learning-records.js'
 
@@ -112,7 +113,7 @@ function repBenchmark(period, test) {
   if (!entry || entry.returnOnly || entry.role !== 'main' || timedPatterns.has(entry.pattern)) return false
   if (entry.id === 'bent-arm-planche' || (entry.pattern === 'balance' && entry.id !== 'handstand-heel-pulls')) return false
   // Require a known protection status for this lift in this block.
-  return period.lifts.some(lift => lift.id === test.id && lift.protected === false)
+  return period.lifts.some(lift => lift.id === test.id && lift.protected === false && matchesSeries(lift, test))
 }
 
 // A checkpoint must come from the very same set as a confirmed zero-RIR
@@ -125,11 +126,12 @@ function accuracy(period, checkpoints) {
     const matches = checkpoints.filter(point => point?.planId === period.planId && point.key === test.key)
     if (matches.length !== 1) continue
     const point = matches[0]
+    if ((point.seriesSetup ?? null) !== (test.seriesSetup ?? null)) continue
     if (point.sameSet !== true || point.date !== test.date || point.id !== test.id ||
         !Number.isInteger(point.reps) || point.reps < 1 || point.reps > test.reps ||
         !Number.isInteger(point.predictedRir) || point.predictedRir < 0 || point.predictedRir > 4) continue
     const actualRir = test.reps - point.reps
-    pairs.push({ key: test.key, id: test.id, testKey: test.testKey, date: test.date,
+    pairs.push({ key: test.key, id: test.id, seriesSetup: test.seriesSetup, testKey: test.testKey, date: test.date,
       predictedRir: point.predictedRir, actualRir, error: point.predictedRir - actualRir })
   }
   return pairs

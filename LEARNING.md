@@ -136,8 +136,9 @@ the app, keeping private backups and report output out of source control.
   continuity. The provisional limit allows an omitted deload. Compare
   against the latest end seen even when a plan is nested inside another.
   Restart dose, spacing, setup and trend memory without dropping historical
-  period output or treating a restart as post-deload. A new wall target
-  or vest load alone does not reset a comparable series. Keep the original
+  period output or treating a restart as post-deload. A single legacy wall track can progress in depth. Phase 4A separates
+  distinct targets and slots as described below. Vest progression alone
+  does not reset a comparable series. Keep the original
   benchmark key for evidence lookup.
 
 ### Dose and context
@@ -330,8 +331,8 @@ the athlete's first block. Leave logging unchanged during the block.
 
 ## Approved roadmap and architecture
 
-Phases 1–3 are complete on main at `574bed1`. Phase 4 is awaiting
-independent review at `4bbb845c`. Stop after each phase. The following
+Phases 1–4 are complete on main at `7f2f70e`. Phase 4A is under review.
+Stop after each phase. The following
 contract describes future work as well as current audit criteria.
 
 - **Phase 4 — Fatigue and RIR.** Preserve raw values, use comparable-session
@@ -599,3 +600,89 @@ Compare the prediction against final reps minus checkpoint reps. Positive
 error means overestimation. Report each pair separately. Do not extrapolate
 to other lifts, pool setups, infer pairs by date, or correct logged RIR.
 No current UI captures these checkpoints. Only synthetic pairs were tested.
+
+## Phase 4A — variation and slot data contract
+
+Run `node scripts/test-variations.mjs`. These fields describe optional
+inputs to read-only analysis. No change to the saved schema, writer,
+coaching engine, UI or 54 base IDs. No candidate is prescribed. No
+coefficient, ranking, transfer estimate or Bayesian update is computed.
+
+### Exercise and slot identity
+
+`web/learning-variations.js` exports immutable slot purposes, a
+`stageSlots(goalId, stageId, purposes)` constructor and a wall partial
+example. The caller supplies stable goal and stage identifiers, independent
+of weekly progression. Use a new stage identifier on graduation. An
+explicit goal, stage and slot ID binds the first valid purpose in the
+deduplicated plan history. A later change of purpose or base movement
+in the primary slot is excluded from capacity, preserving the original
+records and costs. Secondary and accessory occupants can change. No
+purpose is assigned from today's configuration.
+
+For example, this is metadata on a fictional deep-day Box HSPU snapshot.
+
+```json
+{
+  "goalId": "wall-hspu",
+  "stageId": "partials",
+  "slotId": "deep",
+  "slotPurpose": "secondary-strength",
+  "targetCm": -22,
+  "variationId": "box-bottom-pause",
+  "execution": { "pauseSec": 2, "pausePos": "bottom" }
+}
+```
+
+Read fields from the individual log first, then its snapshot. The execution
+object has fixed field order, nonnegative numeric pauseSec, optional string
+pausePos, tempo and rom, and boolean deadStop. Defaults are zero, null,
+null, null and false respectively. Tempo uses a string such as 3-0-X-0.
+A named variation supplies the execution when omitted. If both are given
+they must agree. Unknown fields in execution, incompatible base IDs,
+unlisted candidate IDs and ineligible purposes quarantine the observation
+from capacity analysis. Unnamed execution descriptors record what happened
+without adding an eligible candidate.
+
+The seven curated entries cover a bottom pause and slow Box descent,
+reduced-range wall practice, a midrange chin pause, a dead-stop pull,
+a paused dip and a pressdown pause. Each specifies a direct regular
+reference at the same physical setup, eligible purposes, equipment and
+joint considerations, evidence quality, calibration method and exit
+criteria. These are hypotheses. Reference eligibility requires recent,
+healthy, non-familiarization observations. The eventual fallback is a
+prior and calibration. This phase only declares those constraints.
+
+### Isolation and backward compatibility
+
+The ledger retains each original week-day-slot key. A tagged setup extends
+the historical axis, support, grip and hand height with the stored stage,
+slot, purpose, target and execution identity. Use signed targetCm (positive
+above the hands, negative deficit). Without it a tagged wall observation
+uses recorded depth. An omitted slot ID falls back to the recorded track.
+Changes to added load or vest kg alone remain comparable. Outcome slopes,
+prior references, entering trends, fatigue and RIR histories all follow
+the same exercise ID and setup key.
+
+Untagged logs keep the previous setup convention, including a single
+wall track progressing in depth. When several legacy wall tracks share an
+axis within a block and have different depths, isolate them by recorded
+track and target without inventing a purpose. Tagged and ambiguous legacy
+series require an exact `seriesSetup` on supporting tests and retests.
+The same key must be supplied on paired AMRAP checkpoints. A matching
+name alone cannot supply variation evidence.
+
+### Session tags and calibration
+
+Boolean `familiarization`, `calibration` and `adjustedAfterSet1` describe
+sessions. They do not split setups. Dose records expose tags and each
+lift outcome lists taggedSessions by original key. Familiarization retains
+raw work, joint exposure, symptoms and eligible observations. Future
+long-term ratios and transfer analyses must honor the flag separately.
+
+An adjustment after set one implies calibration and excludes the session
+from straight-set capacity and RIR spread. Retain the first performed
+set's reps, raw first RIR and first load from setLoads. Never substitute
+the final load for an unknown adjusted first load. With complete numeric
+per-set loads compute exposure set by set and skip zero-rep placeholders.
+Otherwise mixed exposure remains unknown. No adjustment is suggested here.

@@ -1,3 +1,4 @@
+import { matchesSeries } from './learning-variations.js'
 import { observedWeeks, protectedBlock, loadingWeight, periodVolume } from './learning-period.js'
 import { retestIdentity } from './learning-retests.js'
 import { resolveExerciseId } from './catalog.js'
@@ -127,7 +128,7 @@ function benchmarkEvidence(state, start, row, rules, retests) {
   const results = []
   for (const week of [start, start + 4]) {
     const test = state.tests?.[week]?.[row.testKey]
-    if (!test || test.keep || test.skip || !dateOrNull(test.date) || !(test.max > 0)) continue
+    if (!test || !matchesSeries(row, test) || test.keep || test.skip || !dateOrNull(test.date) || !(test.max > 0)) continue
     if (resolveExerciseId({ ...test, movement: row.testKey }) !== row.id) continue
     results.push({
       week, identitySource: 'direct', date: test.date, confirmed: test.confirmed ?? null,
@@ -137,7 +138,7 @@ function benchmarkEvidence(state, start, row, rules, retests) {
   }
   for (const test of retests) {
     if (!test.confirmed || test.skip || !test.date || test.reps === null) continue
-    if (test.id !== row.id || test.testKey !== row.testKey) continue
+    if (!matchesSeries(row, test) || test.id !== row.id || test.testKey !== row.testKey) continue
     if (results.some(point => point.date === test.date && point.reps === test.reps)) continue
     results.push(test)
   }
@@ -152,6 +153,9 @@ function periodRetests(state, start, rules) {
     const confirmed = test.confirmed === true && !test.skip
     retests.push({
       ...identity, day: test.day, date: dateOrNull(test.date), confirmed, skip: Boolean(test.skip),
+      seriesSetup: test.seriesSetup ?? null, execution: test.execution,
+      slotPurpose: test.slotPurpose, variationId: test.variationId, targetCm: test.targetCm,
+      slotId: test.slotId, goalId: test.goalId, stageId: test.stageId,
       reps: confirmed && identity.id && test.max > 0 ? rules.benchmarkCapacity(test) : null,
       testRir: test.testRir ?? null,
       setup: [test.grip, test.kg, test.depth, test.wallDeficit, test.handHeight, test.vest, test.bw]
@@ -230,6 +234,9 @@ function liftOutcome(state, start, rows, groups, memory, rules, retests) {
   })
   return {
     id: first.id, pattern: first.pattern, setup: first.setup, testKey: first.testKey,
+    variation: first.variation, requiresSeriesSetup: first.requiresSeriesSetup,
+    taggedSessions: rows.filter(row => row.tags.familiarization || row.tags.calibration)
+      .map(row => ({ key: row.key, ...row.tags })),
     partial, loadingWeeksObserved, usableWeeks: observedWeeks(samples), bodyweight,
     reference, unit: 'reps at reference setup', ...trend, excluded, flags,
     enteringTrend: prior?.start === sequenceStart - 4 ? prior.trend : null,

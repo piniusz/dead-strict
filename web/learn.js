@@ -165,6 +165,7 @@ export function createLearningLayer(rules) {
   function analyze(input, includeOutcomes) {
     const doses = []
     const periods = []
+    const bindings = new Map()
     let offset = 0
     let previousEnd = null
     let completedLoadingWeeks = false
@@ -177,7 +178,7 @@ export function createLearningLayer(rules) {
       if (!continuous) {
         memory = { clocks: new Map(), dose: new Map(), series: new Map(), tracks: new Map() }
       }
-      const records = trainingRecords(state, rules, memory.tracks)
+      const records = trainingRecords(state, rules, memory.tracks, bindings)
       const weeks = weeklyDoses(state, records, rules)
       if (!weeks.length) continue
       for (const group of weeks) {

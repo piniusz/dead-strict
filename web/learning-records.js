@@ -1,4 +1,5 @@
 import { catalog, resolveExercise } from './catalog.js'
+import { sessionTags, variationMetadata } from './learning-variations.js'
 
 const entries = new Map(catalog.map(item => [item.id, item]))
 const pulls = new Set(['vertical-pull', 'straight-arm-pull', 'horizontal-pull', 'biceps'])
@@ -147,6 +148,8 @@ function logContext(state, week, day, entry, log, rules) {
 function capacityObservation(state, log, row, rules) {
   const snapshot = log.snapshot ?? {}
   const model = snapshot.model
+  if (row.variation?.valid === false) return { reason: 'Invalid variation metadata' }
+  if (row.tags.adjustedAfterSet1) return { reason: 'Calibration load adjustment' }
   const focus = state.reviews?.[rules.blockStart(row.week)]?.[snapshot.testKey]?.focus
   if (['support', 'range', 'bottom'].includes(focus)) return { reason: 'Modified work' }
   const reason = rules.observationReason({ ...log, actual: String(log.actual ?? '') }, row.week)
@@ -172,7 +175,7 @@ function capacityObservation(state, log, row, rules) {
 
 // Each row retains the immutable source key. The current plan is never used
 // to reconstruct a previous exercise or fill in missing performance data.
-export function trainingRecords(input, rules, tracks = new Map()) {
+export function trainingRecords(input, rules, tracks = new Map(), bindings = new Map()) {
   const state = { c: {}, ...input }
   const records = []
   for (const [key, log] of Object.entries(state.logs ?? {})) {
@@ -188,10 +191,17 @@ export function trainingRecords(input, rules, tracks = new Map()) {
     const bodyweight = numberOrNull(model?.bw) ?? numberOrNull(rules.bodyAt(state, week))
     const load = numberOrNull(log.actualLoad) ?? (model && model.kind !== 'depth' ? numberOrNull(log.modelValue) : null)
     const reps = performedSets(log)
-    const mixed = mixedLoad(log, reps)
+    const variableLoad = mixedLoad(log, reps)
+    const tags = sessionTags(log, reps, variableLoad ? null : load)
+    const mixed = tags.adjustedAfterSet1 || variableLoad
     const volume = work(log, entry?.id === 'return-unloaded' ? [] : reps, mixed)
     const reference = numberOrNull(state.c.kg) ?? bodyweight
-    const exposure = jointExposure(entry, volume.sets, bodyweight, reference, load, mixed)
+    let exposure = jointExposure(entry, volume.sets, bodyweight, reference, load, mixed)
+    if (tags.calibration && mixed && reps && Array.isArray(log.setLoads) && log.setLoads.length === reps.length) {
+      const units = reps.map((count, i) =>
+        jointExposure(entry, count > 0 ? 1 : 0, bodyweight, reference, numberOrNull(log.setLoads[i]), false))
+      if (units.every(unit => unit !== null)) exposure = units.reduce((sum, unit) => sum + unit, 0)
+    }
     const date = dateOrNull(log.workoutDate ?? log.date)
     const context = logContext(state, week, day, entry, log, rules)
     // Rollover rewrites the target and vest text in some benchmark keys.
@@ -203,11 +213,17 @@ export function trainingRecords(input, rules, tracks = new Map()) {
       axis = axis.split(' · ')[0] + (axis.includes('cm deficit · ') ? ' strength' : '')
     }
     const setup = [axis, snapshot.boxSetup, snapshot.grip, snapshot.handHeight]
+    const track = snapshot.track || day + '-' + slot
+    const variation = variationMetadata(log, movement, track)
+    if (variation) {
+      // Tags describe a session, not a different movement. Never split by vest kg.
+      setup.push(variation.valid ? variation : { invalid: key })
+    }
     const readiness = state.readiness?.[session] ?? 'normal'
     if (readiness !== 'normal') context.normal = false
     const row = {
       key, week, session, date, bodyweight, load, role, context,
-      track: snapshot.track || day + '-' + slot,
+      track, variation, tags, requiresSeriesSetup: Boolean(variation),
       targetSets: entry?.id === 'return-unloaded' ? 0 : numberOrNull(snapshot.s),
       snapshotWeight: numberOrNull(model?.bw),
       id: movement?.id ?? null, pattern: entry?.pattern ?? 'unknown',
@@ -222,13 +238,54 @@ export function trainingRecords(input, rules, tracks = new Map()) {
     row.capacity = capacityObservation(state, log, row, rules)
     records.push(row)
   }
+  isolateConcurrentWallTargets(records, rules)
   const ordered = records.sort((a, b) => a.week - b.week || a.key.localeCompare(b.key, 'en', { numeric: true }))
   for (const row of ordered) {
+    if (!consistentSlot(row, bindings)) {
+      row.variation.valid = false
+      row.capacity = { reason: 'Conflicting stage slot' }
+      row.setup = JSON.stringify([row.setup, { invalid: row.key }])
+    }
+    if (row.variation?.valid === false) continue
     if (row.role === 'main' && !row.context.protect && !row.context.deload) {
       markTransitions(row, tracks)
     }
   }
   return ordered
+}
+
+// Only explicitly declared slots establish bindings. A corrupt later
+// snapshot must not redefine the slot or invalidate earlier observations.
+function consistentSlot(row, bindings) {
+  const meta = row.variation
+  if (!meta?.valid || !meta.goalId || !meta.stageId || !meta.slotPurpose || !row.id) return true
+  const key = JSON.stringify([meta.goalId, meta.stageId, meta.slotId])
+  const prior = bindings.get(key)
+  if (!prior) {
+    bindings.set(key, { purpose: meta.slotPurpose, id: row.id })
+    return true
+  }
+  return prior.purpose === meta.slotPurpose && (prior.purpose !== 'primary' || prior.id === row.id)
+}
+
+// A single legacy wall track can progress in depth. Separate concurrent
+// tracks only when their physical targets differ, without assigning roles.
+function isolateConcurrentWallTargets(records, rules) {
+  const blocks = new Map()
+  for (const row of records) {
+    if (row.variation || row.id !== 'wall-hspu') continue
+    const key = JSON.stringify([rules.blockStart(row.week), row.setup])
+    if (!blocks.has(key)) blocks.set(key, [])
+    blocks.get(key).push(row)
+  }
+  for (const rows of blocks.values()) {
+    if (new Set(rows.map(row => row.track)).size < 2) continue
+    if (new Set(rows.map(row => row.depthCm)).size < 2) continue
+    for (const row of rows) {
+      row.requiresSeriesSetup = true
+      row.setup = JSON.stringify([...JSON.parse(row.setup), { track: row.track, targetCm: row.depthCm }])
+    }
+  }
 }
 
 function markTransitions(row, tracks) {
