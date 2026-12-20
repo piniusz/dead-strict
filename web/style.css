@@ -271,3 +271,41 @@ footer{display:none}
 .weak select{min-width:0;max-width:100%;font-size:1rem}
 .weak .coachActions button[aria-pressed=true]{background:#d4fc86;color:#173628}
 .weak .coachActions button{font-size:.94rem;flex:1}
+
+/* Keep session controls and the first work sets together on phones. */
+main.wrap #sessionHead .hero{min-height:84px;padding:10px 14px;margin:9px 0}
+#sessionHead .hero h1{font-size:1.28rem;margin:2px 0}
+#sessionHead .hero>div{width:70%}
+#sessionHead .hero img{max-width:33%}
+.elbowShort{padding:10px 12px;margin:8px 0;font-size:13px}
+.elbowShort button{margin-top:8px}
+.cue summary,.series summary{cursor:pointer;color:#11674e}
+.cue{font-size:13px;margin:4px 0}
+#track[open]{margin:0 auto}
+#track[open]:has(#restPill:not([hidden])){
+ --timer-space:calc(var(--pill-height,58px) + 24px + env(safe-area-inset-bottom));
+ height:calc(100dvh - var(--timer-space));
+ box-shadow:0 var(--timer-space) #f2f6f3
+}
+#track:has(#restPill:not([hidden])) .trackWrap{padding-bottom:var(--timer-space)}
+#track .lastSet{margin:-3px 0 2px 21px;font-size:12px}
+.goalPath,.lift{padding:12px 14px;border:1px solid #dae7df;border-radius:15px;margin:10px 0;background:#f7faf6;overflow-wrap:anywhere}
+.goalPath div,.series{font-size:14px;line-height:1.65;color:#50665c;margin-top:5px}
+.goalPath strong{background:#d9efe0;color:#10563f;padding:2px 5px;border-radius:6px}
+.series summary span{display:flex;justify-content:space-between;align-items:center;color:#43594f;gap:8px;flex-wrap:wrap}
+.series span b{font-size:18px;color:#143f33}
+.series svg,.series small{display:block;width:100%}
+.series small{font-size:12px;color:#50665c}
+.series p{font-size:13px;margin:5px 0}
+.series+.series{border-top:1px solid var(--line);padding-top:8px}
+.series summary{display:block}
+.series summary::after,.elbowShort summary::after,.cue summary::after{content:'＋';margin-left:auto;color:#11674e}
+.series summary::after{position:absolute;right:0;top:0}
+.series summary{position:relative;padding-right:16px}
+.series[open] summary::after,.elbowShort[open] summary::after,.cue[open] summary::after{content:'−'}
+.elbowShort summary{gap:4px;min-height:24px}
+.day .cue summary{padding:5px 0;border:none;font-weight:bold}
+.tip .cue{flex:1}
+.sessionDate summary,.stepEdit summary{padding:7px 0;font-size:13px;color:#11674e;text-decoration:underline}
+#track .stepEdit summary{padding:12px 4px}
+#track .sessionDate summary{padding:5px 0}

@@ -55,7 +55,7 @@ function progressSummary(w){
  const sum=k=>rows.reduce((n,r)=>n+r[k],0)
  return '<div class="eyebrow">Block '+(phase(w)+1)+' · Weeks '+start+'–'+(start+3)+'</div><h1>Progress</h1><div class="score">'+
  [['count','Logs'],['progress','Clean'],['pending','Pending'],['pause','Paused']].map(([k,v])=>'<div><strong>'+sum(k)+'</strong>'+v+'</div>').join('')+
- '</div><h3>Clean logs by week</h3>'+rows.map(r=>'<button class="statline" data-week-link="'+r.w+'">Week '+r.w+'<span><i style="width:'+(100*r.progress/Math.max(1,r.count))+'%"></i></span>'+(r.count?r.progress+' / '+r.count:'—')+ic('next',16)+'</button>').join('')
+ '</div>'+strengthPanel(state)+'<h3>Clean logs by week</h3>'+rows.map(r=>'<button class="statline" data-week-link="'+r.w+'">Week '+r.w+'<span><i style="width:'+(100*r.progress/Math.max(1,r.count))+'%"></i></span>'+(r.count?r.progress+' / '+r.count:'—')+ic('next',16)+'</button>').join('')
 }
 function chooseDay(days,w){
  if(dayPick?.w===w&&days[dayPick.i])return dayPick.i
@@ -81,4 +81,72 @@ function selectSession(days,w,i){
 
 function openWeek(w){
  state.week=+w;dayPick=null;persist();render();navigateTo('train')
+}
+
+// Current cycle only. A change of load, grip or range starts a separate series.
+function liftSeries(s,t,points){
+ const groups=new Map()
+ function add(setup,date,reps,capacity,source){
+  if(!(reps>0)||!Number.isFinite(capacity))return
+  if(!groups.has(setup))groups.set(setup,[])
+  const rows=groups.get(setup)
+  if(!rows.some(r=>r.date===date&&r.source===source&&r.reps===reps))rows.push({date,reps,capacity,source})
+ }
+ function setup(spec,value,a){
+  if(spec?.kind==='depth')return signedWall(-value)+(value>0&&a.handHeight?' · '+a.handHeight+' cm handles':'')
+  if(spec?.kind==='box')return setupLabel(t,a)+' · '+value+' kg vest'
+  if(spec?.kind==='pull')return safeGrip(a.grip)+' · +'+value+' kg'
+  return [t.setup,a.kg!=null?'+'+a.kg+' kg':''].filter(Boolean).join(' · ')
+ }
+ function test(a){
+  if(!a||a.skip||a.keep||!a.date||!!a.wallSlot!==!!t.wallSlot)return
+  const spec=modelSpec(s,t,a)
+  add(setup(spec,spec?.base,a),a.date,+a.max,benchmarkCapacity(a),'Test')
+ }
+ for(const batch of Object.values(s.tests))test(batch[t.key]||batch[t.name+' • '+t.setup])
+ for(const [id,a] of Object.entries(s.benchmarks||{})){
+  const [w,i]=id.split('-').map(Number)
+  if(a.confirmed&&movements(s,w)[i]?.key===t.key)test(a)
+ }
+ for(const p of points){
+  const a=s.logs[p.id],x=a?.snapshot
+  if(p.reason||p.benchmark||!x?.model||x.n!==t.name||x.testKey!==t.key)continue
+  add(setup(x.model,p.value,x),p.date,Number(a.actual.trim().split(/[, ]+/)[0]),p.capacity,'Set + RIR')
+ }
+ for(const rows of groups.values())rows.sort((a,b)=>String(a.date).localeCompare(String(b.date)))
+ return [...groups].sort((a,b)=>String(b[1].at(-1).date).localeCompare(String(a[1].at(-1).date)))
+}
+function strengthLine([setup,rows],unit){
+ const last=rows.at(-1),first=rows[0],best=Math.max(...rows.map(r=>r.reps))
+ const values=rows.map(r=>r.capacity),low=Math.min(...values),range=Math.max(...values)-low
+ const coords=values.map((v,i)=>[4+292*i/Math.max(1,values.length-1),range?36-30*(v-low)/range:21])
+ const chart=rows.length<2?'<small>Trend starts with a second result.</small>':
+  '<svg viewBox="0 0 300 42" aria-hidden="true"><polyline points="'+coords.join(' ')+'" fill="none" stroke="currentColor" stroke-width="2"/>'+
+  coords.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="3" fill="currentColor"/>').join('')+'</svg>'
+ return '<details class="series"><summary>'+esc(setup||'Standard setup')+'<span><b>'+ (rows.length>1?first.capacity+' → ':'')+last.capacity+' '+unit+'</b>Best set · '+best+' '+unit+'</span>'+chart+
+ '<small>'+esc(first.date)+(rows.length>1?' – '+esc(last.date):'')+' · '+rows.length+' result'+(rows.length===1?'':'s')+'</small></summary>'+
+ rows.map(r=>'<p>'+esc(r.date)+' · '+r.source+' · '+r.reps+(r.capacity!==r.reps?' + '+(r.capacity-r.reps)+' RIR':'')+'</p>').join('')+'</details>'
+}
+function strengthPanel(s){
+ if(!s.tests)return ''
+ const lifts=movements(s),points=trainingPoints(s)
+ const paths=['push','pull'].map(side=>{
+  const goal=s.c[side],levels=goals[side][goal]
+  if(!levels||goal==='none')return ''
+  let steps=levels.slice(1),index=s.c[side==='push'?'p':'q']-1
+  if(goal==='wall'){
+   const t=lifts.find(t=>t.name==='Wall HSPU partials'),a=t&&bench(s,activeStart(s),t)
+   steps=['Head target','Floor','Deficit','Full ROM']
+   index=index===0?-1:index===2?3:!a||a.skip?-1:a.full?3:a.depth<0?2:a.depth===0?1:0
+   if(index<0){steps.unshift(s.c.p===1?'Pike':'Baseline');index=0}
+  }
+  const returning=side==='pull'&&inReturn(s,s.week)
+  return '<div class="goalPath"><b>'+esc(levels[0])+'</b>'+(returning?' · Return to pulling':'')+'<div>'+steps.map((v,i)=>i===index&&!returning?'<strong aria-current="step">'+esc(v)+'</strong>':esc(v)).join(' → ')+'</div></div>'
+ }).join('')
+ return '<h3>Milestones</h3>'+paths+'<h3>Strength · This cycle</h3><p class="detail">Capacity uses tests and eligible first sets plus RIR. Best sets count actual reps or seconds. Compare within each setup.</p>'+
+ lifts.map(t=>{
+  const series=liftSeries(s,t,points)
+  return '<section class="lift"><b>'+esc(t.name)+(boxDay(t)?' · '+boxDay(t):'')+'</b>'+
+   (series.length?series.map(pair=>strengthLine(pair,t.seconds?'sec':'reps')).join(''):'<p class="detail">No confirmed result yet.</p>')+'</section>'
+ }).join('')
 }

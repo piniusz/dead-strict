@@ -19,6 +19,11 @@ function trackButton(d,w,i){
  const draft=read(liveKey,null)
  return '<button class="primary wide launch" data-track="'+i+'">'+(draft?.w===w&&draft.i===i?'Resume':'Start')+' workout</button>'
 }
+function lastIncrement(s,x){
+ const rows=Object.values(s.logs||{}).filter(a=>a.aux&&a.snapshot?.n===x.n&&
+  +a.loadStep>=.25&&+a.loadStep<=10&&Number.isInteger(4*a.loadStep))
+ return rows.sort((a,b)=>String(b.loggedAt).localeCompare(String(a.loggedAt)))[0]?.loadStep
+}
 function trackItems(s,w,i){
  const d=sessionWeek(s,w)[i],cards=[]
  if(blockStart(w)!==activeStart(s)||s.readiness?.[w+'-'+i]==='rest')return cards
@@ -28,7 +33,7 @@ function trackItems(s,w,i){
   const depth=wall||x.model?.kind==='depth'||a?.wallSlot
   const val=b?(wall?Math.abs(a.depth??s.c.block):a.wallSlot?a.wallDeficit:box?boxVest(s.c,t,a):a.kg||0):Math.abs(x.model?.next??x.loadKg??loadOn(x))
   const prior=(b||id===null)?null:Object.entries(s.logs).filter(([k,z])=>parseInt(k)<w&&k.slice(k.indexOf('-'))===id.slice(id.indexOf('-'))&&z.snapshot?.n===x.n).sort(([k],[m])=>parseInt(m)-parseInt(k))[0]
-  const recentStep=x.slot&&Object.values(s.logs).filter(z=>z.aux&&z.snapshot?.n===x.n&&z.loadStep).sort((a,b)=>String(b.loggedAt).localeCompare(String(a.loggedAt)))[0]?.loadStep
+  const recentStep=x.slot&&lastIncrement(s,x)
   const last=prior?.[1],step=depth?1:box?s.c.vestStep||2.5:isWeightedPull(x)?s.c.increment||2.5:+recentStep||1
   const target=parseInt(x.r)||1
   const next=wall&&b.eligible&&!Object.entries(s.benchmarks||{}).some(([k,r])=>parseInt(k)===w&&r.change)?wallNext(s,t,a):null
@@ -56,7 +61,13 @@ function trackFeedback(c,date){
  if(c.depth)a.modelValue=String(first.value)
  else a.actualLoad=mixed&&x.slot?'':String(first.value)
  if(x.slot)a.loadStep=String(c.step)
- if(x.model)a.firstRir=f.first||''
+ if(x.model){
+  a.firstRir=f.first||''
+  if(rows.length===1){
+   const single=f.first||f.last||''
+   a.firstRir=a.lastRir=single
+  }
+ }
  if(!f.changed&&!mixed&&!f.form&&(x.model||x.n==='Box HSPU'||x.modification==='peak'))a.standardSet='on'
  if(f.slow&&f.cleanFirst&&x.model)a.cleanFirst='on'
  if(x.rehab||x.returning)a.supportUsed=f.note||''
@@ -136,7 +147,7 @@ function trackCommit(next){
 }
 function renderTrackHome(){
  const host=$('#trackHome'),d=read(liveKey,null)
- host.innerHTML=(d?'<div class="morning"><b>Workout in progress · W'+Number(d.w)+' · Day '+(Number(d.i)+1)+'</b><button data-resume>Resume</button><button data-discard>Discard</button></div>':'')+Object.entries(morningGroups(state,localDate())).sort().map(([date,ids])=>'<section class="morning"><b>Morning check · '+new Date(date+'T12:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})+' ('+ids.length+' exercise'+(ids.length===1?'':'s')+')</b><button data-ok="'+esc(date)+'">All joints good ✓</button><button data-flag="'+esc(date)+'">Flag an issue</button></section>').join('')
+ host.innerHTML=(d?'<div class="morning"><b>Workout in progress · W'+Number(d.w)+' · Day '+(Number(d.i)+1)+'</b><button data-resume>Resume</button><button data-discard>Discard</button></div>':'')+Object.entries(morningGroups(state,localDate())).sort().map(([date,ids])=>'<section class="morning"><b>Morning check · '+esc(date)+' ('+ids.length+' exercise'+(ids.length===1?'':'s')+')</b><button data-ok="'+esc(date)+'">All joints good ✓</button><button data-flag="'+esc(date)+'">Flag an issue</button></section>').join('')
  if(state.recoveredWorkouts?.length)host.innerHTML+='<details><summary>Recovered workout notes</summary>'+state.recoveredWorkouts.map((note,i)=>'<p>'+esc(note)+' <button type="button" data-dismiss-note="'+i+'">Dismiss</button></p>').join('')+'</details>'
  host.onclick=e=>{
   const k=e.target.dataset
@@ -177,6 +188,26 @@ function trackStepper(c,row,key,label){
  const step=key==='value'?c.step:1
  return '<div class="stepper">'+trackBtn('minus:'+key,'−',false,'Decrease '+label)+'<input aria-label="'+label+'" inputmode="'+(step===1?'numeric':'decimal')+'" type="number" min="0" step="any" data-field="'+key+'" value="'+row[key]+'">'+trackBtn('plus:'+key,'+',false,'Increase '+label)+'</div>'
 }
+function previousSets(s,c){
+ if(!c.id||c.b)return []
+ const [week,...slot]=c.id.split('-')
+ for(let w=week-1;w>0;w--){
+  const a=s.logs[[w,...slot].join('-')],x=a?.snapshot
+  if(!x||x.n!==c.x.n||x.testKey!==c.x.testKey||x.grip!==c.x.grip||x.boxSetup!==c.x.boxSetup)continue
+  if(!a.actual?.trim())return []
+  const reps=a.actual.trim().split(/[, ]+/)
+  const mixed=a.notes?.match(/Per set · ([\d., ]+) (kg|Target cm|Deficit cm)/)
+  const loads=mixed?.[1].split(/, */)
+  return reps.map((n,j)=>{
+   const rir=(j===0?a.firstRir:'')||(j===reps.length-1?a.lastRir:'')
+   const value=loads?loads[j]:c.depth?a.modelValue:a.actualLoad
+   const unit=mixed?.[2]||(c.depth?x.model?.partial?'Target cm':'Deficit cm':'kg')
+   const load=value!=null&&value!==''?' @ '+value+' '+(unit==='kg'?'kg':unit==='Target cm'?'cm target':'cm deficit'):''
+   return 'Last: '+n+(c.timed?'s':'')+load+(rir!==''&&rir!=null?', RIR '+rir:'')
+  })
+ }
+ return []
+}
 function trackCard(c,i){
  const {x,b,f,rows}=c,completed=rows.filter(r=>r.done).length
  const chips=(key,title,options)=>trackChips(c,key,title,options)
@@ -187,11 +218,12 @@ function trackCard(c,i){
  const group=recoveryGroup(x.n)
  const blocked=group&&live.cards.some(other=>other!==c&&other.f.pain&&(other.f.unusual||+other.f.painScore>=5)&&recoveryGroup(other.x.n)===group)
  const status=danger||blocked?'<p class="twarn">Stop related work. Save the session and review Recovery.</p>':''
+ const prior=previousSets(state,c)
  const fields=rows.map((r,j)=>{
   const busy=live.hold?.i===i&&live.hold.j===j
   const label=busy?'Stop & log':r.done?'✓':c.timed?'Start':'✓'
   const val=wall?'<b>'+Math.abs(f.deeper?c.next:c.val)+' cm</b>':trackStepper(c,r,'value',c.unit)
-  return '<div class="trow'+(r.done?' checked':'')+'" data-row="'+j+'"><span>'+(j+1)+'</span><span>'+esc(b?(b.weighted?'5–8':'Test'):x.r)+'</span>'+trackStepper(c,r,'reps',c.timed?'seconds':'reps')+val+trackBtn('done',label,r.done,busy?'Stop & log':(r.done?'Undo':c.timed?'Start':'Complete')+' set '+(j+1))+'</div>'
+  return '<div class="trow'+(r.done?' checked':'')+'" data-row="'+j+'"><span>'+(j+1)+'</span><span>'+esc(b?(b.weighted?'5–8':'Test'):x.r)+'</span>'+trackStepper(c,r,'reps',c.timed?'seconds':'reps')+val+trackBtn('done',label,r.done,busy?'Stop & log':(r.done?'Undo':c.timed?'Start':'Complete')+' set '+(j+1))+'</div>'+(prior[j]?'<small class="lastSet">'+esc(prior[j])+'</small>':'')
  }).join('')
  let feedback=''
  if(b){
@@ -201,14 +233,15 @@ function trackCard(c,i){
   if(completed&&modelSpec(state,b.t,b.a))feedback+=chips('test','Test RIR · optional',rir.slice(0,5))
   feedback+='<small>Log one clean test only. Confirm recovery tomorrow in Plan. Uncheck and skip a failed test.</small>'
  }else{
-  if(c.id)feedback+='<div class="tflex">'+trackBtn('add','+ Add set')+(rows.length>1?trackBtn('remove','Remove last'):'')+(x.slot?'<label>Step kg <input type="number" min=".25" max="10" step=".25" data-field="step" value="'+c.step+'"></label>':'')+'</div>'
-  if(rows[0].done&&x.model){
-   feedback+=chips('first','First-set RIR',rir)
+  if(c.id)feedback+='<div class="tflex">'+trackBtn('add','+ Add set')+(rows.length>1?trackBtn('remove','Remove last'):'')+(x.slot?'<details class="stepEdit" '+(lastIncrement(state,x)?'':'open')+'><summary>Step · '+c.step+' kg</summary><label>Step kg <input type="number" min=".25" max="10" step=".25" data-field="step" value="'+c.step+'"></label></details>':'')+'</div>'
+  const single=x.model&&completed===1&&(rows.length===1||f.early||rows.at(-1).done)
+  if(single||rows[0].done&&x.model){
+   feedback+=chips('first',single?'One set · first & last RIR':'First-set RIR',rir)
    if(f.first&&+f.first<+x.rir)feedback+='<p class="twarn">Reserve below target — ease back on next set.</p>'
   }
   if(completed&&detail){
-   if(rows.at(-1).done||completed<rows.length&&f.early)feedback+=chips('last','Last-set RIR',rir)
-   else feedback+=trackBtn('toggle:early','Ended early?')
+   if(!single&&(rows.at(-1).done||completed<rows.length&&f.early))feedback+=chips('last','Last-set RIR',rir)
+   else if(!single||rows.length>1)feedback+=trackBtn('toggle:early',f.early?'Continue sets':'Ended early?',!!f.early)
    feedback+='<div class="tflex">'+trackBtn('clean','Clean & standard ✓',!['slow','form','changed','pain','stick'].some(k=>f[k]))+toggle('slow','Slower / grind')+toggle('form','Form break')+toggle('changed','Changed setup')+toggle('pain','Joint pain')+toggle('stick','Sticking point')+'</div>'
    if(f.slow&&x.model)feedback+='<label class="field"><input type="checkbox" data-field="cleanFirst" '+(f.cleanFirst?'checked':'')+'>First set was clean and at normal speed</label>'
    if(f.changed)feedback+='<label>Setup or support<input maxlength="120" data-field="note" value="'+esc(f.note||'')+'" placeholder="Depth, load or assistance"></label>'
@@ -217,11 +250,11 @@ function trackCard(c,i){
    if(new Set(rows.filter(r=>r.done).map(r=>r.value)).size>1)feedback+='<small>Mixed loads or depths · Saved in notes. Standard setup confirmation is off.</small>'
   }
  }
- return '<section class="trackCard" data-card="'+i+'"><div class="tflex"><b>'+(b?'Retest · ':'')+esc(x.n)+'</b><small>'+completed+'/'+rows.length+'</small></div><p>'+esc(f.deeper?wallGuide(state,c.next):x.note)+(x.rir!=null?' · '+esc(x.rir)+' RIR':'')+' · '+x.rest+' min rest</p>'+(x.boxSetup?'<p>'+esc(x.boxSetup)+'</p>':'')+(c.previous?'<small>Last · '+esc(c.previous)+'</small>':'')+(!detail&&!b?'<small>'+(c.id?'Completion only':'Easy practice · Timer only')+'</small>':'')+status+'<div class="trow thead"><span>#</span><span>Goal</span><span>'+(c.timed?'Sec':'Reps')+'</span><span>'+(f.deeper?(c.next<0?'Deficit cm':'Target cm'):c.unit)+'</span><span>Done</span></div>'+fields+feedback+'</section>'
+ return '<section class="trackCard" data-card="'+i+'"><div class="tflex"><b>'+(b?'Retest · ':'')+esc(x.n)+'</b><small>'+completed+'/'+rows.length+'</small></div><p>'+esc(f.deeper?wallGuide(state,c.next):x.note)+(x.rir!=null?' · '+esc(x.rir)+' RIR':'')+' · '+x.rest+' min rest</p>'+(x.boxSetup?'<p>'+esc(x.boxSetup)+'</p>':'')+(c.previous&&!prior.length?'<small>Last · '+esc(c.previous)+'</small>':'')+(!detail&&!b?'<small>'+(c.id?'Completion only':'Easy practice · Timer only')+'</small>':'')+status+'<div class="trow thead"><span>#</span><span>Goal</span><span>'+(c.timed?'Sec':'Reps')+'</span><span>'+(f.deeper?(c.next<0?'Deficit cm':'Target cm'):c.unit)+'</span><span>Done</span></div>'+fields+feedback+'</section>'
 }
 function drawTrack(){
  const el=$('#track'),d=live,scroll=el.scrollTop
- el.innerHTML='<div class="trackWrap"><div class="tbar">'+trackBtn('back','‹ Train')+'<b>Track · W'+d.w+' / '+('Day '+(d.i+1))+'</b>'+trackBtn('wake','Screen '+(d.wake?'on':'off'),d.wake)+'<select id="jumpLift" aria-label="Jump to exercise"><option value="">Jump to exercise…</option>'+d.cards.map((c,i)=>'<option value="'+i+'">'+(i+1)+' · '+esc(c.x.n)+' ('+c.rows.filter(r=>r.done).length+'/'+c.rows.length+')</option>').join('')+'<option value="finish">Finish workout</option></select></div><small>'+esc(d.date)+' · Saved on this device</small>'+(d.elbowCheck?'<section class="brief"><b>Elbow check · No load</b><p>'+esc(elbowCheck)+'</p></section>':'')+'<p id="trackError" role="alert"></p>'+d.cards.map(trackCard).join('')+'<button class="primary wide" data-do="finish">Finish &amp; save workout</button><small>Only checked work will be saved. Partial exercises are marked incomplete. Check your joints tomorrow.</small></div><div id="restPill" hidden></div>'
+ el.innerHTML='<div class="trackWrap"><div class="tbar">'+trackBtn('back','‹ Train')+'<b>Track · W'+d.w+' / '+('Day '+(d.i+1))+'</b>'+trackBtn('wake','Screen '+(d.wake?'on':'off'),d.wake)+'<select id="jumpLift" aria-label="Jump to exercise"><option value="">Jump to exercise…</option>'+d.cards.map((c,i)=>'<option value="'+i+'">'+(i+1)+' · '+esc(c.x.n)+' ('+c.rows.filter(r=>r.done).length+'/'+c.rows.length+')</option>').join('')+'<option value="finish">Finish workout</option></select></div><details class="sessionDate"><summary>'+esc(d.date)+' · Edit session date</summary><label>Workout date<input id="trackDate" required type="date" max="'+localDate()+'" value="'+esc(d.date)+'"></label><small>Saved on this device</small></details>'+(d.elbowCheck?'<section class="brief"><b>Elbow · No pulls or curls</b><p>Follow your clinician’s plan. Stop for elbow or shoulder pain. If worse tomorrow, skip and seek advice.</p><details><summary>Optional unloaded check</summary>Relax your hand, arm at your side. Bend and straighten slowly 3 times within a pain-free range.</details></section>':'')+'<p id="trackError" role="alert"></p>'+d.cards.map(trackCard).join('')+'<button class="primary wide" data-do="finish">Finish &amp; save workout</button><small>Only checked work will be saved. Partial exercises are marked incomplete. Check your joints tomorrow.</small></div><div id="restPill" hidden></div>'
  $('#jumpLift').onchange=e=>{
   const value=e.target.value
   if(!value)return
@@ -283,6 +316,7 @@ function tickTrack(){
   pill.innerHTML='<b></b>'+(hold?trackBtn('stop','Stop & log')+trackBtn('cancel','Cancel'):trackBtn('less','−15s')+trackBtn('more','+15s')+trackBtn('skip','Skip'))
  }
  pill.querySelector('b').textContent=(hold?seconds<0?'Prep ':'Hold ':seconds<0?'Over +':'Rest ')+time
+ $('#track').style.setProperty('--pill-height',pill.offsetHeight+'px')
 }
 function exitTrack(){
  clearInterval(trackClock);$('#track').close();live=null;trackScreen();render()
@@ -333,6 +367,14 @@ function startTrack(w,i,restore=false){
 }
 function trackInput(e){
  const input=e.target,k=input.dataset.field
+ if(input.id==='trackDate'){
+  if(input.validity.valid){
+   live.date=input.value
+   input.closest('details').querySelector('summary').textContent=live.date+' · Edit session date'
+   saveLive()
+  }
+  return
+ }
  if(!k)return
  input.setCustomValidity('')
  const c=live.cards[+input.closest('[data-card]').dataset.card],row=input.closest('[data-row]')
@@ -340,7 +382,10 @@ function trackInput(e){
   const r=c.rows[+row.dataset.row]
   if(input.value!==''&&input.validity.valid&&(k!=='reps'||Number.isInteger(+input.value)))r[k]=+input.value
   else input.setCustomValidity('Enter a nonnegative value and whole reps.')
- }else if(k==='step'){if(input.validity.valid&&+input.value>0)c.step=+input.value;else input.setCustomValidity('Use a step from 0.25 to 10 kg.')}
+ }else if(k==='step'){if(input.validity.valid&&+input.value>0){
+   c.step=+input.value
+   input.closest('details').querySelector('summary').textContent='Step · '+c.step+' kg'
+  }else input.setCustomValidity('Use a step from 0.25 to 10 kg.')}
  else c.f[k]=input.type==='checkbox'?input.checked:input.value
  saveLive()
 }
@@ -374,7 +419,10 @@ function trackClick(e){
  if(act==='skip')d.rest=null
  if(act==='cancel')d.hold=null
  if(act==='less'||act==='more')d.rest.seconds=Math.max(0,d.rest.seconds+(act==='more'?15:-15))
- if(act==='pick')f[key]=f[key]===v?'':v
+ if(act==='pick'){
+  f[key]=f[key]===v?'':v
+  if(key==='first'&&c.rows.filter(r=>r.done).length===1)delete f.last
+ }
  if(act==='toggle'){
   f[key]=!f[key]
   if(key==='deeper')delete f.full

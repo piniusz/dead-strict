@@ -27,7 +27,7 @@ function make(c,w){
  else{
  const full=c.push==='wall'&&k===3
  move(full?'Full-ROM wall HSPU':'Wall HSPU partials',4,seq(1,'2/1/1/1','2/2/1/1'),2,4,full?'Shoulders to hand level':c.block+' cm head target · Hands on floor')
- cue(full?'Keep heels light and push tall at lockout.':'Confirm 4 × 2 or 3 × 3 on two weeks before a 1 cm trial at review. Raise it if your singles slow down.')}
+ cue(full?'Keep heels light and push tall at lockout.':'Confirm 4 × 2 or 3 × 3 on two weeks before a 1 cm trial at review. Raise the target if singles slow down.')}
  }else if(mid){
  title='Pressing volume';move('Box HSPU',3,six,2,3,(k===1&&c.push==='wall')?'Feet supported · Shallow range':c.shallow+' cm deficit')
  cue('Keep your feet in the same spot. Use more support if the last rep loses depth.')
@@ -150,7 +150,7 @@ function priorPlan(state,w){
  if(c.push!=='none'&&c.arms&&(i===0||c.days===3&&i===1)&&!d.list.some(x=>x.n==='Cable pressdown'))
  d.list.push({n:'Cable pressdown',s:2,r:12,rir:3,rest:1,note:'Light resistance'})
  d.tips=d.tips.filter(t=>!/^Build one|^After 3|^After clean/.test(t))
- if(d.title==='Wall strength')d.tips.push('Lower under control. Press fast and lock out. Raise the target if singles slow down. Only try doubles when three clean reps are available.')
+ if(d.title==='Wall strength')d.tips.push('Lower under control. Press fast and lock out. Only try doubles when three clean reps are available.')
  if(d.list.some(x=>x.n==='Box HSPU'))d.tips.push('Start stacked over your hands. Press up and back together. Reduce depth if the press splits into two parts.')
  if(regular)d.tips.push('Use a verified station and a submaximal load. Keep the middle session easy.')
  if(easy||conditioning)d.tips=[easy?'Use easier variations and about half the sets. Skip isolation work.':'Choose an easy variation. Lower slowly and stay well short of fatigue.']

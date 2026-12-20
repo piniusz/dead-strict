@@ -1,0 +1,50 @@
+// Display projections and logging shortcuts use the existing coaching fixtures.
+const fs=require('node:fs'),assert=require('node:assert/strict')
+const code=['engine','workouts','sync','pathways','coach','integrations','track','navigation']
+ .map(k=>fs.readFileSync('web/'+k+'.js','utf8')).join('\n')
+const fixture=fs.readFileSync('scripts/test-coaching.cjs','utf8').split('function fixture')[1].split('function record')[0]
+new Function('assert','window','document',code+'\nfunction fixture'+fixture+'\n'+String.raw`
+const localDate=()=>'2026-09-10',esc=String
+const s=fixture({},4),cards=trackItems(s,1,0),c=cards[0],t=movements(s)[0]
+const date='2026-09-04'
+c.rows[0].done=true
+c.f.first='0'
+let record=trackFeedback(c,date)
+assert.equal(record.lastRir,'0')
+assert.equal(record.firstRir,'0')
+assert.equal(record.complete,'no')
+assert.equal(record.joints,'')
+assert.equal(record.workoutDate,date)
+c.f.first=''
+assert.equal(trackFeedback(c,date).lastRir,'')
+c.f.first='2'
+c.f.last='1'
+for(const row of c.rows)row.done=true
+const pending=trackResult(s,{cards,w:1,i:0,date})
+assert.equal(liftSeries(pending,t,trainingPoints(pending))[0][1].length,1)
+const ok=morningResult(pending,date)
+const before=JSON.stringify(ok)
+const lift=liftSeries(ok,t,trainingPoints(ok))
+assert.equal(lift.length,1)
+assert.deepEqual(lift[0][1].map(r=>r.capacity),[4,4])
+assert.match(strengthPanel(ok),/Head target.*Floor.*Deficit.*Full ROM/)
+assert.match(strengthPanel(ok),/Best set · 4 reps/)
+const next=trackItems(ok,2,0)[0]
+assert.deepEqual(previousSets(ok,next),['Last: 2 @ 12 cm target, RIR 2','Last: 2 @ 12 cm target','Last: 2 @ 12 cm target, RIR 1'])
+assert.equal(JSON.stringify(ok),before)
+ok.logs[c.id].modelValue='11'
+assert.equal(liftSeries(ok,t,trainingPoints(ok)).length,2)
+ok.logs[c.id].notes='Per set · 11, 12, 13 Target cm'
+assert.match(previousSets(ok,next)[2],/@ 13 cm target/)
+ok.logs[c.id].snapshot.n='Other'
+assert.deepEqual(previousSets(ok,next),[])
+const aux=cards.find(a=>a.x.slot).x
+const step=(loadStep,loggedAt)=>({aux:true,snapshot:{n:aux.n},loadStep,loggedAt})
+assert.equal(lastIncrement({logs:[step('2.5','2026-09-04'),step('0.1','2026-09-06')]},aux),'2.5')
+for(const push of Object.keys(goals.push))for(const pull of Object.keys(goals.pull)){
+ if(push==='none'&&pull==='none')continue
+ const plan=fixture({push,pull,p:1,q:1,rehab:false})
+ assert.doesNotMatch(strengthPanel(plan),/undefined|NaN/)
+}
+console.log('Mobile progress, matched history, single-set RIR and accessory defaults passed')
+`)(assert,{addEventListener(){}}, {addEventListener(){}})
