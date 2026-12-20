@@ -151,6 +151,9 @@ for (const pull of [false, true]) {
   assert.ok(Math.abs(result.consistency.spread - Math.sqrt(1 / 3)) < 1e-10)
   assert.deepEqual(result.fatigue.declines, ['2-0-0','3-0-0'])
   assert.equal(result.fatigue.status, 'possible fatigue')
+  const identical = structuredClone(jitter)
+  for (const log of Object.values(identical.logs)) log.firstRir = '2'
+  assert.deepEqual(lift(identical).consistency, { sessions: 3, df: 2, spread: 0, uncertaintyWeight: 1 })
   jitter.logs['2-0-0'].modelValue += 0.5
   assert.equal(lift(jitter).consistency.spread, null)
   assert.equal(lift(jitter).fatigue.status, 'insufficient evidence')
@@ -179,6 +182,11 @@ function checkDrops(state, keys, block = 0) {
 const fivePlus = fixture(['5+',3,2])
 assert.equal(checkDrops(fivePlus, ['1-0-0','2-0-0']).observations.length, 2)
 assert.equal(checkDrops(weighed([99,100,102]), ['1-0-0','2-0-0']).observations.length, 0)
+// Cost evidence survives even when no session qualifies for the slope.
+const onlyDrops = checkDrops(fixture(['5+','5+']), ['1-0-0','2-0-0'])
+assert.deepEqual(onlyDrops.observations, [])
+assert.equal(onlyDrops.consistency.sessions, 0)
+assert.deepEqual(onlyDrops.fatigue.declines, [])
 const returning = weighed([99,99,99], true)
 returning.c = { kg: 99, rehab: true, pull: 'pullup' }
 for (const log of Object.values(returning.logs)) Object.assign(log, { firstRir: '3', lastRir: '1' })
@@ -204,6 +212,13 @@ boundary.logs['6-0-0'].workoutDate = '2026-02-10'
 const onTime = checkDrops(boundary, ['5-0-0','6-0-0'], 1)
 assert.equal(onTime.entering.spread, 1)
 assert.deepEqual(onTime.observations.map(row => row.key), ['6-0-0','7-0-0'])
+// An inferred completion cannot turn a 22-day gap into a 14-day gap.
+const inferred = structuredClone(boundary)
+inferred.logs['5-0-0'].actual = ''
+assert.equal(fatigueReport(inferred)[1].lifts[0].entering.spread, null)
+// Jan 19 to Feb 9 is exactly 21 days. One more day resets continuity.
+boundary.logs['5-0-0'].workoutDate = '2026-02-09'
+assert.equal(fatigueReport(boundary)[1].lifts[0].entering.spread, 1)
 boundary.logs['5-0-0'].workoutDate = '2026-02-10'
 boundary.logs['6-0-0'].workoutDate = '2026-02-17'
 boundary.logs['7-0-0'].workoutDate = '2026-02-24'
@@ -215,6 +230,13 @@ for (const predictedRir of [0,2]) {
   assert.equal(zero.actualRir, 0)
   assert.equal(zero.error, predictedRir)
 }
+// The same weighted benchmark is usable before protection is enabled.
+const healthyPull = weighed([99.1,98.9,99.2], true)
+healthyPull.benchmarks = { '4-0': { ...test, movement: 'Weighted pull-up', depth: undefined, kg: 15 } }
+const atLimit = { ...pair, id: 'pull-up', reps: 7, predictedRir: 2 }
+assert.equal(fatigueReport(healthyPull, [atLimit])[0].accuracy[0].error, 2)
+healthyPull.c = returning.c
+assert.equal(fatigueReport(healthyPull, [atLimit])[0].accuracy, null)
 const unknown = { ...assessed, logs: {} }
 assert.equal(fatigueReport(unknown, [pair])[0].accuracy, null)
 for (const [movement, id] of [
