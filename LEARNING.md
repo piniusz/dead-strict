@@ -331,7 +331,7 @@ the athlete's first block. Leave logging unchanged during the block.
 
 ## Approved roadmap and architecture
 
-Phases 1–4 are complete on main at `7f2f70e`. Phase 4A is under review.
+Phases 1–4A are signed off on main at `b6f1525`. Phase 4B is for audit only.
 Stop after each phase. The following
 contract describes future work as well as current audit criteria.
 
@@ -713,3 +713,131 @@ per-set loads compute exposure set by set and skip zero-rep placeholders.
 Otherwise mixed exposure remains unknown. Unloaded return placeholders
 always contribute zero sets, zero joint exposure and no calibration first
 set, even with stray reps and per-set loads. No adjustment is suggested here.
+
+## Phase 4B — direct strength calibration (offline audit)
+
+No app import, mutation, proposed slot swap, automatic approval or persistence.
+The Phase 4A catalog remains authoritative. Parameters and limits below are
+coaching hypotheses for simulation. They have no clinical validation.
+
+### Inputs and scope
+
+Use the same chronological history prefix for doseLedger and fatigueReport.
+Pass both reports to calibrationEvidence. Do not compute a report on future
+logs and then slice it for historical replay. It joins observations by plan,
+key, exercise and setup, using that exact series' entering RIR spread.
+Protected, nonstandard, flagged, mixed and adjusted rows cannot seed the
+relationship. Familiarization can inform set-one review, but contributes
+no pairs or reference starts. Existing dose, symptoms, joint exposure and
+Phase 4 descriptive evidence remain unchanged.
+
+Call estimateStart(request, observations) for one named candidate and one
+explicit destination slot. See scripts/simulator/calibration.mjs for the
+request format. Only supply the observation adapter's output or controlled
+synthetic fixtures. The API trusts that boundary. It accepts no prior
+prediction as a reference. Use actual same-base regular observations
+including secondary slots. Match support, grip, hand height, signed depth,
+vest and explicit fixed target. Slot and stage remain specific to the
+destination. Untagged regular history can supply a direct reference only
+when physical fields match. Missing equipment or physical confirmation
+can produce a hold. Pressdown direct calibration is outside these two
+estimators. A dip must have an eligible total-load observation and support
+metadata. No data are backfilled to make a movement eligible.
+
+Use observations strictly before the request, at most 112 days old. Require
+a direct reference within 21 days, spread at most two reps when known and
+for weighted work capacity within two reps of the requested reps plus
+reserve. HSPU bodyweight must be within 1 kg of current weight. Group
+regular series independently. Rank by age in weeks, RIR variance, posterior
+SD relative to prior SD and half the weighted capacity mismatch. Lower wins.
+Return the reference key and date. Missing reliable evidence yields the
+conservative prior and an explicit calibration request without invented kg
+or reps. Confirm an easy initial setup separately.
+
+### Estimator
+
+Pair each target date newest first to the nearest unused regular date
+within three days, once per date per side. Both must be observed. Common
+strength gains cancel through contemporaneous differences or ratios.
+This is a local approximation, not causal transfer inference. Fast changes
+between paired days, persistent RIR bias and unreported support changes
+can still bias results. An unmatched target cannot update the relationship.
+
+Use Gaussian prior precision plus the sum of independent pair precisions.
+The mean is the precision-weighted mean including the prior. Pair variance
+adds each side's 0.5 plus squared entering spread (unknown SD 1.5 reps),
+plus 0.25 per day apart. Weighted pairs divide variance by 30 squared.
+The returned SD is model uncertainty, not an empirically calibrated
+confidence interval. No regular spread is assigned to the variation.
+
+- Pull, chin and dip use k with prior mean 0.88 and SD 0.08. Each pair
+  measures the ratio of (BW + added) × (30 + raw capacity) using each
+  observation's own BW. Normalize the reference system load by
+  (30 + raw) / (30 + requested capacity). At equal capacity the unbuffered
+  estimate is exactly (BW + added) × k minus current BW. Subtract the
+  uncertainty buffer, enforce the station ceiling and round down to the
+  available increment. Below bodyweight, request assistance calibration.
+- Box and wall use a rep offset with prior mean −2 and SD 2 at fixed
+  difficulty. Raw capacity is first reps plus first RIR. Subtract regular
+  capacity from target capacity for each pair. The initial rep count uses
+  current reference capacity plus posterior offset minus desired reserve
+  and buffer, rounded down, capped at requested reps. Never change depth
+  or vest here. Below one rep, request easier setup calibration.
+- Both buffers use 1.5 times the combined posterior and reference SD,
+  converting reference variance to ratio units for weighted work and
+  scaling back by system load. HSPU starts without a pair reserve one
+  additional rep for unfamiliarity.
+
+### Safety and first-set feedback
+
+This is an advisory interface. The caller must supply current upstream
+clearance, readiness, joint, schedule, equipment and weekly exposure checks
+and explicit protected and rehab states. Fail closed without authorization.
+The estimator cannot independently inspect an athlete or grant clearance.
+Existing pauses, return holds, elbow protocol, pending recovery and equipment
+limits prevail. Recheck safety at set one. Every suggestion requires approval
+and next-morning follow-up. No set or correction is applied automatically.
+
+adjustFirstSet requires the actual approved load (zero for unweighted work),
+clean reps, explicit pain-free feedback, RIR and confirmed setup. Use the
+lower of the reserve gap and total capacity gap. Shortfalls reduce by up to
+three reps or increments. Surplus of at least two allows one rep or one
+increment, capped at both 2.5 kg and 2% of actual total load. Treat 5+ as
+five. Retain the measured first set, calibration and adjustedAfterSet1
+in the result. It cannot itself seed another adjustment. Mixed work remains
+excluded from straight-set trends under Phase 4A.
+
+### Reproduction and limits
+
+Run the 21 Phase 4A checks followed by both commands below.
+
+- node scripts/test-calibration.mjs
+- node scripts/test-calibration.mjs --holdout
+
+Each seed runs 200 synthetic athletes per axis. The first two exposures
+have a two-rep learning lag. Reference strength rises weekly by 1.5 kg or
+0.25 reps. Individual bias and independent noise perturb reported capacity.
+Known k spans 0.85–0.98 and offsets span −4 to 0 reps. Compare prior,
+three-pair and eleven-pair mean absolute errors. Check missing and protected
+fallbacks, first-set bounds and excess above true capacity at target reserve.
+The stress thresholds are 2 kg and one rep. These are simulator assertions,
+not guarantees. The new holdout uses independent draws from the same
+synthetic family, not real athlete validation.
+
+An exploratory run (4717) at fixed eight-rep baseline missed reserve in
+12/45 numeric HSPU starts by up to 0.986 reps. We added the extra unpaired
+rep buffer and expanded baseline coverage to 8–13 reps. At eight reps the
+stricter rule can defer all starts. Do not compare the two cohorts as an
+isolated treatment effect.
+
+| Seed | Axis | Prior MAE | Three pairs | Eleven pairs | Cold numeric / deferred | Cold excess count |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 13 | k | 0.0434 | 0.0130 | 0.0082 | 156 / 44 | 0 |
+| 13 | reps | 0.9989 | 0.4878 | 0.3222 | 131 / 69 | 0 |
+| 91381 | k | 0.0429 | 0.0112 | 0.0075 | 153 / 47 | 0 |
+| 91381 | reps | 0.8993 | 0.4258 | 0.3179 | 133 / 67 | 0 |
+
+All 400 missing/protected cases per axis per seed deferred. No late
+overshoot occurred in these runs. Deferred starts are excluded from
+overshoot counts. This experiment does not validate strength transfer,
+injury prevention, or the effectiveness of an alternative training plan.
