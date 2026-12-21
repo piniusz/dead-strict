@@ -74,6 +74,12 @@ assert.equal(review(current).decision.status,'shadow')
 assert.deepEqual(review(current).decision,review(original).decision)
 assert.doesNotMatch(reviewHTML(review(original)),/Form Lab/)
 assert.match(reviewHTML(review(current)),/Form Lab.*Set 2.*50% pace loss.*middle stall.*grinder.*0–1 RIR/)
+// Retroactive uploads cannot displace evidence from a later workout.
+const retro=structuredClone(current)
+retro.logs[id].labs[0].recordedAt='2026-02-20T10:00:00Z'
+retro.logs['6-2-0'].lab={...lab,recordedAt:'2026-02-25T10:00:00Z'}
+assert.equal(review(retro).lab.date,log.workoutDate)
+assert.deepEqual(review(retro).lab.metrics,retro.logs[id].labs[0])
 const pending=structuredClone(current)
 pending.logs[id].joints=''
 assert.match(review(pending).decision.reason,/pending morning/)

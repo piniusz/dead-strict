@@ -32,6 +32,23 @@ assert.equal(filmMode({...box,id:null}),null)
 for(const [n,mode] of [['Weighted chin-up','chin'],['Strict pull-up','pull'],['Full-ROM wall HSPU','wall']])
  assert.equal(filmMode({...box,x:{n}}),mode)
 
+// A partially completed card only asks for RIR on visible Track fields.
+function blankRir(done,f,total=3){
+ const card={...box,f,rows:Array.from({length:total},(_,i)=>({done:i<done}))}
+ let blank
+ offerAttachment(node('div'),{...scan,mode:'box'},()=>({logs:{}}),undefined,{
+  active:{cards:[card],date:scan.date},nudge:value=>blank=value})
+ return blank
+}
+assert.equal(blankRir(1,{first:'3'}),false)
+assert.equal(blankRir(1,{first:''}),true)
+assert.equal(blankRir(2,{first:'3',last:''}),false)
+assert.equal(blankRir(2,{first:'3',early:true}),true)
+assert.equal(blankRir(3,{first:'3',last:''}),true)
+assert.equal(blankRir(3,{first:'3',last:'1'}),false)
+assert.equal(blankRir(1,{first:'2'},1),false)
+assert.equal(blankRir(1,{first:'2',early:true}),false)
+
 // The launched card wins ties, and saved logs remain separately selectable.
 {
  const root=node('div')
@@ -52,7 +69,9 @@ for(const [n,mode] of [['Weighted chin-up','chin'],['Strict pull-up','pull'],['F
 // Run production Track handlers with a deterministic clock and JSON draft store.
 const track=new Function('window','$','assert',code+'\nfunction fixture'+fixture+'\n'+`
 let state=fixture({pull:'none',rehab:false},4),stored=null,signals=0,clock=null,recap='',dayPick=null
-const localDate=()=>'2026-09-04',esc=String,confirm=()=>true,render=()=>{},toast=()=>{}
+let allow=true,promptText='',audioTaps=0
+const confirm=message=>{promptText=message;return allow}
+const localDate=()=>'2026-09-04',esc=String,render=()=>{},toast=()=>{}
 const alert=m=>assert.fail(m),show=(title,html)=>{recap=html}
 const localStorage={removeItem:k=>{assert.equal(k,'setform2-live-workout');stored=null}}
 const read=()=>stored&&JSON.parse(stored),write=(k,v)=>{assert.equal(k,liveKey);stored=JSON.stringify(v);return true}
@@ -61,7 +80,9 @@ const setInterval=fn=>{assert.equal(clock,null);clock=fn;return 1},clearInterval
 const navigateTo=view=>trackLabPage(view==='lab')
 trackScreen=()=>{}
 trackSignal=()=>signals++
+enableTrackAudio=()=>audioTaps++
 return {start:()=>startTrack(1,0),click:trackClick,context:workoutLabContext,lab:trackLabPage,
+ set allow(value){allow=value},get prompt(){return promptText},get audioTaps(){return audioTaps},
  get card(){return live.cards[0]},get current(){return live},get saved(){return state},
  get draft(){return read()},get recap(){return recap},get clock(){return clock},get signals(){return signals},
  feedback:()=>trackFeedback(live.cards[0],localDate()),morning:()=>morningResult(state,'2026-09-03'),
@@ -98,7 +119,9 @@ assert.ok(!track.card.rows.some(r=>r.done))
 act('done')
 const end=time+track.current.rest.seconds*1000
 act('lab')
+const tapsBefore=track.audioTaps
 rest('less')
+assert.equal(track.audioTaps,tapsBefore+1)
 rest('more')
 time=end-500
 track.clock()
@@ -159,7 +182,15 @@ act('remove')
 while(track.card.rows.length>3)act('remove')
 act('remove')
 assert.deepEqual(track.feedback().labs.map(l=>l.setIndex),[1])
+const beforeDetach=track.draft
+track.allow=false
 act('detach:0')
+assert.equal(track.prompt,'Remove Lab summary for set 1?')
+assert.deepEqual(track.draft,beforeDetach)
+assert.ok(track.card.rows[0].lab)
+track.allow=true
+act('detach:0')
+assert.ok(!track.draft.cards[0].rows[0].lab)
 assert.ok(!track.feedback().labs)
 act('lab')
 tap(display(),'Attach to Set 2 & back to Track')

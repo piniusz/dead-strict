@@ -141,7 +141,9 @@ function activeChoices(host,scan,active,onAttach,nudge,selection) {
       selection.set(active.cards,{card,row})
       for(const [j,b] of [...chips.children].entries())b.setAttribute('aria-pressed',String(j===i))
       cta.textContent=(validLab(row.lab)?'Replace':'Attach to')+' Set '+(i+1)+' & back to Track'
-      nudge((i===0&&card.x.model&&!card.f.first)||(i===rows.length-1&&!card.f.last))
+      const single=card.x.model&&rows.length===1&&(card.rows.length===1||card.f.early||card.rows.at(-1).done)
+      const hasLast=!single&&(card.rows.at(-1).done||!!card.f.early)
+      nudge((i===0&&!!card.x.model&&!card.f.first)||(i===rows.length-1&&hasLast&&!card.f.last))
     }
     rows.forEach((row,i)=>button(chips,'Set '+(i+1)+(validLab(row.lab)?' ✓':''),()=>select(row,i)))
     const index=rows.indexOf(previous?.row)

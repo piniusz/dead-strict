@@ -365,6 +365,7 @@ function trackLabPage(open){
  bar.onclick=e=>{
   const action=e.target.closest('button')?.dataset.do
   if(!action||live!==d)return
+  enableTrackAudio()
   if(action==='back')return backToTrack(card)
   changeRest(d,action)
   saveLive()
@@ -560,7 +561,8 @@ function trackClick(e){
  if(act==='lab')return launchTrackLab(c)
  if(act==='detach'){
   const row=c.rows.filter(r=>r.done)[+key]
-  if(row)delete row.lab
+  if(!row?.lab||!confirm('Remove Lab summary for set '+(+key+1)+'?'))return
+  delete row.lab
  }
  if(act==='done'&&!r.done&&!d.hold){
   const g=recoveryGroup(c.x.n)

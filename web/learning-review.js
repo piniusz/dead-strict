@@ -63,7 +63,8 @@ export function reviewModel(input,rules,date,answers={}) {
   const nextWeek=(last?.end??0)+1
   const result={rows,recent,reports,nextWeek,decision:null}
   for(const row of rows)for(const metrics of labEntries(s.logs?.[row.key])){
-    if(!result.lab || Date.parse(metrics.recordedAt)>Date.parse(result.lab.metrics.recordedAt))
+    const order=result.lab?String(row.date).localeCompare(String(result.lab.date)):1
+    if(order>0 || (order===0 && Date.parse(metrics.recordedAt)>Date.parse(result.lab.metrics.recordedAt)))
       result.lab={id:row.id,date:row.date,metrics}
   }
   const keep=reason=>({...result,decision:{status:'keep',reason,proposal:null}})
