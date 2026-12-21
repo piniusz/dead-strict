@@ -930,7 +930,13 @@ for a complete fixture. A review supplies the following information.
    primary base. A pressing plateau can also support a cable pressdown
    pause when the recorded clean first-set reps, reserve and load were
    constant throughout both blocks. First-set reserve must be an integer
-   from 0 through 4. A clean change in any of the three measurements
+   from 0 through 4 when supplied. A blank or omitted first-set reserve
+   leaves the block's cable capacity unknown and rules out a pressdown
+   pause. Never substitute last-set reserve. Ordinary accessory feedback
+   omits the modeled setup confirmation as well. These clean, unscored
+   sets retain their full joint exposure and allow other slots to be
+   reviewed. Scored cable comparisons still require standard setup.
+   A clean change in any of the three measurements
    rules out a pressdown plateau, even if reps plus reserve stays constant.
    This does not invalidate other slots. Malformed cable records still
    require review. Accessories have no main-lift slope. Tagged accessories
@@ -1052,11 +1058,13 @@ upcoming caps. Any failed week vetoes the trial. A recommendation still
 requires confirmation that the planned wave will repeat.
 
 The Track and manual replays use a repeated stage with Wall 3 / 4 / 5
-and Box 3 / 4 / 3. With arms disabled and shallow Box improving, both
+and Box 3 / 4 / 3. With arms enabled and shallow Box improving, both
 reach a deep Box bottom pause proposal. Advancing to a different wave
-still blocks the proposal. The existing candidate evidence rule also
-blocks a review with pressdowns missing standard first-set evidence.
-The selector never guesses those values.
+still blocks the proposal. Both replays compare elbow and wrist totals
+against an arms-disabled control before and after the proposed swap.
+Missing first-set RIR alone cannot veto another slot. Invalid reserve,
+nonpositive load, poor form, slow or incomplete work, symptoms and
+joint limits still block the review.
 
 ### Optional workout attachment
 

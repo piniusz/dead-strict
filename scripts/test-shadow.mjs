@@ -105,11 +105,12 @@ assert.equal(accessory.proposal.start.added,undefined)
 assert.equal(accessory.proposal.jointReview.ceiling,20)
 kept(run(arms,{safety:{...review.safety,cableAvailable:false}}))
 kept(run(fixture(['arms'],['wall','arms'])),/Maintain productive/)
-for (const rir of [0,4,5,1.5,null]) {
+for (const rir of [0,4,5,1.5,'5','1.5','bad',null,undefined,'','  ']) {
   const logged=structuredClone(arms)
   for (const w of weeks) logged.logs[w+'-1-0'].firstRir=rir
   const decision=run(logged)
   if (rir===0 || rir===4) assert.equal(decision.proposal?.variation.id,cable.variationId,decision.reason)
+  else if (rir==null || String(rir).trim()==='') kept(decision,/Maintain productive/)
   else kept(decision,/technique/)
 }
 
@@ -120,6 +121,26 @@ for (const patch of [{actualLoad:22.5},{firstRir:'3'},{actual:'11,11,11',firstRi
   kept(run(changed),/Maintain productive/)
 }
 const withAccessory=['wall','shallow','deep','arms']
+const unscored=fixture(['shallow'],withAccessory)
+for (const w of weeks) {
+  const log=unscored.logs[w+'-3-0']
+  delete log.firstRir
+  delete log.standardSet
+}
+assert.equal(run(unscored).proposal?.variation.id,bottom.variationId)
+for (const patch of [{firstRir:'5'},{firstRir:'1.5'},{firstRir:'bad'},{actualLoad:0},
+  {form:'no'},{slow:'yes'},{complete:'no'},{actual:'0,10,10'},{joints:'worse'},{discomfort:1},{joints:''}]) {
+  const damaged=structuredClone(unscored)
+  Object.assign(damaged.logs['6-3-0'],patch)
+  kept(run(damaged))
+}
+const capped=structuredClone(unscored)
+const elbow=run(unscored).proposal.jointReview.weeks[0].loads.elbow.before
+capped.learning.weeks={9:{jointCaps:{elbow:elbow-.1}}}
+kept(run(capped),/joint exposure/)
+const partial=structuredClone(arms)
+delete partial.logs['6-1-0'].firstRir
+kept(run(partial),/Maintain productive/)
 const heavier=fixture(['shallow'],withAccessory)
 for (const w of [5,6,7]) heavier.logs[w+'-3-0'].actualLoad=22.5
 const laterals=fixture(['shallow'],withAccessory)

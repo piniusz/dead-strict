@@ -79,8 +79,11 @@ function blocks(mode,options={},repeat=true) {
 const answers={equipment:true,schedule:true,recovered:true,trial:true,reps:'5',reserve:'2',targetCm:'16'}
 const date='2026-03-02'
 for(const mode of ['track','manual']) {
-  const s=blocks(mode,{arms:false})
+  const s=blocks(mode)
   const model=reviewModel(s,api.rules,date,answers)
+  assert.equal(s.c.arms,true)
+  const pressdowns=model.rows.filter(r=>r.id==='pressdown')
+  assert.ok(pressdowns.length>0 && pressdowns.every(r=>r.firstRir==null && !r.standard))
   const legacy=structuredClone(s)
   for(const a of Object.values(legacy.logs)){
     for(const key of Object.keys(slots.wall))delete a.snapshot[key]
@@ -129,7 +132,18 @@ for(const mode of ['track','manual']) {
   assert.match(reviewHTML(model,answers),/3 \/ 4 \/ 3 sets/)
   // An advancing stage changes the wave. Keep the existing safety and evidence gates.
   assert.equal(reviewModel(blocks(mode,{arms:false},false),api.rules,date,answers).decision.status,'keep')
-  assert.equal(reviewModel(blocks(mode),api.rules,date,answers).decision.status,'keep')
+  const noArms=reviewModel(blocks(mode,{arms:false}),api.rules,date,answers)
+  assert.equal(noArms.decision.status,'shadow')
+  for(const [i,{week,loads}] of model.decision.proposal.jointReview.weeks.entries()){
+    const work=pressdowns.filter(r=>r.week===week)
+    assert.equal(work.length,2)
+    for(const joint of ['elbow','wrist']){
+      const extra=work.reduce((total,r)=>total+r.jointUnits*r.weights[joint],0)
+      assert.ok(extra>0)
+      const baseline=noArms.decision.proposal.jointReview.weeks[i].loads[joint]
+      for(const field of ['before','after'])assert.ok(Math.abs(loads[joint][field]-baseline[field]-extra)<1e-9)
+    }
+  }
 }
 for(const days of [2,3,4])for(const pull of ['chin','pullup']){
   const s=fixture({days,pull,q:3})

@@ -26,16 +26,20 @@ function veto(period) {
 function cablePoint(plan,row) {
   const log=plan.logs[row.key]
   const reps=Number(String(log.actual).split(/[,\s]+/)[0])
-  const rir=numberOrNull(row.firstRir)
   if (log.form!=='yes' || log.slow!=='no' || log.complete!=='yes' ||
-      !(row.load>0) || !Number.isInteger(reps) || reps<1 || !Number.isInteger(rir) || rir<0 || rir>4) return null
+      !(row.load>0) || !Number.isInteger(reps) || reps<1) return null
+  // Ordinary accessory logs omit both first RIR and the modeled setup check.
+  // Keep the work and its exposure without claiming a comparable plateau.
+  if (row.firstRir==null || String(row.firstRir).trim()==='') return {reps,rir:null,load:row.load}
+  const rir=numberOrNull(row.firstRir)
+  if (!row.standard || !Number.isInteger(rir) || rir<0 || rir>4) return null
   return {reps,rir,load:row.load}
 }
 
 function describe(plan,periods,reports,rows) {
   const first=rows[0], slot=first.variation
   const cable=first.id==='pressdown'
-  if (rows.some(r=>r.setup!==first.setup || r.id!==first.id || !r.standard ||
+  if (rows.some(r=>r.setup!==first.setup || r.id!==first.id || (!cable && !r.standard) ||
       !r.context.normal || !r.morning || r.inferredSets || r.sets!==r.targetSets ||
       r.tags.familiarization || r.tags.calibration || !r.date || !r.sets)) return null
   if (rows.some((r,i)=>i>0 && r.date<=rows[i-1].date)) return null
@@ -51,7 +55,7 @@ function describe(plan,periods,reports,rows) {
       const points=block.map(r=>cablePoint(plan,r))
       if (points.includes(null)) return null
       cablePoints.push(...points)
-      levels.push(mean(points.map(x=>x.reps+x.rir)))
+      levels.push(points.some(x=>x.rir===null) ? null : mean(points.map(x=>x.reps+x.rir)))
       continue
     }
     const match=l=>l.id===first.id && l.setup===first.setup
@@ -71,7 +75,7 @@ function describe(plan,periods,reports,rows) {
   const dose=values=>values.every(n=>n===values[0])?values[0]:values
   // Cable work has no main-lift slope. A valid change is not a plateau.
   const baseline=cablePoints[0]
-  const flat=cable ? cablePoints.every(x=>x.load===baseline.load &&
+  const flat=cable ? cablePoints.every(x=>x.rir!==null && x.load===baseline.load &&
     x.reps===baseline.reps && x.rir===baseline.rir) :
     slopes.every(x=>Math.abs(x)<0.5) && Math.abs(levels[1]-levels[0])<0.5
   const growing=!cable && slopes.every(x=>x>=0.5) && levels[1]>=levels[0]
