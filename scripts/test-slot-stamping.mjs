@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs'
 import {catalog} from '../web/catalog.js'
 import {wallPartialSlots as slots,slotPurposes} from '../web/learning-variations.js'
 import * as layer from './learning-node.mjs'
-import {reviewModel} from '../web/learning-review.js'
+import {reviewModel,reviewHTML} from '../web/learning-review.js'
 import {shadowSwap} from '../web/learning-shadow.js'
 import {safety} from './simulator/calibration.mjs'
 
@@ -63,11 +63,15 @@ function recordDay(s,w,i,mode) {
   }
   return s
 }
-function blocks(mode,options={}) {
+function blocks(mode,options={},repeat=true) {
   let s=fixture(options)
   for(const w of [1,2,3,5,6,7]){
     s.week=w
-    if(w===5)s.tests[5]=structuredClone(s.tests[1])
+    if(w===5){
+      s.tests[5]=structuredClone(s.tests[1])
+      // A repeated training stage generates the same loading wave.
+      if(repeat)s.reviews[5]=Object.fromEntries(Object.keys(s.tests[5]).map(k=>[k,{action:'Repeat',stage:0}]))
+    }
     for(let i=0;i<s.c.days;i++)s=recordDay(s,w,i,mode)
   }
   return s
@@ -75,7 +79,7 @@ function blocks(mode,options={}) {
 const answers={equipment:true,schedule:true,recovered:true,trial:true,reps:'5',reserve:'2',targetCm:'16'}
 const date='2026-03-02'
 for(const mode of ['track','manual']) {
-  const s=blocks(mode)
+  const s=blocks(mode,{arms:false})
   const model=reviewModel(s,api.rules,date,answers)
   const legacy=structuredClone(s)
   for(const a of Object.values(legacy.logs)){
@@ -116,8 +120,16 @@ for(const mode of ['track','manual']) {
     safety:{...safety,recovered:true,symptomsClear:true,overBudget:false,fixedSchedule:true,cableAvailable:true},
     trial:{active:false,exitReviewed:true,cooldownBlocks:0},
     options:[{slot:slots.deep,variationId:'box-bottom-pause',equipmentConfirmed:true,reps:5,reserve:2}]})
-  assert.deepEqual(model.decision,decision)
-  assert.equal(decision.status,'keep') // Weekly sets vary in the generated plan.
+  for(const result of [model.decision,decision]){
+    assert.equal(result.status,'shadow',result.reason)
+    assert.equal(result.proposal.variation.id,'box-bottom-pause')
+    assert.deepEqual(result.proposal.slot,slots.deep)
+    assert.deepEqual(result.proposal.weeklySets,[3,4,3])
+  }
+  assert.match(reviewHTML(model,answers),/3 \/ 4 \/ 3 sets/)
+  // An advancing stage changes the wave. Keep the existing safety and evidence gates.
+  assert.equal(reviewModel(blocks(mode,{arms:false},false),api.rules,date,answers).decision.status,'keep')
+  assert.equal(reviewModel(blocks(mode),api.rules,date,answers).decision.status,'keep')
 }
 for(const days of [2,3,4])for(const pull of ['chin','pullup']){
   const s=fixture({days,pull,q:3})

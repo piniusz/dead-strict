@@ -1,3 +1,4 @@
+import { compactLab } from '../web/lab-attachment.js'
 import { withPreferences } from '../web/learning-review.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -25,7 +26,10 @@ const cloud = source('cloud')
 const localFunctions = app.slice(app.indexOf('function read('), app.indexOf('let state=read('))
 const cloudFunctions = cloud.slice(cloud.indexOf('const endpoint='), cloud.indexOf('function schedule('))
 const buildClient = new Function('localStorage', 'fetch', `
-  const window = {}, navigator = { onLine: true }, document = {}
+  let exported
+  const window = {}, navigator = { onLine: true }, document = {createElement:()=>({click(){}})}
+  const URL={createObjectURL(blob){exported=blob;return 'blob:test'},revokeObjectURL(){}}
+  const localDate=()=>'2026-03-01'
   const $ = id => id === '#track' || id === '#dialog' ? { open: false } :
     id === '#cloud' || id === '#cloudLabel' ? { dataset: {} } : null
   let state = { c: {} }, draft = {}, saved = [], openDays = []
@@ -36,7 +40,7 @@ const buildClient = new Function('localStorage', 'fetch', `
   ${cloudFunctions}
   function schedule() {}
   ${cloud.slice(cloud.indexOf('window.planChanged='),cloud.indexOf('window.blockOldTab='))}
-  return { write, sync, localDoc }
+  return { write, sync, localDoc, normalizeDoc, async download(){exportDoc(localDoc());return JSON.parse(await exported.text())} }
 `)
 
 function device(dirty) {
@@ -47,7 +51,9 @@ function device(dirty) {
   }, request)
 }
 
-const active = { c: { kg: 100 }, checks: {}, logs: {}, week: 1, learning: settings }
+const lab=compactLab({count:2,mode:'pull',loss:20,reps:[{up:.8},{up:1}],prediction:{range:[1,3]}},2)
+const logs={'1-1-0':{snapshot:{n:'Weighted pull-up',s:2},actual:'4,4',firstRir:'2',lastRir:'1',lab}}
+const active = { c: { kg: 100 }, checks: {}, logs, week: 1, learning: settings }
 const saved = [{ title: 'Archived plan', state: { ...active, learning: { sessionMinutes: 60 } } }]
 const expected = {
   v: 1,
@@ -62,6 +68,10 @@ await phone.sync()
 const laptop = device(false)
 await laptop.sync()
 assert.deepEqual(laptop.localDoc(), expected)
+assert.deepEqual(laptop.localDoc().active.logs,logs)
+const backup=await laptop.download()
+assert.equal(backup.format,'Setform 1')
+assert.deepEqual(laptop.normalizeDoc(backup),expected)
 
 const edited=withPreferences(active,['vertical-pull','vertical-push'],{
   sessionMinutes:'55',availableDays:'4',shoulder:'14.25',elbow:'0',wrist:'13'
@@ -79,6 +89,8 @@ const review = new Function(['engine', 'workouts', 'coach'].map(source).join('\n
 const plan = { ...active, c: review.defaults, week: 16, tests: {}, reviews: {} }
 const result = { tests: {}, reviews: {}, bw: 100, preview: { memory: {}, findings: [] } }
 const { archive, next } = review.prepareBlockReview(plan, 17, [], [], result, new Map())
+assert.deepEqual(archive.logs,logs)
+assert.deepEqual(next.logs,{})
 assert.deepEqual(archive.learning, settings)
 const {planId,sessions,weeks,...preferences}=settings
 assert.deepEqual(next.learning,preferences)

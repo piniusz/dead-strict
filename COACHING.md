@@ -6,6 +6,24 @@ Use the day card for your live prescription. The four-week table, multi-week exp
 
 Open **Why this target?** for the last session in that slot, the reason for the dose, and what earns the next step. Open **Training review** for trends, interventions, volume, test history and optional changes to the performance model. Estimates start in advice mode. Model confidence and strength confidence describe different evidence.
 
+## Shadow Review and filmed sets
+
+Compare the same loading weeks across two blocks. For example, 3 / 4 / 5
+sets means three in the first loading week, four in the second and five
+in the third. Confirm the next block keeps that pattern and those training
+days before considering a swap. Every week must fit the joint limits.
+
+To add video evidence, log the workout and scan the working set in
+**Form Lab** with the matching exercise and date. Under **Attach Form Lab
+summary**, tap the filmed set number. A new attachment replaces the old
+summary for that exercise log. The video and personal diary stay on this
+device. Attached metrics sync with the workout. Skip this step for any
+unfilmed set.
+
+Shadow Review shows the latest attached evidence. A slow ascent or stall
+is a cue to review the clip. The lab estimate is experimental. Keep your
+own RIR and morning check independent of it.
+
 ## Pressing
 
 - Keep wall, shallow box and deep box results separate. A scale reading can help reproduce the setup. It cannot certify transfer to a wall rep.
@@ -52,6 +70,7 @@ node scripts/test-calibration.mjs --holdout
 node scripts/test-shadow.mjs
 node scripts/test-learning-review.mjs
 node scripts/test-slot-stamping.mjs
+node scripts/test-lab-attachment.mjs
 ```
 
 The 17-case runner preserves the review scenarios from 7d2e393. Loaded examples now specify a synthetic verified station, and the positive deload control supplies measured depth and a confirmed setup. The additional coaching tests check missing evidence, actual recovery decisions, the station and grip holds, peak preparation, a new cycle, return-stage limits, the floor-to-deficit transition and assistance volume. All values in these tests are fictional.

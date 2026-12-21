@@ -64,7 +64,11 @@ function describe(plan,periods,reports,rows) {
     slopes.push(l.repsPerPeriod)
     levels.push(mean(l.samples.map(s=>s.reps)))
   }
-  if (schedules.some(x=>JSON.stringify(x)!==JSON.stringify(schedules[0]))) return null
+  // Compare each loading week with its counterpart, including day and dose.
+  const wave=schedules.slice(0,3)
+  if (schedules.length!==6 || wave.some((week,i)=>
+    JSON.stringify(week)!==JSON.stringify(schedules[i+3]))) return null
+  const dose=values=>values.every(n=>n===values[0])?values[0]:values
   // Cable work has no main-lift slope. A valid change is not a plateau.
   const baseline=cablePoints[0]
   const flat=cable ? cablePoints.every(x=>x.load===baseline.load &&
@@ -72,7 +76,7 @@ function describe(plan,periods,reports,rows) {
     slopes.every(x=>Math.abs(x)<0.5) && Math.abs(levels[1]-levels[0])<0.5
   const growing=!cable && slopes.every(x=>x>=0.5) && levels[1]>=levels[0]
   return {slot,id:first.id,rows,last:rows.at(-1),slopes,levels,flat,growing,
-    sets:schedules[0].reduce((n,[,sets])=>n+sets,0),frequency:schedules[0].length}
+    sets:dose(wave.map(week=>week.reduce((n,[,sets])=>n+sets,0))),frequency:dose(wave.map(week=>week.length))}
 }
 
 function limitation(item,current,series) {
@@ -108,13 +112,13 @@ function exposure(plan,p,current,item,q,start) {
   const ceiling=item.calibration==='total-system-load' || cable ? current.last.load : q.physical.vest??0
   if (!(kg>0) || !Number.isFinite(ceiling) || ceiling<0 || start.added>ceiling ||
       (item.calibration==='total-system-load' && q.bw+ceiling>q.safety.stationKg)) return null
-  const units=current.sets*((cable?0:q.bw)+ceiling)/kg
   const weeks=[]
   for (let i=0;i<3;i++) {
     const week=p.start+i
     const budget=p.budgets.find(w=>w.week===week)
     const outgoing=current.rows.filter(r=>r.week===week)
-    if (!budget || outgoing.some(r=>!Number.isFinite(r.jointUnits))) return null
+    if (!budget || !outgoing.length || outgoing.some(r=>!Number.isFinite(r.jointUnits))) return null
+    const units=outgoing.reduce((sum,r)=>sum+r.sets,0)*((cable?0:q.bw)+ceiling)/kg
     const removed=outgoing.reduce((sum,r)=>sum+r.jointUnits,0)
     const nextWeek=week+4
     const caps={...plan.learning?.jointCaps,...plan.learning?.weeks?.[nextWeek]?.jointCaps}

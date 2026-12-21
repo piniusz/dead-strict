@@ -1,3 +1,4 @@
+import { validLab } from './lab-attachment.js'
 import { catalog } from './catalog.js'
 import { createLearningLayer } from './learn.js'
 import { shadowSwap } from './learning-shadow.js'
@@ -60,7 +61,11 @@ export function reviewModel(input,rules,date,answers={}) {
   const recent=periods.slice(-2), last=recent.at(-1)
   const rows=doses.flatMap(g=>g.records).filter(r=>r.week>=recent[0]?.start)
   const nextWeek=(last?.end??0)+1
+  const latest=rows.filter(r=>validLab(s.logs?.[r.key]?.lab))
+    .sort((a,b)=>String(b.date).localeCompare(String(a.date)) ||
+      Date.parse(s.logs[b.key].lab.recordedAt)-Date.parse(s.logs[a.key].lab.recordedAt))[0]
   const result={rows,recent,reports,nextWeek,decision:null}
+  if(latest)result.lab={id:latest.id,date:latest.date,metrics:s.logs[latest.key].lab}
   const keep=reason=>({...result,decision:{status:'keep',reason,proposal:null}})
   if(!last || !rows.length) return keep('No completed training blocks.')
   const c=s.c
@@ -140,7 +145,8 @@ function comparison(proposal,period,current) {
     const target=q.physical.depth==null?'':num(q.physical.depth)+' cm '+(p.variation.baseId==='wall-hspu'?'head target':'deficit')
     const prescription=start.status==='calibrate'?'Direct calibration · '+text(start.instruction):
       num(start.reps)+' reps'+load+' · '+num(q.reserve)+' RIR'
-    const dose=p.weeklySets+' sets · '+p.frequency+'× per week'
+    const wave=value=>Array.isArray(value)?value.map(n=>num(n)).join(' / '):num(value)
+    const dose=wave(p.weeklySets)+' sets · '+wave(p.frequency)+'× per week'
     const previous=current?[
       current.reps?'Last target · '+num(current.sets)+' × '+text(current.reps)+' at '+text(current.rir??'—')+' RIR':'',
       'Logged · '+text(current.actual)+' reps'+(current.load>0?' +'+num(current.load)+' kg':''),
@@ -170,10 +176,17 @@ function trialHTML(p) {
     '<h3>Trial limits</h3><p>'+text(p.exitCriteria)+'</p><p>Review after '+p.reviewAfterBlocks+' block · '+p.cooldownBlocks+' full block of cooldown.</p>'
 }
 
-function evidenceHTML({recent,reports,rows}) {
+function labHTML({id,date,metrics:m}) {
+  const pace=m.paceLoss===null?'':num(Math.abs(m.paceLoss))+'% pace '+(m.paceLoss<0?'gain':'loss')
+  return '<p>'+['Form Lab',movement(id),text(date),'Set '+num(m.setIndex),pace,
+    m.stallThird?text(m.stallThird)+' stall':'',m.grinder?'grinder':'',
+    m.labRirRange?'Lab estimate '+m.labRirRange.join('–')+' RIR':''].filter(Boolean).join(' · ')+'</p>'
+}
+
+function evidenceHTML({recent,reports,rows,lab}) {
   const count=key=>rows.filter(r=>r.tags[key]).length
   return '<h3>Evidence</h3><p>'+rows.length+' exercise logs · '+count('familiarization')+' familiarization · '+count('calibration')+' calibration</p>'+
-    recent.map(p=>{
+    (lab?labHTML(lab):'')+recent.map(p=>{
       const report=reports.find(r=>r.planId===p.planId && r.start===p.start)
       return '<section class="learnWeek"><b>Weeks '+p.start+'–'+p.end+' · '+text(p.costs.budget)+'</b>'+
         '<p>'+p.loadingWeeksObserved.length+'/3 loading weeks · '+p.costs.pending+' pending checks</p>'+
@@ -196,7 +209,7 @@ function checksHTML(items,answers) {
   return '<details class="path" '+(answers.recovered?'':'open')+'><summary>Check trial eligibility</summary>'+
     '<form id="learnCheck"><p>For this preview only. Nothing here changes the plan.</p>'+
     check('recovered','Recovered, symptom-free and cleared for normal work')+
-    check('schedule','Same sets, days and other exposure, with time to recover and no compressed sessions')+
+    check('schedule','Repeat the same three-week set pattern and days, with other exposure unchanged, time to recover and no compressed sessions')+
     check('trial','No active trial, outstanding exit review or cooldown')+
     check('equipment','Available and verified equipment for these options')+
     '<ul>'+items.map(x=>'<li>'+text(x.equipment)+'</li>').join('')+'</ul>'+

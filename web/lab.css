@@ -117,3 +117,6 @@
 #studyHistory{overflow-wrap:anywhere}
 #studyHistory .labBar{flex-wrap:wrap}
 @media(max-width:380px){.studyPair{grid-template-columns:1fr}}
+
+#labAttach .labVotes{flex-wrap:wrap}
+#labAttach button{min-width:60px}

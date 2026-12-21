@@ -211,4 +211,34 @@ assert.equal(fallback.proposal.start.status,'calibrate')
 assert.equal(fallback.proposal.start.added,undefined)
 assert.equal(fallback.proposal.uncertainty,2)
 assert.deepEqual(run(plan),result)
-console.log('Shadow review passed for productive work, divergence, one-slot trials, caps, protection and calibration.')
+
+// A repeated wave is the unit of comparison. The cap applies to each week.
+{
+  const wave=fixture(['shallow','deep'])
+  function resize(w,n){
+    const log=wave.logs[w+'-2-0']
+    log.snapshot.s=n
+    log.actual=Array(n).fill(log.actual.split(',')[0]).join(',')
+  }
+  for(const w of weeks)resize(w,3+(w-1)%4)
+  const trial=run(wave).proposal
+  assert.deepEqual(trial.weeklySets,[3,4,5])
+  for(const [i,{loads,nextWeek}] of trial.jointReview.weeks.entries()){
+    assert.equal(nextWeek,i+9)
+    for(const joint of ['wrist','shoulder']){
+      assert.equal(loads[joint].subtract,.75*(3+i))
+      assert.equal(loads[joint].add,3+i)
+      assert.equal(loads[joint].delta,.25*(3+i))
+    }
+  }
+  wave.learning.weeks={11:{jointCaps:{wrist:trial.jointReview.weeks[2].loads.wrist.after-.1}}}
+  kept(run(wave),/joint exposure/)
+  delete wave.learning.weeks
+  resize(7,4)
+  kept(run(wave))
+  resize(7,5)
+  wave.logs['7-3-0']=wave.logs['7-2-0']
+  delete wave.logs['7-2-0']
+  kept(run(wave))
+}
+console.log('Shadow review passed for productive work, divergence, one-slot trials, repeating waves, caps, protection and calibration.')

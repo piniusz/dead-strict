@@ -330,7 +330,7 @@ the athlete's first block. Leave logging unchanged during the block.
 
 ## Approved roadmap and architecture
 
-Phases 1–6 are signed off on main at `00032c9`. Phase 7A is for audit only.
+Phases 1–7A are signed off on main at `8c39d52`. Phase 7B is for audit only.
 Stop after each phase. The following
 contract describes future work as well as current audit criteria.
 
@@ -889,8 +889,8 @@ for a complete fixture. A review supplies the following information.
   plus recovered, symptomsClear and fixedSchedule explicitly true and
   overBudget explicitly false. The caller must check the actual upcoming
   schedule, all safety holds and symptom history. Missing clearance blocks
-  the review. fixedSchedule confirms the same weekly set allocation and
-  training days, with other weekly exposures unchanged.
+  the review. fixedSchedule confirms the same three-week set allocation
+  and training days by relative week, with other exposures unchanged.
 - Program-wide trial state. Require active false, exitReviewed true
   (including when there was no prior trial) and cooldownBlocks zero.
   The caller owns this state. Review after one block, stop for symptoms
@@ -917,7 +917,8 @@ for a complete fixture. A review supplies the following information.
    These are conservative screening choices for audit, not fitted thresholds.
 3. Investigate flags, setup drift, possible fatigue, or known RIR spread
    above 1.5 reps first. Unknown spread cannot establish accuracy. Require
-   full loading-week coverage, fixed days and sets, standard work, matched
+   full loading-week coverage, matching days and sets by relative week,
+   standard work, matched
    series and clean observations. Do not infer slots from untagged history.
    Prior variation, familiarization or calibration work cannot establish
    the regular comparison. Its costs still count.
@@ -1030,9 +1031,62 @@ assisted resumes and protected bridges establish no healthy slot.
 
 Run `node scripts/test-slot-stamping.mjs` to replay two blocks through both
 logging paths and compare the ledgers, fatigue reports and review decision.
-A valid identity lets Shadow Review evaluate candidates. Phase 5 still
-requires a consistent weekly schedule including set counts. The generated
-Wall and Box waves vary sets, so the replay reaches the selector and keeps
-the current program. Missing first-set RIR on accessory work is never
-filled from last-set RIR. No prescription, raw observation or safety
-decision changes.
+A valid identity lets Shadow Review evaluate candidates. Missing first-set
+RIR on accessory work is never filled from last-set RIR.
+
+## Phase 7B — Repeated loading waves and optional Form Lab evidence
+
+### Schedule and exposure
+
+Compare each slot's sorted (program day, performed sets) pairs for loading
+weeks 1/5, 2/6 and 3/7, or the equivalent pairs at Week 13. All six weeks
+must have work. A different day, missing session or changed count rejects
+the comparison even if the total dose matches. Each logged count must
+still equal its prescription. Flat weeklySets and frequency remain numbers.
+A varying value is a three-element array ordered by relative week.
+
+Use each latest loading week's own outgoing set count to price the new
+variation. Subtract the actual outgoing joint units from that week's
+whole-program totals and check the new totals against the corresponding
+upcoming caps. Any failed week vetoes the trial. A recommendation still
+requires confirmation that the planned wave will repeat.
+
+The Track and manual replays use a repeated stage with Wall 3 / 4 / 5
+and Box 3 / 4 / 3. With arms disabled and shallow Box improving, both
+reach a deep Box bottom pause proposal. Advancing to a different wave
+still blocks the proposal. The existing candidate evidence rule also
+blocks a review with pressdowns missing standard first-set evidence.
+The selector never guesses those values.
+
+### Optional workout attachment
+
+In Form Lab results, a tap on a filmed set stores one summary under
+`logs[id].lab`. The current cycle, exercise family and workout date
+must match a working-set scan. Set buttons use the logged sets, falling
+back to the target count only when completion was confirmed without
+individual reps. A later attachment replaces the summary on that exercise
+log. A stale selection or failed write leaves the previous log intact.
+
+- `ascentTimes` holds up to 100 positive, finite ascent durations in
+  seconds from the strict prefix. A zero-length run cannot be attached.
+- `paceLoss` is the signed Form Lab percentage. A negative value means
+  a gain. Unavailable comparisons stay null.
+- `stallThird` is bottom, middle or top for the longest detected strict
+  stall, otherwise null. `grinder` indicates any strict grinder.
+- `labRirRange` holds the optional predicted [low, high] pair. No
+  estimate means null. Neither the diary rating nor the lab prediction
+  supplies firstRir or lastRir.
+- `setIndex` is one-based. `mode` is press or pull. `recordedAt` is the
+  UTC attachment time. The workout date stays on the parent record.
+
+Only these fields cross from the scan into the log. Video, clip IDs,
+frames, coordinates, names and the private diary stay on the device.
+The summary uses normal plan storage, sync and JSON backup. Editing
+feedback preserves it and rollover archives it with the original logs.
+Shadow Review displays the most recent valid summary in its evidence
+window. Decisions, capacity, fatigue, safety and prescriptions never
+use it. Older records need no migration.
+
+Run `node scripts/test-shadow.mjs`, `node scripts/test-slot-stamping.mjs`,
+`node scripts/test-lab-attachment.mjs` and, after building,
+`node scripts/test-learning-storage.mjs` for focused verification.

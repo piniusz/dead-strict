@@ -1,7 +1,8 @@
 import {diagnose,pressJoints,recommendation,predict,report,eligible,match,readDiary,saveDiary} from './lab-study.js'
 import {step,detect,assess,strictSet} from './lab-motion.js'
+import {offerAttachment} from './lab-attachment.js'
 
-// Form Lab is a disposable workspace. No dependencies on plan, sync or Track.
+// The clip and diary stay local. Only an explicit tap saves workout metrics.
 const root=document.querySelector('#formLab')
 const q=selector=>root.querySelector(selector)
 const icon=d=>'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+d+'"/></svg>'
@@ -67,7 +68,7 @@ root.innerHTML=`
    </div>
    <div id="labError" role="alert" hidden></div>
    <div id="labResults" hidden></div>
-   <p class="labPrivate">${lock}<span>Video stays on this device. Save metrics separately in this browser. Your plan and cloud logs stay unchanged.</span></p>
+   <p class="labPrivate">${lock}<span>Video stays on this device. Diary entries stay in this browser. Only summaries you attach sync with your workout.</span></p>
   </div>
  </div>`
 
@@ -253,7 +254,7 @@ function suspend(){
  if(document.hidden||root.hidden){
   if(job)cancel('Scan stopped. Keep Form Lab open and restart the scan.')
   else v.pause()
- }
+ }else if(summary)renderResults() // A workout may have been logged since the scan.
 }
 document.addEventListener('visibilitychange',suspend)
 new MutationObserver(suspend).observe(root,{attributes:true,attributeFilter:['hidden']})
@@ -448,7 +449,7 @@ function renderResults(){
  <div class="labVotes">${['0','1','2','3','4','5+'].map(r=>`<button data-rir-lab="${r}" aria-pressed="${rating===r}">${r}</button>`).join('')}</div>
  ${estimate&&!showRir?'<button class="btn wide" id="labReveal">Reveal estimate</button>':''}
  <p>${rating==null?'Optional · How many more reps could you do with the same form?':estimate?(parseInt(rating)>=estimate[0]&&parseInt(rating)<=estimate[1]?'Within the estimated range.':'Outside the estimate. Trust your own assessment.'):'Your rating is for this comparison only.'}</p></div>
- ${save}<details class="labExplain"><summary>How this was measured</summary>
+ ${save}<div id="labAttach"></div><details class="labExplain"><summary>How this was measured</summary>
  <p>${hz.toFixed(1)} samples/s · Automatic verdicts use only visible motion. Saved results include your corrections. Re-scanning starts a fresh analysis.</p>
  <p>Motion trails show moving patches of the image. We pair ${pull()?'up then down':'down then up'} strokes and select the strongest continuous series. Pauses between strokes are excluded from ascent and descent times. Setup, partial reps or camera movement can distort the count.</p>
  <p>The strict run stops at the first unclear, questionable or assisted rep. Pace loss uses 1 − first ascent time / last strict ascent time, assuming equal distance. This is a timing comparison. Actual depth, speed in m/s and strict form are unverified.</p>
@@ -459,6 +460,7 @@ function renderResults(){
  <p>A travel change over 20% from the median of the first three available reps or a sudden ascent time drop over 22% after rep 2 prompts review. ${pull()?'Pulls need visible hips and shoulders. Early hip rise alone is questionable. Combined with a sudden speed-up or knee drive it suggests assistance. We look for two consecutive samples with hips rising over 3% of frame height relative to shoulders and knee drive over 4% relative to hips.':''}</p>
  </details>
  ${poseNote?'<p class="labPoseNote">'+poseNote+'</p>':''}`
+ offerAttachment(q('#labAttach'),labSnapshot)
 }
 q('#labResults').onclick=e=>{
  const b=e.target.closest('button')
