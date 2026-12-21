@@ -926,11 +926,17 @@ for a complete fixture. A review supplies the following information.
 4. If the shallower Box progressed while the deep Box and wall stalled,
    test a bottom pause on the deep slot. If all Box work progressed while
    wall stalled, test an easier wall target in an eligible Box slot.
-   Otherwise a flat secondary and primary with no progressing peer may
+   Otherwise a flat secondary and primary with no progressing main or secondary peer may
    justify a same-base catalog modifier. Weighted work must match the
    primary base. A pressing plateau can also support a cable pressdown
    pause when the recorded clean first-set reps, reserve and load were
-   constant throughout both blocks. Accessories have no main-lift slope.
+   constant throughout both blocks. First-set reserve must be an integer
+   from 0 through 4. A clean change in any of the three measurements
+   rules out a pressdown plateau, even if reps plus reserve stays constant.
+   This does not invalidate other slots. Malformed cable records still
+   require review. Accessories have no main-lift slope. Tagged accessories
+   without a curated candidate skip trend selection but still count toward
+   attendance, recovery, symptom checks and weekly joint exposure.
    Cable calibration is direct only. Phase 4B returns calibrate with no
    numeric prior and defers automatic set-one calculations.
 5. Break ties by catalog order then historical slot order. No second
@@ -954,7 +960,10 @@ approval. Recheck before any adjustment or schedule change.
 Require finite caps on all three joints for a swap, even though descriptive
 ledgers allow partial budgets. Use next-block weekly overrides by joint
 over plan defaults. Reject unknown loads or any week over cap before or
-after substitution. For example, three unweighted Box sets at baseline
+after substitution. During shadow replay only, allow 1e-9 exposure units
+of rounding error in subtraction and cap comparisons. Clamp the remaining
+exposure to zero before adding the replacement. Existing ledger vetoes
+still take priority. For example, three unweighted Box sets at baseline
 bodyweight contribute 2.25 wrist units. Wall contributes 3. A weekly
 total of 7.5 would become 8.25 and breach a cap of 8. Exposure weights
 are bookkeeping estimates. They do not measure tendon force or validate

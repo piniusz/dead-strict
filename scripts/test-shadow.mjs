@@ -122,7 +122,62 @@ assert.equal(accessory.proposal.start.method,'direct-calibration')
 assert.equal(accessory.proposal.start.added,undefined)
 assert.equal(accessory.proposal.jointReview.ceiling,20)
 kept(run(arms,{safety:{...review.safety,cableAvailable:false}}))
-kept(run(fixture(['arms'],['wall','arms'])))
+kept(run(fixture(['arms'],['wall','arms'])),/Maintain productive/)
+for (const rir of [0,4,5,1.5,null]) {
+  const logged=structuredClone(arms)
+  for (const w of weeks) logged.logs[w+'-1-0'].firstRir=rir
+  const decision=run(logged)
+  if (rir===0 || rir===4) assert.equal(decision.proposal?.variation.id,cable.variationId,decision.reason)
+  else kept(decision,/technique/)
+}
+
+// A change in one cable metric never proves a plateau, even at equal reps + RIR.
+for (const patch of [{actualLoad:22.5},{firstRir:'3'},{actual:'11,11,11',firstRir:'1'}]) {
+  const changed=structuredClone(arms)
+  for (const w of [5,6,7]) Object.assign(changed.logs[w+'-1-0'],patch)
+  kept(run(changed),/Maintain productive/)
+}
+const withAccessory=['wall','shallow','deep','arms']
+const heavier=fixture(['shallow'],withAccessory)
+for (const w of [5,6,7]) heavier.logs[w+'-3-0'].actualLoad=22.5
+const laterals=fixture(['shallow'],withAccessory)
+for (const w of weeks) Object.assign(laterals.logs[w+'-3-0'].snapshot,
+  {n:'Lateral raise',testKey:'Lateral raise',slotId:'delts'})
+for (const history of [fixture(['shallow','arms'],withAccessory),heavier,laterals,
+    fixture(['arms'],['wall','deep','arms'])]) {
+  const decision=run(history)
+  assert.equal(decision.proposal?.variation.id,bottom.variationId,decision.reason)
+  assert.equal(decision.proposal.slot.slotId,'deep')
+}
+assert.equal(run(laterals).proposal.jointReview.weeks[0].loads.shoulder.before,7.95)
+for (const patch of [{joints:''},{discomfort:1},{resumed:true}]) {
+  const unsafe=structuredClone(laterals)
+  Object.assign(unsafe.logs['6-3-0'],patch)
+  kept(run(unsafe))
+}
+laterals.learning.weeks={9:{jointCaps:{shoulder:7.8}}}
+kept(run(laterals),/joint exposure/)
+const invalid=structuredClone(heavier)
+invalid.logs['6-3-0'].actualLoad=0
+kept(run(invalid),/technique/)
+
+// Next week's cap is checked separately from historical ledger caps.
+for (const difference of [5e-10,2e-9]) {
+  const near=structuredClone(wallPlan)
+  near.learning.weeks={9:{jointCaps:{wrist:8.25-difference}}}
+  if (difference<1e-9) assert.equal(run(near).status,'shadow')
+  else kept(run(near),/joint exposure/)
+}
+// Exercise subtraction at the last representable fraction of a unit.
+for (const difference of [Number.EPSILON*2,2e-9]) {
+  const decision=run(wallPlan,{}, {...layer,outcomeLedger(x) {
+    const periods=layer.outcomeLedger(x)
+    periods[1].budgets[0].load.wrist=2.25-difference
+    return periods
+  }})
+  if (difference<1e-9) assert.equal(decision.proposal.jointReview.weeks[0].loads.wrist.after,3)
+  else kept(decision,/joint exposure/)
+}
 const both=fixture([],['wall','deep','arms'])
 for (const options of [[bottom,cable],[cable,bottom]]) {
   const single=run(both,{options})

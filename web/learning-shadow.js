@@ -4,6 +4,7 @@ import { variationCatalog, executionModifiers } from './learning-variations.js'
 import { calibrationCleared, calibrationEvidence, estimateStart } from './learning-calibration.js'
 import { dateOrNull, numberOrNull } from './learning-records.js'
 
+const exposureTolerance = 1e-9
 const joints = ['shoulder','elbow','wrist']
 const regular = JSON.stringify(executionModifiers())
 const keep = (reason, detail={}) => ({status:'keep', proposal:null, reason, ...detail})
@@ -27,8 +28,8 @@ function cablePoint(plan,row) {
   const reps=Number(String(log.actual).split(/[,\s]+/)[0])
   const rir=numberOrNull(row.firstRir)
   if (log.form!=='yes' || log.slow!=='no' || log.complete!=='yes' ||
-      !Number.isInteger(reps) || reps<1 || rir===null || rir<1 || rir>5) return null
-  return reps+rir
+      !(row.load>0) || !Number.isInteger(reps) || reps<1 || !Number.isInteger(rir) || rir<0 || rir>4) return null
+  return {reps,rir,load:row.load}
 }
 
 function describe(plan,periods,reports,rows) {
@@ -38,7 +39,7 @@ function describe(plan,periods,reports,rows) {
       !r.context.normal || !r.morning || r.inferredSets || r.sets!==r.targetSets ||
       r.tags.familiarization || r.tags.calibration || !r.date || !r.sets)) return null
   if (rows.some((r,i)=>i>0 && r.date<=rows[i-1].date)) return null
-  const schedules=[], slopes=[], levels=[]
+  const schedules=[], slopes=[], levels=[], cablePoints=[]
   for (const p of periods) {
     const block=rows.filter(r=>r.week>=p.start && r.week<p.end)
     for (let week=p.start;week<p.end;week++) {
@@ -47,11 +48,10 @@ function describe(plan,periods,reports,rows) {
       schedules.push(sessions.map(r=>[r.session.split('-')[1],r.sets]).sort())
     }
     if (cable) {
-      if (!(first.load>0) || block.some(r=>r.load!==first.load || r.firstRir!==first.firstRir)) return null
       const points=block.map(r=>cablePoint(plan,r))
-      if (points.includes(null) || Math.max(...points)!==Math.min(...points)) return null
-      slopes.push(0)
-      levels.push(points[0])
+      if (points.includes(null)) return null
+      cablePoints.push(...points)
+      levels.push(mean(points.map(x=>x.reps+x.rir)))
       continue
     }
     const match=l=>l.id===first.id && l.setup===first.setup
@@ -65,8 +65,12 @@ function describe(plan,periods,reports,rows) {
     levels.push(mean(l.samples.map(s=>s.reps)))
   }
   if (schedules.some(x=>JSON.stringify(x)!==JSON.stringify(schedules[0]))) return null
-  const flat=slopes.every(x=>Math.abs(x)<0.5) && Math.abs(levels[1]-levels[0])<0.5
-  const growing=slopes.every(x=>x>=0.5) && levels[1]>=levels[0]
+  // Cable work has no main-lift slope. A valid change is not a plateau.
+  const baseline=cablePoints[0]
+  const flat=cable ? cablePoints.every(x=>x.load===baseline.load &&
+    x.reps===baseline.reps && x.rir===baseline.rir) :
+    slopes.every(x=>Math.abs(x)<0.5) && Math.abs(levels[1]-levels[0])<0.5
+  const growing=!cable && slopes.every(x=>x>=0.5) && levels[1]>=levels[0]
   return {slot,id:first.id,rows,last:rows.at(-1),slopes,levels,flat,growing,
     sets:schedules[0].reduce((n,[,sets])=>n+sets,0),frequency:schedules[0].length}
 }
@@ -92,7 +96,7 @@ function limitation(item,current,series) {
     const shallow=boxes.find(x=>x.growing && depth(x)<depth(current))
     if (shallow) return {primary,signal:shallow,reason:'Shallow Box capacity rose while the deeper Box and wall stalled.'}
   }
-  if (peers.some(x=>x.growing)) return null
+  if (peers.some(x=>x.slot.slotPurpose!=='accessory' && x.growing)) return null
   return {primary,signal:current,reason:'The primary and this slot stayed flat for two low-cost blocks.'}
 }
 
@@ -118,9 +122,9 @@ function exposure(plan,p,current,item,q,start) {
     for (const j of joints) {
       const before=budget.load[j], cap=numberOrNull(caps?.[j])
       const subtract=removed*weights(current.id)[j], add=units*weights(item.baseId)[j]
-      const after=before-subtract+add
+      const after=Math.max(0,before-subtract)+add
       if (budget.missingByJoint[j] || !Number.isFinite(after) || cap===null || cap<0 ||
-          before<subtract || before>cap || after>cap) return null
+          before+exposureTolerance<subtract || before>cap+exposureTolerance || after>cap+exposureTolerance) return null
       loads[j]={before,subtract,add,delta:add-subtract,after,cap}
     }
     weeks.push({week,nextWeek,loads})
@@ -184,6 +188,9 @@ export function shadowSwap(layer,plan,review) {
     if (!v.valid || !v.goalId || !v.stageId || !v.slotPurpose) return keep('Confirm slot identity and setup.')
     if (v.variationId || JSON.stringify(v.execution)!==regular)
       return keep('Review prior variation work before another trial.')
+    // Retain every row in the safety checks and weekly exposure totals.
+    if (v.slotPurpose==='accessory' && !variationCatalog.some(item=>
+      item.baseId===row.id && item.eligibleSlots.includes('accessory'))) continue
     const key=identity(v)
     if (!groups.has(key)) groups.set(key,[])
     groups.get(key).push(row)
