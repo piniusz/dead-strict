@@ -52,23 +52,30 @@ root.innerHTML=`
   </div>
   <div id="labPanel">
    <div id="labSetup" class="card">
-    <label for="labMode">Exercise</label>
-    <select id="labMode"><option value="box">Box HSPU</option><option value="wall">Wall HSPU</option><option value="chin">Chin-up</option><option value="pull">Pull-up</option></select>
-    <p id="labTip"></p>
+    <div id="labImport" hidden>
+     <div id="labCards" role="group" aria-label="Workout exercise"></div>
+     <div id="labSetupLine"></div>
+    </div>
+    <details id="labDetails" open>
+     <summary>Trim clip &amp; edit details</summary>
+     <label for="labMode">Exercise</label>
+     <select id="labMode"><option value="box">Box HSPU</option><option value="wall">Wall HSPU</option><option value="chin">Chin-up</option><option value="pull">Pull-up</option></select>
+     <p id="labTip"></p>
+     <div id="labRange" hidden>
+      <div class="labBar"><strong>Set window</strong><button id="labReset">Full clip</button></div>
+      <p>Scrub to each end of your set and tap to trim, or scan the full clip.</p>
+      <div class="labTrim"><button class="btn" id="labFrom"></button><button class="btn" id="labTo"></button></div>
+      <label class="labCheck"><input type="checkbox" id="labPose"> Add joint tracking <span>Optional</span></label>
+      <p>Downloads MediaPipe from jsDelivr and Google. Processing stays on this device. Tracking may miss hidden joints.</p>
+     </div>
+    </details>
     <div id="labInputs">
      <button class="primary wide" id="labChoose">${fileIcon} Choose video</button>
      <button class="btn wide" id="labRecord">${videoIcon} Record a set</button>
      <input type="file" id="labFile" accept="video/*" hidden>
      <input type="file" id="labCamera" accept="video/*" capture="environment" hidden>
     </div>
-    <div id="labRange" hidden>
-     <div class="labBar"><strong>Set window</strong><button id="labReset">Full clip</button></div>
-     <p>Scrub to each end of your set and tap to trim, or scan the full clip.</p>
-     <div class="labTrim"><button class="btn" id="labFrom"></button><button class="btn" id="labTo"></button></div>
-     <label class="labCheck"><input type="checkbox" id="labPose"> Add joint tracking <span>Optional</span></label>
-     <p>Downloads MediaPipe from jsDelivr and Google. Processing stays on this device. Tracking may miss hidden joints.</p>
-     <button class="primary wide" id="labAnalyze">Analyze set</button>
-    </div>
+    <button class="primary wide" id="labAnalyze" hidden>Analyze set</button>
    </div>
    <div id="labError" role="alert" hidden></div>
    <div id="labResults" hidden></div>
@@ -97,10 +104,11 @@ function warn(message=''){
  q('#labError').textContent=message
  q('#labError').hidden=!message
 }
+let workoutQuickMode=false
 function layout(){
  const busy=!!job,has=!!url,result=!!summary
  q('#labGrid').classList.toggle('hasClip',has)
- q('#labIntro').hidden=has
+ q('#labIntro').hidden=has||workoutQuickMode
  q('#labViewer').hidden=!has
  q('#labInputs').hidden=has
  q('#labClear').hidden=!has
@@ -108,7 +116,7 @@ function layout(){
  q('#labBusy').hidden=!busy
  q('#labSetup').hidden=busy||result
  q('#labResults').hidden=!result
- q('#labRange').hidden=!has
+ q('#labAnalyze').hidden=q('#labRange').hidden=!has
  q('#labOverlayBtn').hidden=!result
  q('#labReplayBar').hidden=!result
  q('#labAnalyze').disabled=q('#labFrom').disabled=q('#labTo').disabled=q('#labReset').disabled=!ready
@@ -126,14 +134,56 @@ function release(){
  warn()
  draw()
 }
-let attached=false,selection=new WeakMap()
-function launchFromTrack(card,date,bw){
+let attached=false,selection=new WeakMap(),importedCardId=null
+function setupLine(){
+ if(!workoutQuickMode)return
+ const value=id=>q(id).value
+ const depth=value('#studyDepth'),load=value('#studyLoad'),bw=value('#studyBw')
+ const parts=['Imported from workout',mode.selectedOptions[0].textContent,
+  !pull()&&depth!==''&&depth+' cm '+(mode.value==='box'?'deficit':'target'),
+  load!==''&&'+'+load+' kg',bw!==''&&'BW '+bw+' kg',value('#studyVariation').trim(),
+  q('#studySymptoms').checked&&'Symptoms',q('#studyIntent').selectedOptions[0].textContent,value('#studyDate')]
+ q('#labSetupLine').textContent=parts.filter(Boolean).join(' · ')
+}
+function quickMode(on){
+ if(!on)importedCardId=null
+ workoutQuickMode=on
+ q('#labImport').hidden=!on
+ const details=q('#labDetails')
+ details.open=!on
+ if(on)q('#labAnalyze').after(details)
+ else q('#labInputs').before(details)
+ if(!on)q('#labCards').replaceChildren()
+ layout()
+}
+function cardPills(card,date,bw,cards,select){
+ q('#labCards').replaceChildren()
+ if(cards.length>1)for(const candidate of cards){
+  const button=document.createElement('button')
+  button.type='button'
+  button.textContent=candidate.x.n
+  button.setAttribute('aria-pressed',String(candidate===card))
+  button.onclick=()=>{
+   if(job||candidate===card||!select(candidate))return
+   launchFromTrack(candidate,date,bw,cards,select,true)
+  }
+  q('#labCards').append(button)
+ }
+}
+function launchFromTrack(card,date,bw,cards=[card],select,manual=false){
  if(job)return
  const defaults=studyDefaults(card,date,bw)
  if(!defaults)return
  if(url&&attached)clear()
- // Preserve both the clip and its original setup until the athlete uses or clears it.
- if(url)return
+ // Navigation never changes an unattached clip. An explicit pill tap keeps its video.
+ if(url&&!manual){
+  // The draft is re-read on re-entry. Rebind the pills without changing the clip's fields.
+  if(workoutQuickMode)cardPills(cards.find(c=>c.id===importedCardId),date,bw,cards,select)
+  return
+ }
+ quickMode(true)
+ importedCardId=card.id
+ cardPills(card,date,bw,cards,select)
  mode.value=defaults.mode
  mode.dispatchEvent(new Event('change'))
  q('#studyIntent').value='work'
@@ -144,7 +194,7 @@ function launchFromTrack(card,date,bw){
  q('#studyVariation').value=defaults.variation
  q('#studySymptoms').checked=defaults.symptoms
  historyLab()
- q('#labSetup').scrollIntoView({block:'start'})
+ setupLine()
 }
 function attachedScan(){
  attached=true
@@ -162,7 +212,10 @@ function clear(){
  historyLab()
  layout()
 }
-q('#labClear').onclick=clear
+q('#labClear').onclick=()=>{
+ clear()
+ if(workoutLabContext())trackLabPage(true)
+}
 q('#labChoose').onclick=()=>q('#labFile').click()
 q('#labRecord').onclick=()=>q('#labCamera').click()
 q('#labCamera').onchange=q('#labFile').onchange=e=>{
@@ -174,8 +227,8 @@ q('#labCamera').onchange=q('#labFile').onchange=e=>{
  labKey=''
  historyChoice=''
  const active=workoutLabContext()
- if(active)q('#studyDate').value=active.date
- else{
+ if(active&&!workoutQuickMode)q('#studyDate').value=active.date
+ if(!active){
   q('#studyDate').value=todayLab()
   q('#studySymptoms').checked=false
   q('#studyIntent').value='work'
@@ -331,14 +384,18 @@ function jointTracker(run){
 }
 q('#labAnalyze').onclick=async()=>{
  if(!ready||job)return
- for(const field of q('#studyFields').querySelectorAll('input')){
-  if(!field.checkValidity()){field.reportValidity();return}
+ const details=q('#labDetails')
+ for(const field of details.querySelectorAll('input,select')){
+  if(!field.checkValidity()){details.open=true;field.reportValidity();return}
  }
  if(!pull()&&q('#studyDepth').value===''){
   warn('Enter the box deficit or wall target in cm, including 0 if applicable.')
-  q('#studyDepth').focus();return
+  details.open=true;q('#studyDepth').focus();return
  }
- if(q('#studyLoad').value==='')return warn('Enter added load, including 0 for bodyweight.')
+ if(q('#studyLoad').value===''){
+  details.open=true;q('#studyLoad').focus()
+  return warn('Enter added load, including 0 for bodyweight.')
+ }
  freshStudy()
  if(to-from<.7||to-from>120)return warn('Choose a window between 0.7 and 120 seconds. Set the start before the end.')
  release()
@@ -552,7 +609,9 @@ function labFields(){
  <label>Setup name (optional)<input id="studyVariation" maxlength="45" placeholder="e.g. low box, rings, fixed bar"></label>
  <label class="labCheck"><input id="studySymptoms" type="checkbox"> Pain or unusual symptoms</label>
  <p>Choose AMRAP only for a maximum test. Use the same setup name for comparable sets. No changes to your plan.</p>`
- q('#labAnalyze').before(el)
+ q('#labRange').append(el)
+ q('#labDetails').addEventListener('input',setupLine)
+ q('#labDetails').addEventListener('change',setupLine)
  q('#studyLoad').value='0'
  const diary=document.createElement('section')
  diary.id='studyHistory';diary.className='card'
@@ -670,4 +729,4 @@ function commitStudy(auto=false){
 }
 labFields()
 // Small bridge for the classic Track script. Never expose a clip or the diary.
-globalThis.trackLab={filmMode,completedLabs,labEntries,launch:launchFromTrack,busy:()=>!!job}
+globalThis.trackLab={filmMode,completedLabs,labEntries,launch:launchFromTrack,standalone:()=>{if(workoutQuickMode&&!job)quickMode(false)},busy:()=>!!job}

@@ -225,15 +225,28 @@ const launch=lab.slice(lab.indexOf('let attached=false'),lab.indexOf('function c
 const commit=lab.slice(lab.indexOf('function commitStudy('),lab.lastIndexOf('labFields()'))
 const session=new Function('q','studyDefaults','readDiary','saveDiary','scan',`
 const mode=q('#labMode'),labKey=scan.id
+const pull=()=>['pull','chin'].includes(mode.value),sec=String
+let workoutQuickMode=false,ready=true,summary=null,from=0,to=2
+${lab.slice(lab.indexOf('function layout()'),lab.indexOf('function release()'))}
+${lab.slice(lab.indexOf("q('#labAnalyze').onclick=async"),lab.indexOf(' freshStudy()'))}
+}
+
 let url='blob:private',job=null,rating=null,labWrite='',clears=0
 let labSnapshot={...scan,rating:null}
 const clear=()=>{url='';clears++;attached=false},historyLab=()=>{},renderResults=()=>{}
-const confirm=()=>{throw Error('Unexpected confirmation')},warn=m=>{throw Error(m)}
+const confirm=()=>{throw Error('Unexpected confirmation')},warn=m=>{q('#labError').textContent=m}
 ${launch}
 ${commit}
 return {launch:launchFromTrack,attach:attachedScan,set job(x){job=x},get clears(){return clears},
+ standalone:()=>quickMode(false),busy:()=>!!job,setupLine,
+ set clip(value){url=value;attached=false;layout()},
  set rating(n){rating=n;labSnapshot.rating=n},get url(){return url}}
 `)($,studyDefaults,readDiary,saveDiary,scan)
+const details=$('#labDetails'),analyze=$('#labAnalyze')
+analyze.after=el=>{assert.equal(el,details);details.position='after analyze'}
+$('#labInputs').before=el=>{assert.equal(el,details);details.position='before inputs'}
+$('#labMode').selectedOptions=[{textContent:'Box HSPU'}]
+$('#studyIntent').selectedOptions=[{textContent:'Working set'}]
 session.launch(box,scan.date,98)
 assert.equal(session.url,'blob:private')
 session.attach()
@@ -257,6 +270,75 @@ assert.equal(readDiary()[0].rating,2)
 session.rating=null
 session.attach()
 assert.equal(readDiary()[0].rating,2)
+// Direct dock entry from a stored draft. Resting filmable card wins over the first card.
+globalThis.trackLab=Object.assign(session,{filmMode,completedLabs,labEntries})
+session.clip=''
+track.lab(true)
+assert.equal(details.open,true)
+assert.equal(details.position,'before inputs')
+delete track.saved.logs['1-0-0'] // Reopen the fictional Wall slot for a two-card workout.
+track.start()
+track.current.cards.push(structuredClone(box))
+track.current.rest={i:track.current.cards.length-1,startedAt:Date.now(),seconds:120}
+track.card.f.first='3'
+track.card.f.last='1'
+track.redo()
+track.lab(true)
+track.lab(false)
+$('#studyDepth').value=''
+track.lab(true)
+for(const [field,value] of Object.entries({labMode:'box',studyDate:scan.date,studyIntent:'work',
+  studyBw:100,studyDepth:'22',studyLoad:5,studyVariation:'x'.repeat(45)}))assert.equal($('#'+field).value,value)
+assert.equal($('#studySymptoms').checked,true)
+assert.equal(details.open,false)
+assert.equal(details.position,'after analyze')
+assert.equal($('#labImport').hidden,false)
+assert.match($('#labSetupLine').textContent,/Imported from workout · Box HSPU · 22 cm deficit · \+5 kg · BW 100 kg/)
+assert.equal($('#labInputs').hidden,false)
+session.clip='blob:keep'
+assert.equal(analyze.hidden,false)
+assert.equal(analyze.disabled,false)
+const wall=track.card.x.n,pills=$('#labCards')
+session.job={}
+tap(pills,wall)
+assert.equal($('#labMode').value,'box')
+assert.equal(track.draft.labCardId,undefined)
+session.job=null
+tap(pills,wall)
+assert.equal(track.draft.labCardId,track.card.id)
+assert.equal($('#labMode').value,'wall')
+assert.equal($('#studyDepth').value,12)
+assert.equal($('#studySymptoms').checked,false)
+assert.equal(track.draft.cards[0].f.first,'3')
+assert.equal(track.draft.cards[0].f.last,'1')
+assert.equal(session.url,'blob:keep')
+$('#studyDepth').value='10'
+session.setupLine()
+assert.match($('#labSetupLine').textContent,/10 cm target/)
+track.lab(false)
+track.lab(true)
+assert.equal($('#studyDepth').value,'10')
+tap(pills,'Box HSPU')
+assert.equal(track.draft.labCardId,box.id)
+assert.equal($('#studyDepth').value,'22')
+details.querySelectorAll=()=>[]
+for(const key of ['#studyDepth','#studyLoad']){
+ const field=$(key),old=field.value
+ let focused=false
+ field.value=''
+ field.focus=()=>{assert.equal(details.open,true);focused=true}
+ details.open=false
+ await analyze.onclick()
+ assert.match($('#labError').textContent,/Enter /)
+ assert.equal(focused,true)
+ field.value=old
+}
+details.open=false
+let reported=false
+details.querySelectorAll=()=>[{checkValidity:()=>false,reportValidity:()=>{assert.equal(details.open,true);reported=true}}]
+await analyze.onclick()
+assert.equal(reported,true)
+track.lab(false)
 assert.ok(lab.indexOf('id="labAttach"')<lab.indexOf('class="labList"'))
 assert.match(lab,/const showRir=rating!==null\|\|reveal/)
 assert.match(lab,/hidden=!blank\|\|showRir\|\|!estimate/)

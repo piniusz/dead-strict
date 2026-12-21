@@ -356,12 +356,26 @@ function trackLabPage(open){
   return
  }
  const d=live||read(liveKey,null)
- if(!d?.cards?.length||!state.tests||!state.logs)return
+ const lab=globalThis.trackLab
+ if(!d?.cards?.length||!state.tests||!state.logs)return lab?.standalone?.()
  live=d
  inTrackLab=true
- const card=d.cards.find(c=>c.id===d.labCardId)||d.cards[d.rest?.i]||d.cards[0]
+ const cards=lab?d.cards.filter(lab.filmMode):[]
+ const resting=d.cards[d.rest?.i]
+ let card=cards.find(c=>c.id===d.labCardId)||cards.find(c=>c===resting)||cards[0]||resting||d.cards[0]
  bar.hidden=false
- bar.querySelector('small').textContent=card.x.n+' · W'+d.w+' Day '+(d.i+1)
+ const label=()=>{bar.querySelector('small').textContent=card.x.n+' · W'+d.w+' Day '+(d.i+1)}
+ label()
+ if(cards.length)lab.launch(card,d.date,bodyAt(state,d.w),cards,next=>{
+  if(live!==d||!inTrackLab||lab.busy()||!cards.includes(next))return false
+  const previous=d.labCardId
+  d.labCardId=next.id
+  if(!saveLive()){d.labCardId=previous;return false}
+  card=next
+  label()
+  return true
+ })
+ else lab?.standalone?.()
  bar.onclick=e=>{
   const action=e.target.closest('button')?.dataset.do
   if(!action||live!==d)return
@@ -382,7 +396,6 @@ function launchTrackLab(card){
  $('#track').close()
  trackScreen()
  navigateTo('lab')
- globalThis.trackLab.launch(card,live.date,bodyAt(state,live.w))
 }
 function backToTrack(card){
  if(globalThis.trackLab?.busy())return toast('Finish or cancel the scan first.')
