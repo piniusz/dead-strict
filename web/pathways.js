@@ -45,7 +45,7 @@ function pathPanel(s,w,days){
   pending.length?'Finish the recovery check before increasing the workload.':
   blocked?blocked.note:missing.length?'W'+Math.min(...missing)+' is missing. Log the work or mark the missed day as Rest. The dose stays on hold.':
   recovery(w)?testScheduleText(s,w):first||'Main work logged or held. Check the recovery notes below.'
- const badge=!preview&&hint&&!paths.length&&!recovery(w)?'<div class="depthTrack"><span>'+esc(signedWall(test.depth??s.c.block))+' · '+(test.full?'Full ROM confirmed':hint.qualifying+'/2 qualifying weeks')+'</span><span class="meter"><i style="width:'+Math.min(100,hint.qualifying*50)+'%"></i></span></div>':''
+ const badge=!preview&&hint&&!paths.length&&!recovery(w)?'<div class="depthTrack"><span>Wall HSPU · '+esc(signedWall(test.depth??s.c.block))+' · '+(test.full?'Full ROM confirmed':hint.qualifying+'/2 qualifying weeks')+'</span><span class="meter"><i style="width:'+Math.min(100,hint.qualifying*50)+'%"></i></span></div>':''
  return (preview?'':equipmentNotice(s,w)+elbowBanner(s))+'<section class="nextStep'+(paths.length||blocked?' attention':'')+'"><div class="eyebrow">'+status+'</div><strong>'+esc(message)+'</strong>'+badge+
   '<div class="coachActions">'+(preview?'<button data-w="'+active+'">Active block</button>':pending.length?'<button data-log="'+pending[0]+'">Morning check</button>':missing.length?'<button data-w="'+Math.min(...missing)+'">Open W'+Math.min(...missing)+'</button>':'')+
   '<button data-path="recovery">Recovery</button><button data-path="goals">Goal settings</button>'+(pull?'<button data-path="single">Pull-up goal</button>':'')+'</div></section>'
@@ -181,6 +181,13 @@ function elbowBanner(s,more=false){
  if(!p&&!more&&!inReturn(s,s.week))return ''
  const status=p?elbowStatus(p,localDate(),Date.now()):'new'
  const title=p?.q.screen==='urgent'?'Stop training · Seek urgent care':({new:'Set up your elbow routine',paused:'Paused · Review symptoms',check:'Morning check due',rest:'Recovery interval',logged:'Logged · Check tomorrow',due:p&&p.level>=0?elbowDoses[p.level][0]+' · '+elbowDoses[p.level][1]:''})[status]
+ if(p&&!more&&status!=='paused'&&p.q.screen!=='urgent'){
+  const hold=elbowHold(s)?' · No pulls or curls':''
+  return '<details class="brief elbowShort"><summary>Elbow · '+esc(status==='due'?elbowDoses[p.level][0]:title)+hold+'</summary>'+
+   (status==='due'?'<p>'+esc(title)+'</p>':'')+
+   (p.q.pull==='graded'&&status==='due'&&!sportGate(s,p)?'<p>'+esc(sportPulls[p.sport].slice(0,2).join(' · '))+'</p>':'')+
+   '<button class="btn wide" data-path="elbow">Open elbow plan</button></details>'
+ }
  return '<section class="brief"><div class="eyebrow">Inner elbow</div><strong>'+title+'</strong><p>'+(elbowHold(s)?'Regular pulls and curls held. ':'')+(p?.q.pull==='graded'&&status==='due'&&!sportGate(s,p)?sportPulls[p.sport].slice(0,2).join(' · '):p?'':'Use your current symptoms and band tolerance.')+'</p><button class="btn wide" '+(more?'id="openElbow"':'data-path="elbow"')+'>'+(p?'Open elbow plan':'Start elbow check')+'</button></section>'
 }
 function elbowSelect(key,title,choices){
@@ -255,7 +262,7 @@ function elbowDialog(){
  if(paused)html+='<h3>'+ (urgent?'Seek urgent care now':'Pause resisted elbow work')+'</h3><p>Avoid provoking work. Follow your clinician’s plan. Get assessed before restarting if symptoms persist, worsen or the cause is unclear.</p>'
  if(status==='check')html+='<form id="elbowAM"><h3>Morning check · '+esc(last.date)+'</h3>'+check+'<button class="primary wide">Save response</button></form>'
  if(status==='logged')html+='<p>Saved. Check back tomorrow morning before further wrist loading.</p>'
- if(status==='rest')html+='<p>Rest until at least '+esc(new Date(last.at+48*3600000).toLocaleString())+'. Wait longer if symptoms have not settled.</p>'
+ if(status==='rest')html+='<p>Rest until at least '+esc(localStamp(last.at+48*3600000))+'. Wait longer if symptoms have not settled.</p>'
  if(!paused&&status!=='check'&&status!=='logged'){
   html+=sportPanel(state,p,status)
   const practice=q.pull==='graded'&&!sportGate(state,p)

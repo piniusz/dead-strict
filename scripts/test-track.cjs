@@ -19,7 +19,7 @@ const s=fixture({returnStep:0,rings:false},4)
 const day={cards:trackItems(s,1,0),date:'2026-03-02',w:1,i:0}
 assert.equal(day.cards.length,3)
 for(const c of day.cards){
- for(const r of c.rows)r.done=true
+ for(const r of c.rows){if(r.value==='')r.value=5;r.done=true}
  c.f.last='3'
 }
 const c=day.cards[0]
