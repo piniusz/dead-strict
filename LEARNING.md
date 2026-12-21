@@ -664,7 +664,16 @@ slot, purpose, target and execution identity. Use signed targetCm (positive
 above the hands, negative deficit) only for an explicitly recorded fixed
 target. Otherwise targetCm stays null. Actual depth is a performance
 measurement, so progression from 12 to 10 cm keeps the same series.
+An explicit zero denotes floor level and overrides a snapshot target.
 An omitted slot ID falls back to the recorded track.
+
+Continuity does not relax Phase 4's exact-depth grouping. For example,
+two sessions at 12 cm and two at 10 cm with matching first-set reps give
+two residual degrees of freedom in one primary series. The next block
+inherits that spread. A single 12 cm session and two 10 cm sessions still
+share a trend but yield only one residual degree of freedom and null
+spread. Protected return work between healthy sessions cannot replace
+or challenge their slot binding.
 Changes to added load or vest kg alone remain comparable. Outcome slopes,
 prior references, entering trends, fatigue and RIR histories all follow
 the same exercise ID and setup key.
@@ -676,7 +685,9 @@ not reduce evidence weight or suppress the first block's observations.
 A declared stage graduation at the boundary also starts a distinct series.
 Mid-block variation changes, physical drift in support, grip or hand
 height, and changes of fixed target within a stage still flag setup changes.
-An explicit setup-change flag remains authoritative.
+Physical drift is flagged both within an unchanged variation and when
+it coincides with a variation swap. An explicit setup-change flag remains
+authoritative.
 
 Untagged logs keep the previous setup convention, including a single
 wall track progressing in depth. When several legacy wall tracks share an

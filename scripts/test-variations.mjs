@@ -174,6 +174,8 @@ function twoBlocks(build) {
 // Performed depth progresses within a primary series. An explicit target is identity.
 for (const changeWeek of [2,5]) {
   const progression = twoBlocks(week => press(week,2,wallPartialSlots.wall,week < changeWeek ? 12 : 10))
+  // Two repeated pairs give two residual degrees of freedom without pooling depths.
+  if (changeWeek === 2) progression.logs['1-3-0'] = press(1,3,wallPartialSlots.wall,12)
   const [a,b] = outcomeLedger(progression)
   for (const period of [a,b]) {
     assert.equal(period.lifts.length, 1)
@@ -182,15 +184,25 @@ for (const changeWeek of [2,5]) {
     assert.equal(period.lifts[0].healthyWeight, 1)
   }
   assert.equal(a.lifts[0].setup, b.lifts[0].setup)
+  assert.ok(Number.isFinite(b.lifts[0].enteringTrend))
   assert.equal(b.lifts[0].enteringTrend, a.lifts[0].repsPerWeek)
   assert.equal(b.lifts[0].reference.key, '1-2-0')
   const [firstBlock, nextBlock] = fatigueReport(progression)
   assert.equal(nextBlock.lifts[0].observations.length, 3)
   assert.deepEqual(nextBlock.lifts[0].entering, firstBlock.lifts[0].consistency)
+  assert.ok(Number.isFinite(nextBlock.lifts[0].entering.spread))
   if (changeWeek === 5) assert.equal(nextBlock.lifts[0].entering.spread, 0)
 }
 const reduced = { ...slot, variationId: 'wall-reduced-range' }
 assert.notEqual(key({ ...reduced, targetCm: 14 }), key({ ...reduced, targetCm: 16 }))
+
+// A recorded fixed target, including floor level, takes precedence over performed depth.
+const fixed = record(press(1,2,{ ...reduced, targetCm: 14 },12))
+assert.equal(fixed.setup, record(press(2,2,{ ...reduced, targetCm: 14 },10)).setup)
+const floor = record({ ...press(1,2,{ ...reduced, targetCm: 14 }), targetCm: 0 })
+assert.equal(floor.variation.targetCm, 0)
+assert.notEqual(floor.setup, fixed.setup)
+assert.notEqual(floor.setup, key(reduced))
 
 function boxBlock(changeWeek, patch = {}) {
   return twoBlocks(week => press(week,2,{
@@ -235,6 +247,10 @@ for (const week of [2,5]) {
 assert.ok(outcomeLedger(boxBlock(2))[0].lifts[1].flags.includes('Setup change'))
 for (const patch of [{ handHeight: 5 }, { boxSetup: 'new support' }, { grip: 'different' }]) {
   assert.ok(outcomeLedger(boxBlock(5,patch))[1].lifts[0].flags.includes('Setup change'))
+  // Isolate physical drift from the simultaneous variation swap above.
+  const sameVariation = boxBlock(1)
+  for (const week of [5,6,7]) Object.assign(sameVariation.logs[week + '-2-0'].snapshot, patch)
+  assert.ok(outcomeLedger(sameVariation)[1].lifts[0].flags.includes('Setup change'))
 }
 const drift = twoBlocks(week => press(week,2,{ ...reduced, targetCm: week < 5 ? 14 : 16 }))
 assert.ok(outcomeLedger(drift)[1].lifts[0].flags.includes('Setup change'))
@@ -250,6 +266,13 @@ assert.equal(protectedRow.context.protect, true)
 assert.equal(healthyRow.id, 'chin-up')
 assert.equal(healthyRow.variation.valid, true)
 assert.equal(healthyRow.capacity.reason, null)
+// Protected work between healthy sessions must not challenge the existing binding either.
+const interleaved = doseLedger({ logs: {
+  '1-0-0': { ...healthy, workoutDate: press(1,0).workoutDate },
+  '2-0-0': { ...bridge, workoutDate: press(2,0).workoutDate },
+  '5-0-0': healthy
+} }).flatMap(group => group.records)
+assert.deepEqual(interleaved.map(r => r.capacity.reason), [null,'Protected work',null])
 
 assert.equal(executionModifiers({ pauseSec: 0, pausePos: 'bottom' }), null)
 assert.equal(executionModifiers({ pauseSec: 2 }), null)
