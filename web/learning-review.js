@@ -32,17 +32,20 @@ export function settingsHTML(settings={}) {
 
 export function withPreferences(plan,priority,values) {
   const learning={...plan.learning}
+  const value=key=>typeof values[key]==='string'?values[key].trim():values[key]
   for(const key of ['priority','sessionMinutes','availableDays','jointCaps']) delete learning[key]
   if(priority.length) learning.priority=[...new Set(priority)]
   for(const [key,max] of [['sessionMinutes',1440],['availableDays',7]]) {
-    if(values[key]==null || values[key]==='') continue
-    const n=Number(values[key])
+    const raw=value(key)
+    if(raw==null || raw==='') continue
+    const n=Number(raw)
     if(!Number.isInteger(n)||n<1||n>max) throw Error('Check the schedule.')
     learning[key]=n
   }
   for(const j of joints) {
-    if(values[j]===''||values[j]==null) continue
-    const n=Number(values[j])
+    const raw=value(j)
+    if(raw==null || raw==='') continue
+    const n=Number(raw)
     if(!Number.isFinite(n)||n<0) throw Error('Check the weekly caps.')
     ;(learning.jointCaps??={})[j]=n
   }
@@ -61,7 +64,7 @@ export function reviewModel(input,rules,date,answers={}) {
   const keep=reason=>({...result,decision:{status:'keep',reason,proposal:null}})
   if(!last || !rows.length) return keep('No completed training blocks.')
   const c=s.c
-  if(Object.values(s.logs??{}).some(r=>!r.joints) || recent.some(p=>p.costs.pending) ||
+  if(periods.some(p=>p.costs.pending) ||
       s.elbow?.rows?.some(r=>!r.morning)) return keep('Finish pending morning checks before reviewing a swap.')
   if(rules.elbowHold(s) || rules.inReturn(s,nextWeek) || rules.needsPullBridge(s,nextWeek,0) ||
       ['push','pull'].some(g=>rules.returnStatus(s,g).mode || rules.needsReentry(s,nextWeek,0,g)))

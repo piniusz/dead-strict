@@ -50,6 +50,31 @@ for(const [change,reason] of [
   change(s)
   assert.match(review(s).decision.reason,reason)
 }
+// Move both clean blocks forward by four weeks, preserving the date gaps.
+const late=sample()
+late.week=12
+late.logs=Object.fromEntries(Object.entries(late.logs).map(([key,log])=>{
+  const [week,day,slot]=key.split('-')
+  log.workoutDate=new Date(Date.parse(log.workoutDate)+28*86400000).toISOString().slice(0,10)
+  return [[Number(week)+4,day,slot].join('-'),log]
+}))
+late.logs['1-0-0']={workoutDate:'2026-01-05',snapshot:{n:'Pulling rehab',s:0},actual:'',discomfort:0,joints:''}
+const week13=s=>reviewModel(s,rules,'2026-03-30',answers)
+const clean=week13(late)
+assert.equal(clean.nextWeek,13)
+assert.equal(clean.decision.status,'shadow',clean.decision.reason)
+for(const change of [
+  s=>s.logs['1-0-0'].discomfort=1,
+  s=>s.logs['1-0-0']={...active.logs['1-0-0'],joints:''},
+  s=>delete s.logs['11-0-0'].joints,
+  s=>s.elbow={q:{},rows:[{morning:''}]}
+]) {
+  const pending=structuredClone(late)
+  change(pending)
+  const {decision}=week13(pending)
+  assert.equal(decision.status,'keep')
+  assert.match(decision.reason,/pending morning checks/)
+}
 const legacy=sample()
 delete legacy.learning
 for(const {snapshot} of Object.values(legacy.logs))
@@ -60,6 +85,10 @@ assert.ok(!settingsHTML({priority:['<img>']}).includes('<img>'))
 const updated=withPreferences(active,['vertical-pull','dip'],{availableDays:'4',sessionMinutes:'50',shoulder:'14',wrist:'0'})
 assert.deepEqual(updated.learning,{priority:['vertical-pull','dip'],availableDays:4,sessionMinutes:50,jointCaps:{shoulder:14,wrist:0}})
 assert.deepEqual(withPreferences(updated,[],{}).learning,{})
+assert.deepEqual(withPreferences(updated,[],{
+  availableDays:'  ',sessionMinutes:'\t',shoulder:' ',elbow:'  ',wrist:'\n'
+}).learning,{})
+assert.deepEqual(withPreferences(updated,[],{elbow:' 0 ',wrist:' '}).learning,{jointCaps:{elbow:0}})
 assert.throws(()=>withPreferences(active,[],{availableDays:'8'}))
 assert.throws(()=>withPreferences(active,[],{wrist:'-1'}))
 assert.deepEqual(active,original)
