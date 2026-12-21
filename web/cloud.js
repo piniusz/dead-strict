@@ -5,7 +5,7 @@ const normalizeDoc=doc=>({v:doc.v??1,active:normalizeState(doc.active),saved:nor
 const localDoc=()=>normalizeDoc({active:read('active',null),saved:read('saved',[])})
 const describe=d=>!d?.active?'No active plan · '+(d?.saved?.length||0)+' saved':esc(windowLabel(d.active.c))+' · Week '+d.active.week+' · '+Object.keys(d.active.logs||{}).length+' exercise logs · '+d.saved.length+' saved'
 const windowLabel=c=>[goals.push[c.push]?.[0],goals.pull[c.pull]?.[0]].filter(Boolean).join(' + ')
-const date=t=>new Date(t).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})
+const date=t=>localStamp(t)
 function status(title,kind=''){
  label.textContent=title;$('#cloud').dataset.sync=kind
 }

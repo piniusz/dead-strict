@@ -1,5 +1,9 @@
 # Setform coaching rules
 
+## UI freeze for the athlete’s 16-week block
+
+Keep the interface and logging flow stable throughout this block. Only ship UI bug fixes. Defer feature and layout changes until the block ends.
+
 ## Daily use
 
 Use the day card for your live prescription. The four-week table, multi-week exports and Liftosaur block sync assume successful work in future weeks. An unlogged exposure holds live progression and the single-week export. Accessory eligibility uses the two most recent loading weeks. A normal deload preserves that evidence. Mark a missed day Rest. Log every set, then return for the next-morning check.
@@ -53,6 +57,7 @@ node scripts/test-cloud.mjs
 node scripts/review.cjs . --strict
 node scripts/test-coaching.cjs
 node scripts/test-track.cjs
+node scripts/test-mobile.cjs
 node check.cjs
 node scripts/test-elbow.cjs
 node scripts/test-lab.mjs
@@ -63,6 +68,7 @@ node scripts/test-continuity.mjs
 node scripts/test-learning-storage.mjs
 node scripts/test-learning.mjs
 node scripts/test-simulator.mjs
+node scripts/test-simulator.mjs --holdout
 node scripts/test-fatigue.mjs
 node scripts/test-variations.mjs
 node scripts/test-calibration.mjs

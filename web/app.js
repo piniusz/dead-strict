@@ -6,6 +6,14 @@ const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll
 let timer
 function toast(t){clearTimeout(timer);$('#toast').textContent=t;timer=setTimeout(()=>$('#toast').textContent='',2900)}
 function read(k,d){try{return JSON.parse(localStorage.getItem('setform2-'+k))??d}catch{return d}}
+function localStamp(time){
+ const d=new Date(time)
+ return Number.isFinite(+d)?new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,16).replace('T',' '):'—'
+}
+function localDate(){
+ const now=new Date()
+ return new Date(now-now.getTimezoneOffset()*60000).toISOString().slice(0,10)
+}
 function write(k,v){
  try{
   if(k==='active')v=normalizeState(v)
@@ -75,16 +83,36 @@ function details(profile=false){
  $('#dialog').close();controls();toast('Settings applied. Review your baseline tests.')}
 }
 $('#profile').onclick=()=>details(true);$('#details').onclick=()=>details();$('#goals').onclick=e=>{if(e.target.closest('[data-edit]'))details()}
+function sessionCue(d,print){
+ const tips=d.tips.join(' ')
+ if(!tips)return ''
+ if(print)return '<div class="tip">'+esc(tips)+'</div>'
+ // Only move known technique/progression copy. New warnings always stay visible.
+ const more=[],visible=[]
+ for(const line of tips.split(/(?<=\.) /)){
+  if(/^(Confirm 4|Confirm three sets|Lower under control|Press fast|Start stacked|Press up and back|Keep hips level|Push tall|Keep heels light|Keep your feet in the same spot|Reach 3 ×)/.test(line))more.push(line)
+  else visible.push(line)
+ }
+ return '<div class="tip">'+ic('tip')+'<div>'+esc(visible.join(' '))+
+  (more.length?'<details class="cue"><summary>Technique & progression</summary>'+esc(more.join(' '))+'</details>':'')+'</div></div>'
+}
+function sessionBasis(x,print){
+ if(!x.basis)return ''
+ if(!print&&x.n==='Box HSPU'&&x.id&&x.steps&&x.s&&/^(Intensification · Tested load · )?(Volume|Strength) · .*kg\/rep/.test(x.basis))return ''
+ const text='<span class="detail">'+(x.projected?'Planned · ':'')+esc(x.basis)+'</span>'
+ return !print&&!x.projected&&/^(Test · |Log reps per set, weight and RIR to progress\.$)/.test(x.basis)?
+  '<details class="cue"><summary>'+(x.slot?'Progression':'Baseline')+'</summary>'+text+'</details>':text
+}
 function dayHTML(d,i,w,print=false){
  let rows=d.list.concat(d.practice||[]).map((x,j)=>{
  if(x.replaced||x.optionalOff)return ''
  const practice=j>=d.list.length
  let id=[w,i,j].join('-'),done=state.checks[id],entry=state.logs?.[id]
  let locked=practice||previewing(state,w)||x.untested||state.readiness?.[w+'-'+i]==='rest'
- let log=(x.id||x.auxId)&&!print&&!locked?'<button class="log" data-log="'+id+'">'+(entry?x.status+' · Edit full log':x.paused?'Review pause':state.imported?.[id]?'Review synced sets':(x.status?x.status+' · ':'')+(x.rehab?'Log return work':x.auxId?'Log accessory':'Log exercise'))+'</button>':''
- return '<div class="row '+(done&&!print?'done':'')+'"><div class="movement">'+(print||x.paused||locked?'':'<button class="tick" aria-label="Complete '+x.n+'" aria-pressed="'+!!done+'" data-tick="'+id+'">'+(done?ic('check',16):'')+'</button>')+'<div><b class="exname">'+x.n+'</b><span class="detail">'+esc(x.note)+'</span>'+(x.n==='Box HSPU'&&x.boxSetup?'<span class="detail">'+esc(x.boxSetup)+'</span>':'')+(x.basis?'<span class="detail">'+(x.projected?'Planned · ':'')+esc(x.basis)+'</span>':'')+(state.tests&&x.id&&x.steps&&x.s&&!print?'<button class="explain" data-explain="'+id+'">Why this target?</button>':'')+log+'</div></div><div class="dose">'+(x.s?(String(x.r).includes('/')?'':x.s+' × '):'')+x.r+'</div><div>'+x.rir+'</div><div>'+(x.rest?x.rest+' min':'–')+'</div></div>'
+ let log=(x.id||x.auxId)&&!print&&!locked?'<button class="log" data-log="'+id+'">'+(entry?verdictLabel(entry)+' · Edit log':x.paused?'Review pause':state.imported?.[id]?'Review synced sets':(x.status?x.status+' · ':'')+(x.rehab?'Log return work':x.auxId?'Log accessory':'Log exercise'))+'</button>':''
+ return '<div class="row '+(done&&!print?'done':'')+'"><div class="movement">'+(print||x.paused||locked?'':'<button class="tick" aria-label="Complete '+x.n+'" aria-pressed="'+!!done+'" data-tick="'+id+'">'+(done?ic('check',16):'')+'</button>')+'<div><b class="exname">'+x.n+'</b><span class="detail">'+esc(!print&&x.note===elbowCheck?'No pulls or curls. Follow clinician guidance. If comfortable, bend and straighten 3 times without weight. Stay pain-free. Stop for elbow or shoulder pain. If worse tomorrow, skip and seek advice.':x.note)+'</span>'+(x.n==='Box HSPU'&&x.boxSetup?'<span class="detail">'+esc(x.boxSetup)+'</span>':'')+sessionBasis(x,print)+(state.tests&&x.id&&x.steps&&x.s&&!print?'<button class="explain" data-explain="'+id+'">Why this target?</button>':'')+log+'</div></div><div class="dose">'+(x.s?(String(x.r).includes('/')?'':x.s+' × '):'')+x.r+'</div><div>'+x.rir+'</div><div>'+(x.rest?x.rest+' min':'–')+'</div></div>'
  }).join('')
- return '<details class="day" '+(openDays.includes(i)||print?'open':'')+'><summary><div class="date">'+d.day.toUpperCase()+'</div><div><h3>'+d.title+'</h3><div class="meta">'+(d.count??d.list.length)+' '+((d.count??d.list.length)===1?'exercise':'exercises')+'<b></b>'+ic('clock',14)+' ~'+d.time+' min</div></div>'+ic('down')+'</summary>'+(!print&&state.tests&&!previewing(state,w)?readinessBar(w,i)+trackButton(d,w,i):'')+(d.benchmarks||[]).map(b=>benchmarkCard(b,w,print)).join('')+(rows?'<div class="row heading"><div>Exercise</div><div>Sets × reps</div><div>RIR</div><div>Rest</div></div>':'')+rows+(d.tips.length?'<div class="tip">'+ic('tip')+'<span>'+d.tips.join(' ')+'</span></div>':'')+'</details>'
+ return '<details class="day" '+(openDays.includes(i)||print?'open':'')+'><summary><div class="date">'+d.day.toUpperCase()+'</div><div><h3>'+d.title+'</h3><div class="meta">'+(d.count??d.list.length)+' '+((d.count??d.list.length)===1?'exercise':'exercises')+'<b></b>'+ic('clock',14)+' ~'+d.time+' min</div></div>'+ic('down')+'</summary>'+(!print&&state.tests&&!previewing(state,w)?trackButton(d,w,i)+readinessBar(w,i):'')+(d.benchmarks||[]).map(b=>benchmarkCard(b,w,print)).join('')+(rows?'<div class="row heading"><div>Exercise</div><div>Sets × reps</div><div>RIR</div><div>Rest</div></div>':'')+rows+sessionCue(d,print)+'</details>'
 }
 function render(){
  renderTrackHome()
@@ -137,7 +165,7 @@ $('#setup').onsubmit=e=>{e.preventDefault();if(draft.push==='none'&&draft.pull==
  assessment()}
 function archiveCurrent(source=state){
  if(!hasWork()&&!state.tests)return true
- const next=[{title:'Archive · '+label(state.c)+' · '+new Date().toLocaleDateString(),state:JSON.parse(JSON.stringify(source))},...saved]
+ const next=[{title:'Archive · '+label(state.c)+' · '+localDate(),state:JSON.parse(JSON.stringify(source))},...saved]
  if(!write('saved',next)){toast('Unable to archive. Current plan kept.');return false}
  saved=next;return true
 }
@@ -166,17 +194,44 @@ function feedback(id){
  show(x.n,'<form id="feedback"><p>Week '+w+' · '+day.day+' · '+(resume?'Return with one easy assisted set only if cleared.':dose(x)+' · '+esc(x.note))+'</p>'+
  (resume?'<label class="field"><input type="checkbox" required checked id="ready">Comfortable and cleared to resume</label>':'')+
  '<label>Actual '+(String(x.r).endsWith('s')?'seconds':'reps')+' per set '+(x.modification==='peak'?'· required to progress':'· optional')+'<input type="text" name="actual" pattern="[0-9, ]+" placeholder="e.g. 4, 4, 3" maxlength="80" value="'+esc(old.actual||'')+'"></label><label>Rep speed compared with last time<select name="speed">'+['New setup','Faster','Similar','Slower'].map(v=>opt(v,v,old.speed)).join('')+'</select></label>'+
- extraFields(old,x)+
+ extraFields(old,x,id)+
+ '<button type="button" class="btn wide" id="allClean">All clean · Target met, good form, no slowing</button>'+
  ask('complete','Completed the target sets and reps?',yn)+ask('form','Kept the intended form and range?',yn)+ask('slow','Significant slowing or loss of control?',yn)+ask('joints','How were your joints the next morning?',[['','Pending'],['ok','No worse'],['worse','Worse']])+
  '<label for="actual">Training notes (optional)</label><input id="actual" maxlength="180" placeholder="Reps, depth, load or hold time" value="'+esc(old.notes||'')+'"><div id="advice" class="tip" aria-live="polite"></div><button class="primary wide">Save feedback</button>'+(state.logs[id]?'<button type="button" class="wide" id="clearLog">Remove entry</button>':'')+'<details class="path"><summary>Progression targets</summary><p>'+(x.steps||[[x.s,x.r]]).map(a=>a.join(' × ')).join(' &nbsp; / &nbsp; ')+'</p><p>Keep the same setup. Repeat a target whenever you need more practice. Recovery weeks do not advance these targets.</p></details></form>')
  if(resume&&!old.resumed)$('#ready').checked=false
  const form=$('#feedback')
- const collect=()=>feedbackRecord(x,{...Object.fromEntries(new FormData(form)),notes:$('#actual').value},old,resume)
+ const fields=form.elements
+ for(const input of form.querySelectorAll('details.sessionDate input,details.stepEdit input')){
+  input.oninput=()=>{
+   input.closest('details').querySelector('summary').textContent=input.name==='loadStep'?
+    'Step · '+input.value+' kg · Edit':'Session · '+input.value+' · Edit date'
+  }
+ }
+ const originalRir=fields.firstRir?.value
+ const conflicting=old.firstRir&&old.lastRir&&old.firstRir!==old.lastRir
+ $('#allClean').onclick=()=>{
+  fields.complete.value='yes'
+  fields.form.value='yes'
+  fields.slow.value='no'
+  preview()
+ }
+ function collect(){
+  const data=Object.fromEntries(new FormData(form))
+  const count=data.actual.trim()?data.actual.trim().split(/[, ]+/).length:resume?1:x.s
+  if(fields.firstRir){
+   const single=count===1&&(!conflicting||fields.firstRir.value!==originalRir)
+   fields.lastRir.closest('label').hidden=single
+   fields.firstRir.closest('label').firstChild.textContent=single?'One set · first & last RIR':'First-set RIR'
+   if(single)data.lastRir=data.firstRir
+  }
+  return feedbackRecord(x,{...data,notes:$('#actual').value},old,resume)
+ }
+ form.querySelector('[name=actual]').oninput=preview
  function preview(){
  const a=collect(),v=verdict(a)
 
  const messages={Pause:'Skip this movement. Review symptoms before resuming.',Reduce:'Use less work and an easier variation.',Repeat:'Repeat the target with steady speed.','Morning check':'Come back tomorrow to confirm recovery.',Progress:recovery(w)||w>=13?'Recovery logged. Reassess after this block.':'Clean session. Check the next target after saving.'}
- let msg=messages[v]
+ let msg=verdictLabel(a)+' · '+messages[v]
  const signal=assessmentSignals(a)
  if(signal.gap!=null)msg+=' Last set · '+(signal.gap>0?'+':'')+signal.gap+' RIR versus target.'
  if(signal.effort==='easy'&&v==='Progress')msg+=' Extra reserve. Check the setup and follow the planned progression.'
@@ -212,10 +267,6 @@ function feedback(id){
 function hasWork(from=1){
  return [...Object.keys(state.imported||{}),...Object.keys(state.logs||{}),...Object.keys(state.checks).filter(k=>state.checks[k])].some(k=>parseInt(k)>=from)
 }
-function localDate(){
- const now=new Date()
- return new Date(now-now.getTimezoneOffset()*60000).toISOString().slice(0,10)
-}
 function testBar(w){
  if(!state.tests)return '<div class="testbar">Existing plan · Keep your history or start with a baseline test.<button class="btn" data-assess="0">Test now</button></div>'
  const first=phase(w)*4+1
@@ -243,7 +294,7 @@ function assessment(from=0,scroll=true){
  const panel=$('#program')
  const intro=from?'Reassess for week '+from:'Baseline assessment'
  panel.innerHTML='<form class="card assessment" id="assessment"><div class="line"><h2>'+intro+'</h2><button class="square" type="button" id="cancelTest" aria-label="Close assessment">'+ic('close')+'</button></div><p>'+esc(label(c))+' · '+c.days+' days per week</p>'+
- (items.length?'<div class="tip"><div><b>One clean set per variation</b><br>Use a recent result under the same conditions or test on the suggested days before starting. Warm up and do two easy practice sets. Rest 3–5 minutes, then stop before a grind, pain or loss of form. Split tiring tests across fresh days. Never test to failure.</div></div><p>Enter the last clean rep or full second. If you have fewer than 2 reps or 4 seconds, choose an easier variation or skip it. Use only secure, rated equipment.</p>':'')+
+ (items.length?'<div class="tip"><div><b>One clean set per variation</b><br>Use a recent matching result or test on fresh days. Warm up with two easy sets. Rest 3–5 minutes. Stop before grinding, pain or form loss. Never test to failure.</div></div><p>Use secure, rated equipment. Below 2 clean reps or 4 seconds, go easier or skip.</p>':'')+
  (c.rehab&&c.pull!=='none'?'<p class="caution"><b>Pulling rehab is on.</b> No pulling tests or curls. Open More → Recovery for stage instructions.</p>':'')+
  items.map((t,i)=>{
  const old=from?bench(state,from,t):null,locked=previous.some(x=>x.testKey===t.key&&x.paused)
@@ -297,7 +348,7 @@ function assessment(from=0,scroll=true){
  return results
  }
  form.oninput=update;update()
- if(!state.tests&&!hasWork())$('#cancelTest').hidden=true
+ if(!state.tests&&!hasWork()){$('#cancelTest').hidden=true;if(items.length)baselineSteps(form,items,update)}
  $('#cancelTest').onclick=()=>{render()}
  form.onsubmit=e=>{
  e.preventDefault()
@@ -346,7 +397,9 @@ function waveTable(weeks,w){
 function readinessBar(w,i){
  const id=w+'-'+i
  const locked=Object.values(state.benchmarks||{}).some(b=>b.day===i&&b.week===w&&!b.skip)||Object.keys(state.logs).some(k=>k.startsWith(id+'-'))||Object.keys(state.checks).some(k=>k.startsWith(id+'-')&&state.checks[k])
- return '<label class="readiness">Readiness<select data-ready="'+id+'" '+(locked?'disabled':'')+'>'+[['normal','As planned'],['light','Poor sleep or fatigue · Light'],['rest','Rest today']].map(([k,v])=>opt(k,v,state.readiness?.[id]||'normal')).join('')+'</select></label>'
+ const current=state.readiness?.[id]||'normal'
+ if(locked&&current==='normal')return ''
+ return '<details class="readyChoice" '+(current==='normal'?'':'open')+'><summary>'+(current==='normal'?'Not feeling 100%?':'Readiness · '+(current==='rest'?'Rest':'Light'))+'</summary><label class="readiness">Readiness<select data-ready="'+id+'" '+(locked?'disabled':'')+'>'+[['normal','As planned'],['light','Poor sleep or fatigue · Light'],['rest','Rest today']].map(([k,v])=>opt(k,v,state.readiness?.[id]||'normal')).join('')+'</select></label></details>'
 }
 $('#program').addEventListener('change',e=>{
  if(e.target.dataset.ready){
@@ -359,13 +412,22 @@ $('#program').addEventListener('change',e=>{
 $('#guide').onclick=guide
 initNavigation();controls();render()
 
-function extraFields(a,x){
+function extraFields(a,x,id){
  const options=(values,current)=>values.map(v=>opt(v,v,current)).join('')
- const step=Object.values(state.logs||{}).filter(z=>z.aux&&z.snapshot?.n===x.n&&z.loadStep).sort((a,b)=>String(b.loggedAt).localeCompare(String(a.loggedAt)))[0]?.loadStep
+ const step=x.slot&&lastIncrement(state,x)
  const model=a.snapshot?.model||x.model
- const date=a.workoutDate||a.date||(a.loggedAt?'':localDate())
- const load=a.actualLoad??(model?.kind!=='depth'?model?.next:undefined)??x.loadKg??(x.modification==='peak'?loadOn(x):'')
- return (x.rehab||x.returning||x.paused||a.resumed?'<label>Support used<input maxlength="100" name="supportUsed" placeholder="Foot position, assistance or cable setting" value="'+esc(a.supportUsed||'')+'"></label>':'')+'<label>Workout date<input name="workoutDate" type="date" required max="'+localDate()+'" value="'+esc(date)+'"></label>'+calibrationFields(a,x)+(x.slot?'<p>Log all sets at the same weight. Use 0 for bodyweight. Reach the rep ceiling on every set with the prescribed reserve and normal recovery to add one step.</p><label>Load increment (kg)<input type="number" step=".25" min=".25" max="10" name="loadStep" required value="'+esc(a.loadStep||step||1)+'"></label>':'')+'<div class="testfields"><label>Last set RIR<select name="lastRir"><option value="">Unknown</option>'+options(['0','1','2','3','4','5+'],a.lastRir)+'</select></label>'+(model?.kind==='depth'?'':'<label>Actual '+(x.slot?'load':model?'first-set added weight':'added weight')+' (kg)<input name="actualLoad" type="number" step=".01" min="0" max="300" value="'+esc(load)+'"></label>')+'</div>'+
+ const prefix=id?.split('-').slice(0,2).join('-')+'-'
+ const sibling=Object.entries(state.logs||{}).filter(([k,v])=>k.startsWith(prefix)&&v.workoutDate)
+  .sort(([,a],[,b])=>String(b.updatedAt||b.loggedAt).localeCompare(String(a.updatedAt||a.loggedAt)))[0]?.[1]
+ const date=a.workoutDate||a.date||(a.loggedAt?'':sibling?.workoutDate||localDate())
+ const reuse=sibling&&!a.loggedAt&&!a.workoutDate&&!a.date
+ const dateInput='<label>Workout date<input name="workoutDate" type="date" required max="'+localDate()+'" value="'+esc(date)+'"></label>'
+ const dateField=date?'<details class="sessionDate"><summary>'+(reuse?'Session':'Workout')+' · '+esc(date)+' · Edit date</summary>'+dateInput+'</details>':dateInput
+ const increment=a.loadStep||step||1
+ const stepInput='<label>Load increment (kg)<input type="number" step=".25" min=".25" max="10" name="loadStep" required value="'+esc(increment)+'"></label>'
+ const stepField=step?'<details class="stepEdit"><summary>Step · '+esc(increment)+' kg · Edit</summary>'+stepInput+'</details>':stepInput
+ const load=implementLoad(x)&&!(+(a.actualLoad??x.loadKg)>0)?'':a.actualLoad??(model?.kind!=='depth'?model?.next:undefined)??x.loadKg??(x.modification==='peak'?loadOn(x):'')
+ return (x.rehab||x.returning||x.paused||a.resumed?'<label>Support used<input maxlength="100" name="supportUsed" placeholder="Foot position, assistance or cable setting" value="'+esc(a.supportUsed||'')+'"></label>':'')+dateField+calibrationFields(a,x)+(x.slot?'<p>Log all sets at the same weight. '+(implementLoad(x)?'Enter the weight used.':'Use 0 for bodyweight.')+' Reach the rep ceiling on every set with the prescribed reserve and normal recovery to add one step.</p>'+stepField:'')+'<div class="testfields"><label>Last set RIR<select name="lastRir"><option value="">Unknown</option>'+options(['0','1','2','3','4','5+'],a.lastRir)+'</select></label>'+(model?.kind==='depth'?'':'<label>Actual '+(x.slot?'load':model?'first-set added weight':'added weight')+' (kg)<input name="actualLoad" type="number" step=".01" '+(implementLoad(x)?'required min=".01" placeholder="Set weight"':'min="0"')+' max="300" value="'+esc(load)+'"></label>')+'</div>'+
  '<label>Where did it get difficult?<select name="sticking"><option value="">No sticking point</option>'+options(stickingOptions(x),a.sticking)+'</select></label>'+
  '<label>Joint discomfort during or after training<select name="location"><option value="">None reported</option>'+options(['Shoulder','Elbow','Wrist','Other'],a.location)+'</select></label><label class="field"><input type="checkbox" name="unusual" '+(a.unusual?'checked':'')+'>New sharp or unusual symptoms · pause related work</label>'+
  '<div id="painFields" class="testfields"><label>Side<select name="side">'+options(['Unspecified','Left','Right','Both'],a.side)+'</select></label><label>Discomfort 0–10<input name="discomfort" type="number" min="0" max="10" step="1" required value="'+esc(a.discomfort??'')+'"></label></div>'
@@ -420,8 +482,56 @@ function calibrationFields(a,x){
  const m=a.snapshot?.model||x.model
  if(!m)return (x.modification==='peak'||x.n==='Box HSPU')?'<label class="field"><input type="checkbox" name="standardSet" '+(a.standardSet?'checked':'')+'>Confirmed all prescribed reps, grip, range, load and support</label>':''
  const depth=m.kind==='depth'
- return '<section class="brief"><strong>First set · performance model</strong><p>'+esc(m.summary)+'</p><p>For a harder setup, record reps for every set and confirm the measured setup below. '+(depth?'Check the prefilled distance below.':'Check the added weight below. Use 0 for bodyweight.')+' Last-set RIR is tracked separately.</p><label>First-set RIR<select name="firstRir"><option value="">Unknown</option>'+['0','1','2','3','4','5+'].map(n=>opt(n,n,a.firstRir)).join('')+'</select></label>'+
+ return '<section class="brief"><strong>First set · performance model</strong><p>'+esc(m.summary)+'</p><details class="cue"><summary>How to log the setup</summary>For a harder setup, record every set and confirm the measurement. '+(depth?'Check the distance below.':'Check added weight. Use 0 for bodyweight.')+'</details><label>First-set RIR<select name="firstRir"><option value="">Unknown</option>'+['0','1','2','3','4','5+'].map(n=>opt(n,n,a.firstRir||(a.actual?.trim().match(/^\d+$/)?a.lastRir:''))).join('')+'</select></label>'+
  '<label class="field"><input type="checkbox" name="cleanFirst" '+(a.cleanFirst?'checked':'')+'>If later sets slowed, my first set still had normal speed and clean form.</label>'+
  (depth?'<label>Actual '+(m.partial?'head target':'deficit')+' (cm)<input type="number" min="0" max="60" step=".25" name="modelValue" value="'+esc(a.modelValue??Math.abs(m.next))+'"></label>':'')+
  '<label class="field"><input type="checkbox" name="standardSet" '+(a.standardSet?'checked':'')+'>Same setup, grip and support as tested. No extra assistance or other difficulty change.</label></section>'
+}
+
+function baselineSteps(form,items,update){
+ const tests=[...form.querySelectorAll('.testitem')]
+ const submit=form.querySelector('button.primary')
+ const intro=[...form.children].filter(el=>el.matches('p:not(.caution),.tip'))
+ const header=document.createElement('div'),footer=document.createElement('div')
+ header.className='eyebrow'
+ footer.innerHTML='<div class="line"><button type="button" class="btn">Back</button><button type="button" class="primary wide">Continue</button></div><div class="baselineReview"></div>'
+ form.prepend(header)
+ const info=form.querySelector(':scope > .path')
+ ;(info||submit).before(footer)
+ const [back,next]=footer.querySelectorAll('button'),review=footer.lastElementChild
+ let page=0
+ function draw(index){
+  page=index
+  const final=index===tests.length+1
+  const label=final?'3 of 3 · Review':index?'2 of 3 · Test '+index+' of '+tests.length:'1 of 3 · Get ready'
+  header.textContent=label
+  intro.forEach(el=>el.hidden=!!index)
+  if(index&&!final)header.textContent+=' · Stop before pain, grinding or form loss.'
+  tests.forEach((test,i)=>test.hidden=index!==i+1)
+  back.hidden=!index
+  next.hidden=final
+  submit.hidden=!final
+  if(info)info.hidden=!final
+  review.hidden=!final
+  if(final){
+   const results=update()
+   review.innerHTML=items.map(t=>'<p><b>'+esc(t.name)+'</b><br>'+esc(resultLabel(t,results[t.key]))+'</p>').join('')
+  }
+  if(index)form.scrollIntoView({block:'start'})
+ }
+ back.onclick=()=>draw(page-1)
+ next.onclick=()=>{
+  update()
+  const invalid=tests[page-1]?.querySelector(':invalid')
+  if(invalid)return invalid.reportValidity()
+  draw(page+1)
+ }
+ form.addEventListener('submit',e=>{
+  if(page<=tests.length){e.preventDefault();e.stopImmediatePropagation();next.click()}
+ },true)
+ form.addEventListener('invalid',e=>{
+  const i=tests.indexOf(e.target.closest('.testitem'))
+  if(i>=0&&i!==page-1)draw(i+1)
+ },true)
+ draw(0)
 }

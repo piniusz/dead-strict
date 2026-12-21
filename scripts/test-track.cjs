@@ -19,7 +19,7 @@ const s=fixture({returnStep:0,rings:false},4)
 const day={cards:trackItems(s,1,0),date:'2026-03-02',w:1,i:0}
 assert.equal(day.cards.length,3)
 for(const c of day.cards){
- for(const r of c.rows)r.done=true
+ for(const r of c.rows){if(r.value==='')r.value=5;r.done=true}
  c.f.last='3'
 }
 const c=day.cards[0]
@@ -89,6 +89,39 @@ assert.equal(timerSeconds(t,81000),100)
 assert.equal(timerSeconds(t,191000),-10)
 assert.equal(holdSeconds(t,3000),-3)
 assert.equal(holdSeconds(t,18000),12)
+// Exercise the actual Cancel and All good handlers on a stamped workout.
+let state=structuredClone(s),draft=null,saves=0
+const original=structuredClone(state)
+const elements={},$=id=>elements[id]??={close(){},showModal(){}}
+const read=()=>draft,write=(key,value)=>{assert.equal(key,liveKey);draft=structuredClone(value);return true}
+const localStorage={removeItem:key=>{assert.equal(key,'setform2-live-workout');draft=null}}
+const persist=next=>{state=next;saves++;return true},confirm=()=>true,render=()=>{},esc=String
+const setInterval=()=>0
+drawTrack=()=>{}
+trackScreen=()=>{}
+startTrack(1,0)
+live.cards[0].rows[0].done=true
+saveLive()
+assert.equal(draft.cards[0].x.logSlot.slotPurpose,'primary')
+$('#track').onclick({target:{closest:()=>({dataset:{do:'discard'}})}})
+assert.equal(live,null)
+assert.equal(draft,null)
+assert.equal(saves,0)
+assert.deepEqual(state,original)
+state=structuredClone(done)
+const lab={ascentTimes:[1,1.25],paceLoss:20,stallThird:null,grinder:false,labRirRange:null,
+  setIndex:1,recordedAt:'2026-03-02T18:00:00Z',mode:'press'}
+state.logs[c.id].lab=lab
+const before=structuredClone(state.logs)
+assert.equal(before[c.id].snapshot.slotPurpose,'primary')
+renderTrackHome()
+const home=$('#trackHome')
+assert.match(home.innerHTML,/All good/)
+home.onclick({target:{dataset:{ok:day.date}}})
+assert.equal(saves,1)
+for(const [id,log] of Object.entries(before)){
+  assert.deepEqual(state.logs[id],{...log,joints:'ok',updatedAt:state.logs[id].updatedAt})
+}
 console.log('Track · form parity, draft, morning batch, pause, accessories, benchmarks and timestamp timers passed')
 `)(assert,{addEventListener(){}},{addEventListener(){}})
 

@@ -1,4 +1,9 @@
 import { reviewHTML, reviewModel, settingsHTML, withPreferences } from './learning-review.js'
+import { resolveExerciseId } from './catalog.js'
+
+// The production script policy requires the mobile Progress hook in an external module.
+window.exerciseIdForProgress=resolveExerciseId
+if(document.body.dataset.screen==='progress')paintScreen()
 
 // Bind the same classic engine rules as the offline analysis adapter.
 const rules={observationReason,strain,reserveDrop,recovery,blockStart,bodyAt,inReturn,

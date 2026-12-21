@@ -29,7 +29,6 @@ const buildClient = new Function('localStorage', 'fetch', `
   let exported
   const window = {}, navigator = { onLine: true }, document = {createElement:()=>({click(){}})}
   const URL={createObjectURL(blob){exported=blob;return 'blob:test'},revokeObjectURL(){}}
-  const localDate=()=>'2026-03-01'
   const $ = id => id === '#track' || id === '#dialog' ? { open: false } :
     id === '#cloud' || id === '#cloudLabel' ? { dataset: {} } : null
   let state = { c: {} }, draft = {}, saved = [], openDays = []

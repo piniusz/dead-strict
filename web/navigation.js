@@ -53,7 +53,7 @@ function paintScreen(){
 function progressSummary(w){
  const start=blockStart(w),rows=blockStats(state,start)
  const sum=k=>rows.reduce((n,r)=>n+r[k],0)
- return '<div class="eyebrow">Block '+(phase(w)+1)+' · Weeks '+start+'–'+(start+3)+'</div><h1>Progress</h1><div class="score">'+
+ return '<div class="eyebrow">Block '+(phase(w)+1)+' · Weeks '+start+'–'+(start+3)+'</div><h1>Progress</h1>'+strengthPanel(state)+'<h3>Block activity</h3><div class="score">'+
  [['count','Logs'],['progress','Clean'],['pending','Pending'],['pause','Paused']].map(([k,v])=>'<div><strong>'+sum(k)+'</strong>'+v+'</div>').join('')+
  '</div><h3>Clean logs by week</h3>'+rows.map(r=>'<button class="statline" data-week-link="'+r.w+'">Week '+r.w+'<span><i style="width:'+(100*r.progress/Math.max(1,r.count))+'%"></i></span>'+(r.count?r.progress+' / '+r.count:'—')+ic('next',16)+'</button>').join('')
 }
@@ -81,4 +81,107 @@ function selectSession(days,w,i){
 
 function openWeek(w){
  state.week=+w;dayPick=null;persist();render();navigateTo('train')
+}
+
+// Current cycle only. A change of load, grip or range starts a separate series.
+function liftSeries(s,t,points){
+ const groups=new Map()
+ function add({key,label,depth},date,reps,capacity,source,w,rir){
+  if(!(reps>0)||!Number.isFinite(capacity))return
+  if(!groups.has(key))groups.set(key,[label,[]])
+  const rows=groups.get(key)[1]
+  if(source==='Test'&&rows.some(r=>r.date===date&&r.source===source&&r.reps===reps))return
+  rows.push({date,reps,capacity,source,w,rir,depth})
+ }
+ function setup(spec,value,a){
+  const id=window.exerciseIdForProgress?.(t)||t.name
+  const depth=spec?.kind==='depth'?-value:null
+  const deficit=boxDay(t)?parseFloat(t.setup):null
+  const vest=boxDay(t)?Number(value):null
+  const kg=spec?.kind==='pull'?Number(value):a.kg??null
+  const key=JSON.stringify([id,depth,deficit,vest,kg,a.grip||null,depth<0?Number(a.handHeight||0):null])
+  return {key,depth,label:display(spec,value,a)}
+ }
+ function display(spec,value,a){
+  if(spec?.kind==='depth')return signedWall(-value)+(value>0&&a.handHeight?' · '+a.handHeight+' cm handles':'')
+  if(spec?.kind==='box')return parseFloat(t.setup)+' cm deficit · '+value+' kg vest'
+  if(spec?.kind==='pull')return safeGrip(a.grip)+' · +'+value+' kg'
+  return [t.setup,a.kg!=null?'+'+a.kg+' kg':''].filter(Boolean).join(' · ')
+ }
+ function test(a,w){
+  if(!a||a.skip||a.keep||!a.date||!!a.wallSlot!==!!t.wallSlot)return
+  const spec=modelSpec(s,t,a)
+  add(setup(spec,spec?.base,a),a.date,+a.max,benchmarkCapacity(a),'Test',+w,a.testRir)
+ }
+ for(const [w,batch] of Object.entries(s.tests))test(batch[t.key]||batch[t.name+' • '+t.setup],w)
+ for(const [id,a] of Object.entries(s.benchmarks||{})){
+  const [w,i]=id.split('-').map(Number)
+  if(a.confirmed&&movements(s,w)[i]?.key===t.key)test(a,w)
+ }
+ for(const p of points){
+  const a=s.logs[p.id],x=a?.snapshot
+  if(p.reason||p.benchmark||!x?.model||x.n!==t.name)continue
+  const sameBox=boxDay(t)&&x.model.key==='box-'+boxDay(t)+'-'+parseFloat(t.setup)
+  if(x.testKey!==t.key&&!sameBox)continue
+  add(setup(x.model,p.value,x),p.date,Number(a.actual.trim().split(/[, ]+/)[0]),p.capacity,'Set + RIR',p.w,a.firstRir)
+ }
+ for(const [,rows] of groups.values())rows.sort((a,b)=>String(a.date).localeCompare(String(b.date)))
+ return [...groups.values()].sort((a,b)=>String(b[1].at(-1).date).localeCompare(String(a[1].at(-1).date)))
+}
+// A fresh test and a working set plus reserve measure different things.
+function sourceSeries(rows){
+ return [...new Set(rows.map(r=>r.source))].map(source=>rows.filter(r=>r.source===source))
+  .sort((a,b)=>b.at(-1).date.localeCompare(a.at(-1).date))
+}
+function strengthLine([setup,rows],unit){
+ return sourceSeries(rows).map(series=>strengthTrend(setup,series,unit)).join('')
+}
+function strengthTrend(setup,rows,unit){
+ const last=rows.at(-1),first=rows[0],logs=rows.filter(r=>r.source!=='Test')
+ const best=(logs.length?logs:rows).reduce((a,b)=>a.reps>b.reps?a:b)
+ const bestLabel=(logs.length?'Best logged set ':'Best test ')+best.reps+' '+unit+(best.rir!=null&&best.rir!==''?' @ RIR '+esc(best.rir):'')
+ const values=rows.map(r=>logs.length?r.capacity:r.reps),low=Math.min(...values),range=Math.max(...values)-low
+ const coords=values.map((v,i)=>[4+292*i/Math.max(1,values.length-1),range?36-30*(v-low)/range:21])
+ const chart=rows.length<2?'<small>Trend starts with a second result.</small>':
+  '<svg viewBox="0 0 300 42" aria-hidden="true"><polyline points="'+coords.join(' ')+'" fill="none" stroke="currentColor" stroke-width="2"/>'+
+  coords.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="3" fill="currentColor"/>').join('')+'</svg>'
+ return '<details class="series"><summary>'+esc(setup||'Standard setup')+(logs.length?' · Training':' · Tests')+'<span><b>'+(logs.length?'Estimated max ':'Latest test ')+(logs.length?last.capacity:last.reps)+' '+unit+'</b>'+bestLabel+'</span>'+chart+
+ '<small>'+esc(first.date)+(rows.length>1?' – '+esc(last.date):'')+' · '+rows.length+' result'+(rows.length===1?'':'s')+'</small></summary>'+
+ rows.map(r=>'<p>'+esc(r.date)+' · '+r.source+' · '+r.reps+(r.capacity!==r.reps?' + '+(r.capacity-r.reps)+' RIR':'')+'</p>').join('')+'</details>'
+}
+function goalHeadline(s,lifts,points){
+ const t=lifts.find(t=>t.name==='Wall HSPU partials')||lifts[0]
+ if(!t)return ''
+ const [setup,rows]=liftSeries(s,t,points)[0]||['Awaiting baseline',[]]
+ const block=sourceSeries(rows.filter(r=>blockStart(r.w)===blockStart(s.week))).find(series=>series.length>=2)||[]
+ const metric=r=>r.source==='Test'?r.reps:r.capacity
+ const delta=block.length>1?metric(block.at(-1))-metric(block[0]):null
+ const wall=t.name==='Wall HSPU partials'
+ const depth=wall&&rows.at(-1)?.depth
+ const distance=depth>0?' · '+depth+' cm to floor':''
+ const change=delta==null?'Awaiting comparable results':(delta>0?'+':'')+delta+(t.seconds?' sec':Math.abs(delta)===1?' rep':' reps')+(block[0].source==='Test'?' in tests':' in training')+' this block'
+ return '<section class="goalLead"><b>'+esc(wall?'Wall HSPU':t.name)+' · '+esc(setup)+'</b><div>'+change+distance+'</div></section>'
+}
+function strengthPanel(s){
+ if(!s.tests)return ''
+ const lifts=movements(s),points=trainingPoints(s)
+ const paths=['push','pull'].map(side=>{
+  const goal=s.c[side],levels=goals[side][goal]
+  if(!levels||goal==='none')return ''
+  let steps=levels.slice(1),index=s.c[side==='push'?'p':'q']-1
+  if(goal==='wall'){
+   const t=lifts.find(t=>t.name==='Wall HSPU partials'),a=t&&bench(s,activeStart(s),t)
+   steps=['Head target','Floor','Deficit','Full ROM']
+   index=index===0?-1:index===2?3:!a||a.skip?-1:a.full?3:a.depth<0?2:a.depth===0?1:0
+   if(index<0){steps.unshift(s.c.p===1?'Pike':'Baseline');index=0}
+  }
+  const returning=side==='pull'&&inReturn(s,s.week)
+  return '<div class="goalPath"><b>'+esc(levels[0])+'</b>'+(returning?' · Return to pulling':'')+'<div>'+steps.map((v,i)=>i===index&&!returning?'<strong aria-current="step">'+esc(v)+'</strong>':esc(v)).join(' → ')+'</div></div>'
+ }).join('')
+ return goalHeadline(s,lifts,points)+'<h3>Milestones</h3>'+paths+'<h3>Strength · This cycle</h3><p class="detail">Estimated max includes reps left in reserve.</p>'+
+ lifts.map(t=>{
+  const series=liftSeries(s,t,points)
+  return '<section class="lift"><b>'+esc(t.name)+(boxDay(t)?' · '+boxDay(t):'')+'</b>'+
+   (series.length?series.map(pair=>strengthLine(pair,t.seconds?'sec':'reps')).join(''):'<p class="detail">No confirmed result yet.</p>')+'</section>'
+ }).join('')
 }

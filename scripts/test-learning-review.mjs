@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { resolveExerciseId } from '../web/catalog.js'
 import { fixture } from './shadow-fixture.mjs'
 import { reviewModel, reviewHTML, withPreferences, settingsHTML } from '../web/learning-review.js'
 
@@ -115,12 +116,16 @@ Object.assign(controls,{'#learnPrefs':form,'#learnOrder':order,'#dialog':{close(
 class TestData extends Map {
   constructor(node){super(Object.entries(node.values))}
 }
-const document={createElement:()=>({append(){},setAttribute(){}})}
+const window={}
+let repaints=0
+const document={body:{dataset:{screen:'progress'}},createElement:()=>({append(){},setAttribute(){}})}
 const ui=source('learning-ui.js').replace(/^import .*$/gm,'')
 const bootstrap=new Function('state','$','show','persist','localDate','document','FormData','toast',
-  'reviewModel','reviewHTML','settingsHTML','withPreferences',source('engine.js')+'\n'+ui)
+  'reviewModel','reviewHTML','settingsHTML','withPreferences','window','resolveExerciseId','paintScreen',source('engine.js')+'\n'+ui)
 bootstrap(active,query,show,value=>{writes.push(value);return true},()=>date,document,TestData,()=>{},
-  reviewModel,reviewHTML,settingsHTML,withPreferences)
+  reviewModel,reviewHTML,settingsHTML,withPreferences,window,resolveExerciseId,()=>repaints++)
+assert.equal(window.exerciseIdForProgress,resolveExerciseId)
+assert.equal(repaints,1)
 const event={preventDefault(){}}
 controls['#shadowReview'].onclick()
 assert.match(rendered,/Keep current program/)
