@@ -300,6 +300,13 @@ function transitionFields(t,today,a){
 
 // Prepare the entire transaction off-state, including benchmark reconciliation
 // and week-16 key remapping. No live state or saved archive changes on failure.
+function carryLearningPreferences(s){
+ const prefs={}
+ for(const key of ['priority','sessionMinutes','availableDays','jointCaps']){
+  if(s.learning?.[key]!=null)prefs[key]=structuredClone(s.learning[key])
+ }
+ return Object.keys(prefs).length?{learning:prefs}:{}
+}
 function prepareBlockReview(current,start,items,modes,result,weakChoices){
  const s=structuredClone(current),{bw,tests,reviews,preview}=structuredClone(result)
  const c=s.c,end=start-1,finish=start===17,aliases={}
@@ -330,7 +337,7 @@ function prepareBlockReview(current,start,items,modes,result,weakChoices){
  reviews[next]=reviews[t.key];delete reviews[t.key]
  }
  })
- next={c:renewed,...carryRecovery(s),singles:s.singles,boxSetup:s.boxSetup,...carryModels(s),accessories:carryAccessories(s),week:1,checks:{},logs:{},tests:{1:base},reviews:{1:reviews}}
+ next={c:renewed,...carryLearningPreferences(s),...carryRecovery(s),singles:s.singles,boxSetup:s.boxSetup,...carryModels(s),accessories:carryAccessories(s),week:1,checks:{},logs:{},tests:{1:base},reviews:{1:reviews}}
  if(s.recoveredWorkouts?.length)next.recoveredWorkouts=[...s.recoveredWorkouts]
  s.athleteMemory=structuredClone(next.athleteMemory)
  }else{

@@ -271,3 +271,30 @@ footer{display:none}
 .weak select{min-width:0;max-width:100%;font-size:1rem}
 .weak .coachActions button[aria-pressed=true]{background:#d4fc86;color:#173628}
 .weak .coachActions button{font-size:.94rem;flex:1}
+
+/* Shadow review and learning preferences */
+#shadowReview,#learningSettings{margin:10px 0 16px}
+.learning{font-size:.92rem;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.learning h3{margin:19px 0 8px}
+.learning p{color:var(--muted);margin:7px 0 12px}
+.learnDecision{background:#e4f3ea;color:#174635;padding:16px;border-radius:14px;margin:16px 0}
+.learnDecision small{font-weight:bold;letter-spacing:1px}
+.learnDecision h3{margin:4px 0;font-size:1.28rem}
+.learnDecision p{margin:0;color:inherit}
+.learning table{width:100%;border-collapse:collapse;table-layout:fixed}
+.learning th,.learning td{padding:10px 7px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top;letter-spacing:normal}
+.learning td:last-child{background:#f4f8f5}
+.learnWeek{padding:13px;border:1px solid var(--line);border-radius:12px;margin:10px 0}
+.learnWeek div,.learning .learnCheck{display:flex;gap:8px;justify-content:space-between;margin:9px 0}
+.learnWeek article{padding:10px 0;border-top:1px solid var(--line);color:var(--muted)}
+.learnWeek strong,.learnWeek b{color:var(--ink)}
+.learnPair,.learnTriple{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;align-items:end}
+.learnTriple{grid-template-columns:repeat(3,minmax(0,1fr))}
+.learning :is(input,select,button,label){min-width:0}
+.learning input,.learning select{font-size:1rem;width:100%}
+.learning .learnCheck{justify-content:flex-start;align-items:flex-start;font-weight:400}
+.learning input[type=checkbox]{flex:0 0 20px;height:20px;margin-top:1px;accent-color:var(--green)}
+.learning ol{padding-left:22px}
+.learning li button{font-size:.8rem;padding:6px;color:var(--green)}
+.learning li button:disabled{opacity:.45}
+.learning #learnError{color:#95382f}

@@ -2,10 +2,10 @@
 
 ## Phase 1 — exercise identity
 
-The 54 catalog IDs are frozen. No application script imports the learning layer.
+The 54 catalog IDs are frozen. Phase 6 adds an advisory review entry point.
 The asset packer includes all files under web, so a build includes catalog.js
 and changes the service worker build hash. The current engine, safety checks,
-log keys, storage format, prescriptions and screens are unchanged.
+log keys and prescriptions remain unchanged.
 
 Run `node scripts/test-catalog.mjs` from the repository root with Node 24.
 The test exercises the real plan generators with synthetic inputs. It checks
@@ -73,8 +73,8 @@ is not evidence that the athlete actually achieved it.
 
 ## Phase 2 — read-only ledgers and data quality
 
-The pure modules in web/learn.js and web/learning-*.js do not run in the
-training UI. The Node adapter loads the existing engine functions without
+The pure learning modules are isolated from workout decisions. Phase 6
+binds the reports to a separate dialog in web/learning-ui.js. The Node adapter loads the existing engine functions without
 modifying engine.js. There are no writes to the training state or the backup.
 After `bash scripts/build.sh`, run `node scripts/test-learning.mjs`,
 `node scripts/test-continuity.mjs` and `node scripts/test-learning-storage.mjs`
@@ -180,8 +180,7 @@ the app, keeping private backups and report output out of source control.
   no dated history of every hold. A pulling restriction does not exclude
   unrelated pressing. Deficit is an optional nutritional context, never
   inferred from weight loss or an HSPU deficit.
-- Optional analysis inputs live under state.learning. The current UI does
-  not write them. Priority is an ordered list. sessionMinutes, availableDays
+- Optional analysis inputs live under state.learning. The settings form writes only shared preferences. Priority is an ordered list. sessionMinutes, availableDays
   and jointCaps are budgets. Only availableDays defaults to c.days. Weekly
   overrides and assigned weekly hard sets can be supplied as below.
 
@@ -235,11 +234,11 @@ choices with no logged or supplied pattern remain unassigned.
 The local save/read and two-device sync tests preserve `state.learning`
 on active and saved plans through the real sync code and Worker with a
 local SQLite stand-in for D1. No live account was used. At rollover,
-`prepareBlockReview` preserves the archive but creates a fresh active
-plan without the key. Phase 6 should add a small settings form for priority
-order, session minutes, available days and shared weekly joint caps. Carry
-those preferences into new plans. Keep weekly assignments, per-session
-context and plan identity with the original cycle.
+`prepareBlockReview` keeps the full archive and copies only priority,
+sessionMinutes, availableDays and jointCaps into the next cycle. Creating
+a new plan from baseline tests uses the same deep-copy helper. Weekly
+assignments, session context, plan identity and any other fields stay
+with the original cycle. Legacy plans require no migration.
 
 ### Outcomes
 
@@ -331,7 +330,7 @@ the athlete's first block. Leave logging unchanged during the block.
 
 ## Approved roadmap and architecture
 
-Phases 1–4B are signed off on main at `6f29ba7`. Phase 5 is for audit only.
+Phases 1–5 are signed off on main at `50925f3`. Phase 6 is for audit only.
 Stop after each phase. The following
 contract describes future work as well as current audit criteria.
 
@@ -529,8 +528,7 @@ establish an advantage over live coaching. Dynamic replay remains deferred.
 Run `node scripts/test-fatigue.mjs`. The Node adapter exports
 `fatigueReport(input, checkpoints = [])` for the same plan or backup as
 the ledgers. It returns one report per plan and block. It never writes to
-logs, changes a capacity observation or emits an action. No screen imports
-it. This phase makes no recovery-time estimate or volume decision.
+logs, changes a capacity observation or emits an action. Phase 6 displays its evidence. This phase makes no recovery-time estimate or volume decision.
 
 ### Which observations count
 
@@ -716,7 +714,7 @@ set, even with stray reps and per-set loads. No adjustment is suggested here.
 
 ## Phase 4B — direct strength calibration (offline audit)
 
-No app import, mutation, proposed slot swap, automatic approval or persistence.
+Only the review consumes these estimates. No automatic approval or persistence.
 The Phase 4A catalog remains authoritative. Parameters and limits below are
 coaching hypotheses for simulation. They have no clinical validation.
 
@@ -872,7 +870,7 @@ injury prevention, or the effectiveness of an alternative training plan.
 
 Run `node scripts/test-shadow.mjs` after the 23 Phase 4B commands. The
 scenarios exercise actual dose, outcome, fatigue and calibration reports.
-No app entry point imports the selector. No history, slot, workout or
+Phase 6 calls the selector from the review dialog. No history, slot, workout or
 prescription is changed. The selector returns keep with a reason and a
 null proposal, or shadow with exactly one proposal for independent review.
 
@@ -967,5 +965,44 @@ still take priority. For example, three unweighted Box sets at baseline
 bodyweight contribute 2.25 wrist units. Wall contributes 3. A weekly
 total of 7.5 would become 8.25 and breach a cap of 8. Exposure weights
 are bookkeeping estimates. They do not measure tendon force or validate
-injury prevention. No UI, opt-in workflow, volume experiment or transfer
-estimator is included here.
+injury prevention. There is no adoption workflow, volume experiment or transfer
+estimator.
+
+## Phase 6 — advisory review and learning preferences
+
+Open **Progress → Shadow review**. The browser adapter binds the existing
+engine functions to the same pure learning interface as the Node tests.
+It computes dose, outcome and fatigue reports from a detached copy of
+the active plan, then reuses those reports for the Phase 5 selector.
+The dialog shows up to two periods of evidence. A hold includes its
+reason. A proposal compares one slot with its last logged work and
+target, shows the starting estimate or direct calibration, and lists
+each week's joint exposure, confidence, uncertainty and trial limits.
+The comparison never replaces the live plan.
+
+A review needs two complete comparison periods, eligible slot identities
+recorded at the time, joint caps and current clearance. Ordinary untagged
+work still contributes to evidence and safety. It cannot authorize a
+swap. No historical identities are inferred and no workout fields were
+added. Preview checks are transient. Recovery, unchanged schedule,
+equipment and trial status need explicit confirmation because logs alone
+cannot establish them. The athlete supplies the proposed reps, reserve
+and, for a reduced wall target, the easier height. These inputs are never
+written to the plan. Recorded safety holds, trial history, station and
+vest constraints still apply. There is no adoption button or automatic
+action. Any future adoption requires separate owner approval.
+
+**More → Learning settings** or the review's settings button opens the
+same optional form. Save updates only shared preferences through the
+existing active-plan persistence and cloud sync path. Blank fields clear
+preferences. Zero is a valid cap. Available days can veto an incompatible
+schedule. Minutes and priority are descriptive preferences and do not
+override the Phase 5 catalog order. No settings change training targets.
+
+Run `node scripts/test-learning-review.mjs` after the 24 Phase 5 commands.
+It tests real report bindings, generated markup, dialog handlers using
+in-memory controls, legacy history, safety vetoes, one-slot comparisons,
+direct calibration and unchanged logs and engine outputs. The storage
+suite also tests edits, sync and rollover. The offline shell includes all
+review dependencies. These checks do not measure clinical effectiveness
+or validate the visual layout on an athlete's device.

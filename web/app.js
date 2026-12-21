@@ -314,7 +314,7 @@ function assessment(from=0,scroll=true){
  state.tests[from]={...state.tests[from],...Object.fromEntries(Object.entries(results).filter(([,v])=>!v.keep))};state.week=from;draft={...c}
  }else{
  if(!archiveCurrent())return
- state=normalizeState({c,...carryModels(state),...carryRecovery(state),singles:state.singles,boxSetup:state.boxSetup,week:1,checks:{},logs:{},tests:{1:results}})
+ state=normalizeState({c,...carryLearningPreferences(state),...carryModels(state),...carryRecovery(state),singles:state.singles,boxSetup:state.boxSetup,week:1,checks:{},logs:{},tests:{1:results}})
  }
  write(storage,{});go();toast('Program updated from your tests')
  }

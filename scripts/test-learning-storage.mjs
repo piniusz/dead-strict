@@ -1,3 +1,4 @@
+import { withPreferences } from '../web/learning-review.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { localDB } from './local-db.mjs'
@@ -9,7 +10,7 @@ const DB = localDB()
 const source = name => readFileSync('web/' + name + '.js', 'utf8')
 const settings = {
   priority: ['vertical-push'], sessionMinutes: 45, availableDays: 3,
-  jointCaps: { elbow: 12 }, weeks: { 1: { dose: { 'vertical-push': 8 } } }
+  planId: 'original', sessions: { '1-1': { patterns: ['vertical-push'] } }, jointCaps: { elbow: 12 }, weeks: { 1: { dose: { 'vertical-push': 8 } } }
 }
 
 function request(path, options = {}) {
@@ -33,6 +34,8 @@ const buildClient = new Function('localStorage', 'fetch', `
   function toast() {}
   ${localFunctions}
   ${cloudFunctions}
+  function schedule() {}
+  ${cloud.slice(cloud.indexOf('window.planChanged='),cloud.indexOf('window.blockOldTab='))}
   return { write, sync, localDoc }
 `)
 
@@ -60,8 +63,16 @@ const laptop = device(false)
 await laptop.sync()
 assert.deepEqual(laptop.localDoc(), expected)
 
-// New plan creation is separate from persistence. Pin the observed behavior
-// so later settings work must explicitly distinguish defaults from history.
+const edited=withPreferences(active,['vertical-pull','vertical-push'],{
+  sessionMinutes:'55',availableDays:'4',shoulder:'14.25',elbow:'0',wrist:'13'
+})
+assert.deepEqual(edited.learning.sessions,settings.sessions)
+assert.ok(laptop.write('active',edited))
+await laptop.sync()
+await phone.sync()
+assert.deepEqual(phone.localDoc().active.learning,edited.learning)
+assert.deepEqual(phone.localDoc().saved,expected.saved)
+
 const review = new Function(['engine', 'workouts', 'coach'].map(source).join('\n') + `
   return { defaults, prepareBlockReview }
 `)()
@@ -69,5 +80,14 @@ const plan = { ...active, c: review.defaults, week: 16, tests: {}, reviews: {} }
 const result = { tests: {}, reviews: {}, bw: 100, preview: { memory: {}, findings: [] } }
 const { archive, next } = review.prepareBlockReview(plan, 17, [], [], result, new Map())
 assert.deepEqual(archive.learning, settings)
-assert.equal(next.learning, undefined)
-console.log('Verified local and cross-device settings sync. Rollover retains settings only on the archive.')
+const {planId,sessions,weeks,...preferences}=settings
+assert.deepEqual(next.learning,preferences)
+next.learning.priority.push('dip')
+next.learning.jointCaps.elbow=1
+assert.deepEqual(archive.learning,settings)
+const legacy={...plan}
+delete legacy.learning
+assert.equal(review.prepareBlockReview(legacy,17,[],[],result,new Map()).next.learning,undefined)
+assert.ok(laptop.write('active',legacy))
+assert.equal(laptop.localDoc().active.learning,undefined)
+console.log('Verified local and cross-device settings sync. Rollover carries preferences without cycle history.')
