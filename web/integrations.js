@@ -1,9 +1,66 @@
 function feedbackRecord(x,fields,old={},resume=x.paused||old.resumed){
  const a={...fields,aux:!!x.auxId,loggedAt:old.loggedAt||new Date().toISOString(),updatedAt:new Date().toISOString(),easy:x.light||old.easy,resumed:resume,snapshot:old.snapshot||{focus:x.focus,testKey:x.testKey,boxSetup:x.boxSetup,rehab:x.rehab,step:x.step,returning:x.returning||resume,handHeight:x.handHeight,grip:x.grip,stage:x.stage,loadKg:x.loadKg,model:x.model,modification:x.modification,modified:!!(x.modification||x.light||resume),basis:x.basis||'',n:x.n,s:resume?1:x.s,r:resume?'easy set':x.r,rir:x.rir,note:resume?'Assisted return':x.note}}
+ if(!old.snapshot&&x.logSlot&&!resume)Object.assign(a.snapshot,x.logSlot)
  if(x.model&&x.model.kind!=='depth')a.modelValue=a.actualLoad
  return a
 }
+// Plan stages are goal progressions. x.stage is the block's programming
+// phase and would split a regular series every four weeks.
+const loggingStages={
+ wall:['wall-hspu','pike','partials','full'],
+ planche:['planche','lean','tuck','advanced-tuck','straddle'],
+ ninety:['ninety','wall','freestanding','assisted','full'],
+ dip:['dip','assisted','bodyweight','weighted'],
+ hand:['handstand','wall','heel-pulls','free'],
+ pullup:['pull-up','assisted','bodyweight','weighted'],
+ chin:['chin-up','assisted','bodyweight','weighted'],
+ lever:['front-lever','tuck','advanced-tuck','straddle','full'],
+ one:['one-arm-pull-up','two-arm','assisted','full']
+}
+function exerciseIdentity(s,id,x){
+ if(!x?.n||x.rehab||x.returning||x.paused||x.returnOnly||returnNames.includes(x.n)||
+    ['bridge','return'].includes(x.modification)||/^(Band wrist curl|Wrist flexion hold|Assisted band lowering)$/.test(x.n))return
+ const [week,day]=id.split('-').map(Number),c=s.c
+ const accessory=accessoryIndex.get(x.n)?.slot
+ const pull=classify(x.n)[0]==='Pull'||(c.push==='none'&&accessory==='delts')
+ const goal=pull?c.pull:c.push,stages=loggingStages[goal]
+ const level=pull?(s.pullStart&&s.pullStart<=week?3:c.q):c.p
+ const context=s.learning?.weeks?.[week]
+ if(elbowHold(s)==='all'||!stages?.[level]||pull&&(inReturn(s,week)||elbowHold(s)||context?.rehab||context?.returnToPull))return
+ const group=recoveryGroup(x.n)
+ if(group&&(returnStatus(s,group,week*10+day).mode||needsReentry(s,week,day,group)||
+    group==='pull'&&needsPullBridge(s,week,day)))return
+ const slot=(slotId,slotPurpose)=>({goalId:stages[0],stageId:stages[level],slotId,slotPurpose})
+ if(accessory)return slot(accessory+'-'+day,'accessory')
+ if(x.n==='Box HSPU'||x.n==='Deficit wall HSPU'){
+  // A graduated wall slot retains its original Box day.
+  return c.days===3&&day===1?slot('shallow','secondary-volume'):slot('deep','secondary-strength')
+ }
+ if(x.n==='Ring row')return slot('row-'+day,'secondary-volume')
+ if(x.n==='Two-arm pull-up')return slot('two-arm-'+day,'secondary-strength')
+ if(x.n==='Close-grip push-up')return slot('close-grip','secondary-volume')
+ if(supportDose(x.n))return slot(x.n.toLowerCase().replaceAll(' ','-')+'-'+day,'accessory')
+ if(pull){
+  if(goal==='lever'||goal==='one')return slot('skill','primary')
+  if(day===c.days-1)return slot('pull','primary')
+  return slot(c.days===3&&day===1?'pull-light':'pull-volume','secondary-volume')
+ }
+ if(goal==='dip')return day===0?slot('dip','primary'):slot('dip-volume','secondary-volume')
+ if(goal==='planche'&&((level>1&&x.n==='Planche lean')||x.n==='Pseudo planche push-up'))
+  return slot('support-'+day,'secondary-strength')
+ if(goal==='ninety'&&level>1){
+  if(x.n==='Bent-arm planche hold')return slot('support','secondary-volume')
+  if((level===2&&day!==0)||(level>2&&day===0))return slot('press','secondary-strength')
+ }
+ return slot(goal==='wall'?'wall':'skill','primary')
+}
 function saveExercise(s,id,a){
+ // Manual feedback and older Track drafts have no precomputed identity.
+ // Never infer an identity for an edit or a reviewed import.
+ if(!s.logs[id]&&!s.imported?.[id]&&!a.resumed&&a.snapshot&&!a.snapshot.slotId){
+  const identity=exerciseIdentity(s,id,a.snapshot)
+  if(identity)a={...a,snapshot:{...a.snapshot,...identity}}
+ }
  if(s.imported)delete s.imported[id]
  s.logs[id]=a
  s.checks[id]=a.complete==='yes'

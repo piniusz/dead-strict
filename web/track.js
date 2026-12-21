@@ -23,6 +23,7 @@ function trackItems(s,w,i){
  const d=sessionWeek(s,w)[i],cards=[]
  if(blockStart(w)!==activeStart(s)||s.readiness?.[w+'-'+i]==='rest')return cards
  function add(x,id,b){
+  if(id&&!b)x={...x,logSlot:exerciseIdentity(s,id,x)}
   const t=b?.t,a=b?.a,box=x.n==='Box HSPU'
   const wall=t?.name==='Wall HSPU partials'
   const depth=wall||x.model?.kind==='depth'||a?.wallSlot

@@ -330,7 +330,7 @@ the athlete's first block. Leave logging unchanged during the block.
 
 ## Approved roadmap and architecture
 
-Phases 1–5 are signed off on main at `50925f3`. Phase 6 is for audit only.
+Phases 1–6 are signed off on main at `00032c9`. Phase 7A is for audit only.
 Stop after each phase. The following
 contract describes future work as well as current audit criteria.
 
@@ -1006,3 +1006,33 @@ direct calibration and unchanged logs and engine outputs. The storage
 suite also tests edits, sync and rollover. The offline shell includes all
 review dependencies. These checks do not measure clinical effectiveness
 or validate the visual layout on an athlete's device.
+
+## Phase 7A — Slot identity on new workout snapshots
+
+Track and manual feedback record `goalId`, `stageId`, `slotId` and
+`slotPurpose` without any athlete input. Track captures the generated
+slot on a copy of the exercise. The shared save path resolves it for
+manual feedback and unfinished drafts from before this change. Editing
+a log or reviewing an import preserves its original identity, including
+an absent identity. No migration runs on load, sync, backup or rollover.
+
+The configured goal progression determines the stage. A block change,
+different load or new head target keeps the same binding. Moving from
+partials to full-ROM wall HSPUs changes `wall-hspu/partials` to
+`wall-hspu/full`. The primary slot stays `wall`. The three-day middle
+Box slot is `shallow` (secondary volume). Deep Box is `deep` (secondary
+strength), including Day 3 on a four-day split. A deficit wall exercise
+replacing Box retains that day's slot. Strength-day weighted pulls and
+first-day dips are primary. Lighter sessions have separate volume slots.
+Accessory IDs combine the programmed accessory role and zero-based day,
+so changing implements keeps the binding. Return and elbow exercises,
+assisted resumes and protected bridges establish no healthy slot.
+
+Run `node scripts/test-slot-stamping.mjs` to replay two blocks through both
+logging paths and compare the ledgers, fatigue reports and review decision.
+A valid identity lets Shadow Review evaluate candidates. Phase 5 still
+requires a consistent weekly schedule including set counts. The generated
+Wall and Box waves vary sets, so the replay reaches the selector and keeps
+the current program. Missing first-set RIR on accessory work is never
+filled from last-set RIR. No prescription, raw observation or safety
+decision changes.
