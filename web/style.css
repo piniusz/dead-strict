@@ -358,3 +358,7 @@ body[data-screen=baseline] main.wrap .hero h1{font-size:20px;margin:2px 0}
 #assessment{scroll-margin-top:68px}
 #assessment>.eyebrow{letter-spacing:.03em}
 #assessment .line button.primary{min-height:46px;margin:0;flex:1}
+
+#track .labLaunch button{color:var(--green);background:#e5f4ec;padding:7px 12px;min-height:38px;font-size:.88rem}
+.labStrip{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.82rem;color:#175d43;margin:6px 0}
+.labStrip span,#track .labStrip button{font-size:inherit;color:inherit;background:#e6f4ee;padding:6px 9px;border-radius:12px;font-variant-numeric:tabular-nums}

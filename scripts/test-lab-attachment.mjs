@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {compactLab,validLab,offerAttachment} from '../web/lab-attachment.js'
+import {compactLab,validLab,offerAttachment,labEntries} from '../web/lab-attachment.js'
 import {reviewModel,reviewHTML} from '../web/learning-review.js'
 import {fixture} from './shadow-fixture.mjs'
 import {outcomeLedger,fatigueReport} from './learning-node.mjs'
@@ -51,9 +51,18 @@ assert.deepEqual(buttons().map(b=>b.textContent),['Set 1','Set 2','Set 3'])
 tap(buttons()[1])
 assert.equal(writes,1)
 const saved=current.logs[id]
-assert.deepEqual(saved,{...log,lab:{...lab,recordedAt:saved.updatedAt},updatedAt:saved.updatedAt})
+assert.deepEqual(saved,{...log,labs:[{...lab,recordedAt:saved.updatedAt}],updatedAt:saved.updatedAt})
 assert.ok(!log.lab)
-assert.deepEqual(feedbackRecord({}, {notes:'edit'},saved).lab,saved.lab)
+assert.deepEqual(feedbackRecord({}, {notes:'edit'},saved).labs,saved.labs)
+const legacy={...log,lab}
+assert.deepEqual(labEntries(legacy),[lab])
+assert.deepEqual(feedbackRecord({}, {},legacy).lab,lab)
+const both={...legacy,labs:[{...lab,setIndex:3,video:'PRIVATE'},{...lab,paceLoss:25},null,{...lab,setIndex:1}]}
+assert.deepEqual(labEntries(both).map(l=>[l.setIndex,l.paceLoss]),[[1,50],[2,25],[3,50]])
+assert.doesNotMatch(JSON.stringify(labEntries(both)),/PRIVATE/)
+assert.deepEqual(feedbackRecord({}, {},both).labs,both.labs)
+assert.deepEqual(feedbackRecord({}, {},both).lab,lab)
+assert.equal(labEntries({labs:Array.from({length:45},(_,i)=>({...lab,setIndex:i+1}))}).length,40)
 assert.deepEqual(JSON.parse(JSON.stringify(current)),current)
 assert.doesNotMatch(JSON.stringify(current),/PRIVATE|video|blob:/)
 assert.deepEqual(plan(current,7),plan(original,7))
@@ -69,8 +78,22 @@ const pending=structuredClone(current)
 pending.logs[id].joints=''
 assert.match(review(pending).decision.reason,/pending morning/)
 assert.match(reviewHTML(review(pending)),/Form Lab/)
-pending.logs[id].lab.stallThird='<img src=x>'
+pending.logs[id].labs[0].stallThird='<img src=x>'
 assert.doesNotMatch(reviewHTML(review(pending)),/Form Lab|<img/)
 assert.ok(source('sw').includes("'/lab-attachment.js'"))
-assert.match(source('lab'),/offerAttachment\(q\('#labAttach'\),labSnapshot\)/)
+current.logs[id]=legacy
+assert.match(reviewHTML(review(current)),/Set 2.*50% pace loss/)
+tap(buttons({...scan,loss:24})[2])
+assert.ok(!current.logs[id].lab)
+assert.deepEqual(current.logs[id].labs.map(x=>x.setIndex),[2,3])
+tap(buttons({...scan,loss:18})[1])
+assert.deepEqual(current.logs[id].labs.map(x=>x.paceLoss),[18,24])
+current.logs[id].labs[1].recordedAt='2020-01-01T10:00:00Z'
+assert.match(reviewHTML(review(current)),/Set 2.*18% pace loss/)
+tap(buttons().find(b=>b.textContent==='Remove S2'))
+assert.deepEqual(current.logs[id].labs.map(x=>x.setIndex),[3])
+tap(buttons().find(b=>b.textContent==='Remove S3'))
+assert.ok(!current.logs[id].labs)
+assert.equal(current.logs[id].firstRir,log.firstRir)
+assert.equal(current.logs[id].lastRir,log.lastRir)
 console.log('Form Lab attachment passed — one tap, privacy, stale targets, raw RIR, evidence and safety')

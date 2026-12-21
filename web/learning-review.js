@@ -1,4 +1,4 @@
-import { validLab } from './lab-attachment.js'
+import { labEntries } from './lab-attachment.js'
 import { catalog } from './catalog.js'
 import { createLearningLayer } from './learn.js'
 import { shadowSwap } from './learning-shadow.js'
@@ -61,11 +61,11 @@ export function reviewModel(input,rules,date,answers={}) {
   const recent=periods.slice(-2), last=recent.at(-1)
   const rows=doses.flatMap(g=>g.records).filter(r=>r.week>=recent[0]?.start)
   const nextWeek=(last?.end??0)+1
-  const latest=rows.filter(r=>validLab(s.logs?.[r.key]?.lab))
-    .sort((a,b)=>String(b.date).localeCompare(String(a.date)) ||
-      Date.parse(s.logs[b.key].lab.recordedAt)-Date.parse(s.logs[a.key].lab.recordedAt))[0]
   const result={rows,recent,reports,nextWeek,decision:null}
-  if(latest)result.lab={id:latest.id,date:latest.date,metrics:s.logs[latest.key].lab}
+  for(const row of rows)for(const metrics of labEntries(s.logs?.[row.key])){
+    if(!result.lab || Date.parse(metrics.recordedAt)>Date.parse(result.lab.metrics.recordedAt))
+      result.lab={id:row.id,date:row.date,metrics}
+  }
   const keep=reason=>({...result,decision:{status:'keep',reason,proposal:null}})
   if(!last || !rows.length) return keep('No completed training blocks.')
   const c=s.c

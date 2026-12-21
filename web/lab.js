@@ -1,6 +1,6 @@
 import {diagnose,pressJoints,recommendation,predict,report,eligible,match,readDiary,saveDiary} from './lab-study.js'
 import {step,detect,assess,strictSet} from './lab-motion.js'
-import {offerAttachment} from './lab-attachment.js'
+import {offerAttachment,filmMode,completedLabs,labEntries,studyDefaults} from './lab-attachment.js'
 
 // The clip and diary stay local. Only an explicit tap saves workout metrics.
 const root=document.querySelector('#formLab')
@@ -11,6 +11,10 @@ const fileIcon=icon('M3 6h7l2 2h9v12H3z M3 11h18')
 const playIcon=icon('M6 4v16l13-8z')
 const lock=icon('M5 10h14v11H5z M8 10V7a4 4 0 1 1 8 0v3 M12 14v3')
 root.innerHTML=`
+ <div id="labWorkout" hidden>
+  <div><button type="button" class="btn" data-do="back">← Back to Track</button><small></small></div>
+  <div id="labRest" hidden></div>
+ </div>
  <div class="labTitle"><h1>Form Lab</h1><span>Beta</span><button id="labClear" class="btn" hidden>Clear clip</button></div>
  <div id="labIntro">
   <div class="labBanner">
@@ -122,7 +126,32 @@ function release(){
  warn()
  draw()
 }
+let attached=false,selection=new WeakMap()
+function launchFromTrack(card,date,bw){
+ if(job)return
+ const defaults=studyDefaults(card,date,bw)
+ if(!defaults)return
+ if(url&&attached)clear()
+ // Preserve both the clip and its original setup until the athlete uses or clears it.
+ if(url)return
+ mode.value=defaults.mode
+ mode.dispatchEvent(new Event('change'))
+ q('#studyIntent').value='work'
+ q('#studyDate').value=defaults.date
+ q('#studyBw').value=defaults.bw
+ q('#studyLoad').value=defaults.load
+ q('#studyDepth').value=defaults.depth
+ q('#studyVariation').value=defaults.variation
+ q('#studySymptoms').checked=defaults.symptoms
+ historyLab()
+ q('#labSetup').scrollIntoView({block:'start'})
+}
+function attachedScan(){
+ attached=true
+ if(rating!==null)commitStudy(true)
+}
 function clear(){
+ attached=false
  release()
  ready=false
  const old=url
@@ -144,9 +173,13 @@ q('#labCamera').onchange=q('#labFile').onchange=e=>{
  url=URL.createObjectURL(file)
  labKey=''
  historyChoice=''
- q('#studyDate').value=todayLab()
- q('#studySymptoms').checked=false
- q('#studyIntent').value='work'
+ const active=workoutLabContext()
+ if(active)q('#studyDate').value=active.date
+ else{
+  q('#studyDate').value=todayLab()
+  q('#studySymptoms').checked=false
+  q('#studyIntent').value='work'
+ }
  const source=url
  clipKey(file).then(key=>{
   if(source!==url)return
@@ -428,6 +461,13 @@ function renderResults(){
  <div><strong>${timeLost}</strong>${loss<0?'Pace gain':'Pace loss'}</div></div>
  <p>${end} ${basis}</p>${maxBox}
  ${waiting?'<p class="labPoseNote">'+(q('#labPose').checked?(poseNote.startsWith('Joint tracking unavailable')?'Joint tracking failed to load. Re-scan online to check hip drive.':'Keep both hips and shoulders visible. Try a brighter diagonal view.'):'Re-scan with joint tracking enabled to check hip drive.')+'</p>':''}
+ <div class="labRate"><h3>Effort check</h3><p id="labBlindHint" hidden>Track RIR is blank. Rate this set blind before revealing.</p>
+ <p>${!estimate?'No reliable estimate for these settings and strict reps.':showRir?'Experimental estimate · '+estimate.join('–')+' RIR (low confidence).':'Estimate hidden until you rate or reveal.'}</p>
+ ${learning}<strong>Your strict RIR${count?' after rep '+count:''}</strong>
+ <div class="labVotes">${['0','1','2','3','4','5+'].map(r=>`<button data-rir-lab="${r}" aria-pressed="${rating===r}">${r}</button>`).join('')}</div>
+ ${estimate&&!showRir?'<button class="btn wide" id="labReveal">Reveal estimate</button>':''}
+ <p>${rating==null?'Optional · How many more reps could you do with the same form?':estimate?(parseInt(rating)>=estimate[0]&&parseInt(rating)<=estimate[1]?'Within the estimated range.':'Outside the estimate. Trust your own assessment.'):'Attaching saves this rating to your device diary only.'}</p></div>
+ <div id="labAttach"></div>
  <div class="labRate" id="labVerdict">
   <div class="labBar"><strong>Rep ${selected+1} · ${reps[selected].start.toFixed(1)}–${sec(reps[selected].end)}</strong><button data-replay="${selected}">Replay</button></div>
   <span class="labCall ${tone(labels[selected])}">${labels[selected]}</span>
@@ -443,13 +483,7 @@ function renderResults(){
    <span>${i+1}${calls[i].grinder?" •":""}</span><span class="labMeter"><i style="width:${100*r.up/max}%"></i><b>${sec(r.up)}</b></span><span>${sec(r.down)}</span><span><b class="labCall ${tone(labels[i])}">${labels[i]}</b>${playIcon}</span></button>`).join('')}
  </div>
  <p class="labPoseNote">A dot marks a grinder. Tap a rep to see its sticking region and joint angles. Verdicts are provisional. ${pull()?'A rear view may hide hip drive and chin clearance.':'Motion alone cannot verify depth or lockout.'}</p>
- <div class="labRate"><h3>Effort check</h3>
- <p>${!estimate?'No reliable estimate for these settings and strict reps.':showRir?'Experimental estimate · '+estimate.join('–')+' RIR (low confidence).':'Rate the set before revealing the estimate for a blind comparison.'}</p>
- ${learning}<strong>Your strict RIR${count?' after rep '+count:''}</strong>
- <div class="labVotes">${['0','1','2','3','4','5+'].map(r=>`<button data-rir-lab="${r}" aria-pressed="${rating===r}">${r}</button>`).join('')}</div>
- ${estimate&&!showRir?'<button class="btn wide" id="labReveal">Reveal estimate</button>':''}
- <p>${rating==null?'Optional · How many more reps could you do with the same form?':estimate?(parseInt(rating)>=estimate[0]&&parseInt(rating)<=estimate[1]?'Within the estimated range.':'Outside the estimate. Trust your own assessment.'):'Your rating is for this comparison only.'}</p></div>
- ${save}<div id="labAttach"></div><details class="labExplain"><summary>How this was measured</summary>
+ ${save}<details class="labExplain"><summary>How this was measured</summary>
  <p>${hz.toFixed(1)} samples/s · Automatic verdicts use only visible motion. Saved results include your corrections. Re-scanning starts a fresh analysis.</p>
  <p>Motion trails show moving patches of the image. We pair ${pull()?'up then down':'down then up'} strokes and select the strongest continuous series. Pauses between strokes are excluded from ascent and descent times. Setup, partial reps or camera movement can distort the count.</p>
  <p>The strict run stops at the first unclear, questionable or assisted rep. Pace loss uses 1 − first ascent time / last strict ascent time, assuming equal distance. This is a timing comparison. Actual depth, speed in m/s and strict form are unverified.</p>
@@ -460,7 +494,10 @@ function renderResults(){
  <p>A travel change over 20% from the median of the first three available reps or a sudden ascent time drop over 22% after rep 2 prompts review. ${pull()?'Pulls need visible hips and shoulders. Early hip rise alone is questionable. Combined with a sudden speed-up or knee drive it suggests assistance. We look for two consecutive samples with hips rising over 3% of frame height relative to shoulders and knee drive over 4% relative to hips.':''}</p>
  </details>
  ${poseNote?'<p class="labPoseNote">'+poseNote+'</p>':''}`
- offerAttachment(q('#labAttach'),labSnapshot)
+ offerAttachment(q('#labAttach'),labSnapshot,undefined,undefined,{
+  active:workoutLabContext(),onAttach:attachedScan,selection,
+  nudge:blank=>{q('#labBlindHint').hidden=!blank||showRir||!estimate}
+ })
 }
 q('#labResults').onclick=e=>{
  const b=e.target.closest('button')
@@ -470,6 +507,7 @@ q('#labResults').onclick=e=>{
  if(b.id==='labReveal')reveal=true
  if(b.dataset.replay!==undefined)return replay(+b.dataset.replay)
  if(b.dataset.mark){
+  attached=false
   labWrite=''
   const before=strictSet(reps,rows,summary,marks).count
   marks[selected]=b.dataset.mark==='Auto'?null:b.dataset.mark
@@ -580,6 +618,8 @@ function historyLab(){
  <p>Saved only in this browser. Export before clearing site data or changing phones.</p>`
 }
 function freshStudy(){
+ selection=new WeakMap()
+ attached=false
  labSnapshot=null;labSeen=false;labBlind=false;labWrite=''
 }
 function describeLab(strict){
@@ -610,17 +650,24 @@ function describeLab(strict){
  return {repDetails,maxBox,estimate:prediction.range,learning:
   '<p>'+prediction.source+' · '+prediction.n+' nearby ratings on '+prediction.days+' days.</p>'+
   (rating==null?'':'<p>'+(eligible(labSnapshot)?'Eligible for personal learning.':'History only. Learning requires a blind rating of 0–4 on a full clean set of 3+ reps. Avoid deliberate tempo and symptom-limited sets.')+'</p>'),
-  save:'<button class="primary wide" id="studySave" '+(!log||!labKey?'disabled':'')+'>'+(previous?'Update saved result':'Save result on this device')+'</button><p role="status">'+(!labKey?'Clip ID unavailable. This scan cannot be saved.':labWrite)+'</p>'}
+  save:'<button class="btn wide" id="studySave" '+(!log||!labKey?'disabled':'')+'>'+(previous?'Update saved result':'Save result on this device')+'</button><p role="status">'+(!labKey?'Clip ID unavailable. This scan cannot be saved.':labWrite)+'</p>'}
 }
-function commitStudy(){
- if(!labSnapshot?.id)return
+function commitStudy(auto=false){
+ if(!labSnapshot?.id){
+  if(auto)toast('Summary attached. Clip ID unavailable for the local diary.')
+  return
+ }
  const log=readDiary()
- if(!log)return warn('Cannot read history. No changes made.')
+ if(!log)return auto?toast('Summary attached. Cannot read the local diary.'):warn('Cannot read history. No changes made.')
  const old=log.find(x=>x.id===labKey)
- if(old&&!confirm('Replace the saved analysis for this clip?'))return
+ if(!auto&&old&&!confirm('Replace the saved analysis for this clip?'))return
  const item={...labSnapshot,saved:Date.now()}
- if(!saveDiary([...log.filter(x=>x.id!==labKey),item]))return warn('Could not save. Storage may be full.')
- labWrite='Saved. Your training plan is unchanged.'
- historyLab();renderResults()
+ if(!saveDiary([...log.filter(x=>x.id!==labKey),item]))return auto?
+  toast('Summary attached. Local diary could not be saved.'):warn('Could not save. Storage may be full.')
+ labWrite='Saved to the local diary.'
+ historyLab()
+ if(!auto)renderResults()
 }
 labFields()
+// Small bridge for the classic Track script. Never expose a clip or the diary.
+globalThis.trackLab={filmMode,completedLabs,labEntries,launch:launchFromTrack,busy:()=>!!job}

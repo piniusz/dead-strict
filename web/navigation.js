@@ -28,6 +28,7 @@ function initNavigation(){
 function navigateTo(view,push=true){
  screenName=Object.hasOwn(destinations,view)?view:'train'
  if(push&&location.hash!=='#'+screenName)history.pushState(null,'','#'+screenName)
+ trackLabPage(screenName==='lab')
  if(screenName==='lab')paintScreen()
  else if(screenName==='train'&&!$('#program').children.length){screenName='more';paintScreen();toast('Select at least one goal first')}
  else if($('#review')||($('#assessment')&&(state.tests||hasWork()||state.legacy)))render()

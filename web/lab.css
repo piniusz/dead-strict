@@ -120,3 +120,17 @@
 
 #labAttach .labVotes{flex-wrap:wrap}
 #labAttach button{min-width:60px}
+#labWorkout{position:sticky;top:0;z-index:5;background:#173c32;color:#fff;border-radius:16px;padding:8px 10px;margin-bottom:12px;box-shadow:0 3px 12px #1634261a}
+#labWorkout div:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:5px}
+#labWorkout button{background:#ffffff18;color:white;border:0;padding:7px 10px;min-height:40px;font-size:.88rem;white-space:nowrap}
+#labWorkout small{text-align:right;line-height:1.2}
+#labRest{margin-top:5px}
+#labRest b{color:#d4fc86;white-space:nowrap}
+#labRest.late b{color:#ffcb98}
+#labWorkout:not([hidden])~#labGrid #labSetup{scroll-margin-top:125px}
+#labAttach:not(:empty){padding:14px;background:#eef8f1;border:1px solid #bedbca;border-radius:16px;margin:12px 0}
+#labAttach p{font-size:.9rem;margin:6px 0}
+#labAttach p:empty,#labAttach .labVotes:empty{display:none}
+#labAttach .labActive{margin-bottom:8px}
+#labBlindHint{color:#146b4e;font-weight:bold}
+@media(min-width:761px){#labWorkout:not([hidden])~#labGrid #labViewer{top:120px}}

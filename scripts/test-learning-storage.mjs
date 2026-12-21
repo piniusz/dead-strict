@@ -51,7 +51,7 @@ function device(dirty) {
 }
 
 const lab=compactLab({count:2,mode:'pull',loss:20,reps:[{up:.8},{up:1}],prediction:{range:[1,3]}},2)
-const logs={'1-1-0':{snapshot:{n:'Weighted pull-up',s:2},actual:'4,4',firstRir:'2',lastRir:'1',lab}}
+const logs={'1-1-0':{snapshot:{n:'Weighted pull-up',s:2},actual:'4,4',firstRir:'2',lastRir:'1',lab,labs:[{...lab,setIndex:1},lab]}}
 const active = { c: { kg: 100 }, checks: {}, logs, week: 1, learning: settings }
 const saved = [{ title: 'Archived plan', state: { ...active, learning: { sessionMinutes: 60 } } }]
 const expected = {

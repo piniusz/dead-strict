@@ -17,12 +17,19 @@ sets means three in the first loading week, four in the second and five
 in the third. Confirm the next block keeps that pattern and those training
 days before considering a swap. Every week must fit the joint limits.
 
-To add video evidence, log the workout and scan the working set in
-**Form Lab** with the matching exercise and date. Under **Attach Form Lab
-summary**, tap the filmed set number. A new attachment replaces the old
-summary for that exercise log. The video and personal diary stay on this
-device. Attached metrics sync with the workout. Skip this step for any
-unfilmed set.
+During Track, check off the filmed set and tap **Form Lab** on the
+exercise card. Rest continues during analysis. Rate your effort before
+revealing the estimate if you want a blind comparison. The latest
+completed set is selected. Check the set number, then attach and return
+to Track. Tap a summary to remove it. Only checked rows save when you
+finish the workout.
+
+To attach later, scan a working set with the matching date and exercise.
+A checkmark marks an existing summary. Replacing it leaves the other
+sets intact. Video stays on the device. Attaching a rated scan also saves
+its local diary entry. An unrated scan needs an explicit diary save.
+Only the compact summaries sync with the workout. Canceling a workout
+discards its draft attachments and leaves the separate diary alone.
 
 Shadow Review shows the latest attached evidence. A slow ascent or stall
 is a cue to review the clip. The lab estimate is experimental. Keep your
@@ -77,6 +84,7 @@ node scripts/test-shadow.mjs
 node scripts/test-learning-review.mjs
 node scripts/test-slot-stamping.mjs
 node scripts/test-lab-attachment.mjs
+node scripts/test-mid-workout-lab.mjs
 ```
 
 The 17-case runner preserves the review scenarios from 7d2e393. Loaded examples now specify a synthetic verified station, and the positive deload control supplies measured depth and a confirmed setup. The additional coaching tests check missing evidence, actual recovery decisions, the station and grip holds, peak preparation, a new cycle, return-stage limits, the floor-to-deficit transition and assistance volume. All values in these tests are fictional.

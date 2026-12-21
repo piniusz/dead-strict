@@ -1068,12 +1068,17 @@ joint limits still block the review.
 
 ### Optional workout attachment
 
-In Form Lab results, a tap on a filmed set stores one summary under
-`logs[id].lab`. The current cycle, exercise family and workout date
-must match a working-set scan. Set buttons use the logged sets, falling
-back to the target count only when completion was confirmed without
-individual reps. A later attachment replaces the summary on that exercise
-log. A stale selection or failed write leaves the previous log intact.
+New attachments use `logs[id].labs`, with up to 40 summaries sorted by
+one-based set number. `labEntries(log)` reads this array and the v38
+`log.lab` field. A valid array entry wins a duplicate set number. A new
+attachment replaces only the selected set. Existing logs need no migration.
+
+In Track, the draft row owns `row.lab`. Finish numbers only completed
+rows in their final order. Undoing a check keeps the summary available
+for rechecking. Removing the row drops it. Launching Form Lab keeps the
+rest clock running and the active workout takes priority over saved logs
+with the same exercise and date. Ratings are optional. Attaching a rated
+clip saves the local diary entry separately, never a Track RIR field.
 
 - `ascentTimes` holds up to 100 positive, finite ascent durations in
   seconds from the strict prefix. A zero-length run cannot be attached.
@@ -1089,12 +1094,13 @@ log. A stale selection or failed write leaves the previous log intact.
 
 Only these fields cross from the scan into the log. Video, clip IDs,
 frames, coordinates, names and the private diary stay on the device.
-The summary uses normal plan storage, sync and JSON backup. Editing
-feedback preserves it and rollover archives it with the original logs.
+Summaries use normal plan storage, sync and JSON backup. Editing
+feedback preserves them and rollover archives them with the original logs.
 Shadow Review displays the most recent valid summary in its evidence
 window. Decisions, capacity, fatigue, safety and prescriptions never
 use it. Older records need no migration.
 
 Run `node scripts/test-shadow.mjs`, `node scripts/test-slot-stamping.mjs`,
-`node scripts/test-lab-attachment.mjs` and, after building,
+`node scripts/test-lab-attachment.mjs`, `node scripts/test-mid-workout-lab.mjs`
+and, after building,
 `node scripts/test-learning-storage.mjs` for focused verification.
