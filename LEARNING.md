@@ -737,7 +737,9 @@ request format. Only supply the observation adapter's output or controlled
 synthetic fixtures. The API trusts that boundary. It accepts no prior
 prediction as a reference. Use actual same-base regular observations
 including secondary slots. Match support, grip, hand height, signed depth,
-vest and explicit fixed target. Slot and stage remain specific to the
+vest and explicit fixed target, with the wall shift described below.
+For Box, a missing target and −depth denote the same deficit. Reject
+inconsistent targets even if both records share the error. Slot and stage remain specific to the
 destination. Untagged regular history can supply a direct reference only
 when physical fields match. Missing equipment or physical confirmation
 can produce a hold. Pressdown direct calibration is outside these two
@@ -747,7 +749,11 @@ metadata. No data are backfilled to make a movement eligible.
 Use observations strictly before the request, at most 112 days old. Require
 a direct reference within 21 days, spread at most two reps when known and
 for weighted work capacity within two reps of the requested reps plus
-reserve. HSPU bodyweight must be within 1 kg of current weight. Group
+reserve. Only a continuing trial can extend the 21-day limit to 35 days.
+It requires an eligible target within the last seven days and within 28
+days of the latest direct reference. Add 0.25 reps² of reference variance
+per day beyond 21. A fresh trial still needs a recent regular observation.
+HSPU bodyweight must be within 1 kg of current weight. Group
 regular series independently. Rank by age in weeks, RIR variance, posterior
 SD relative to prior SD and half the weighted capacity mismatch. Lower wins.
 Return the reference key and date. Missing reliable evidence yields the
@@ -757,7 +763,9 @@ or reps. Confirm an easy initial setup separately.
 ### Estimator
 
 Pair each target date newest first to the nearest unused regular date
-within three days, once per date per side. Both must be observed. Common
+within seven days, once per date per side. After matching concurrent
+work, repeat with remaining dates up to 28 days apart to bridge a deload
+or a replaced slot. Both sides must be observed. Common
 strength gains cancel through contemporaneous differences or ratios.
 This is a local approximation, not causal transfer inference. Fast changes
 between paired days, persistent RIR bias and unreported support changes
@@ -766,7 +774,10 @@ can still bias results. An unmatched target cannot update the relationship.
 Use Gaussian prior precision plus the sum of independent pair precisions.
 The mean is the precision-weighted mean including the prior. Pair variance
 adds each side's 0.5 plus squared entering spread (unknown SD 1.5 reps),
-plus 0.25 per day apart. Weighted pairs divide variance by 30 squared.
+plus 0.25 reps² per day apart and a further 0.5 reps² per day beyond
+seven. A 28-day gap adds 17.5 reps² versus 1 for a Monday/Friday pair.
+Adjacent blocks cannot fully distinguish strength drift from variation
+effects. Weighted pairs divide variance by 30 squared.
 The returned SD is model uncertainty, not an empirically calibrated
 confidence interval. No regular spread is assigned to the variation.
 
@@ -777,12 +788,18 @@ confidence interval. No regular spread is assigned to the variation.
   estimate is exactly (BW + added) × k minus current BW. Subtract the
   uncertainty buffer, enforce the station ceiling and round down to the
   available increment. Below bodyweight, request assistance calibration.
-- Box and wall use a rep offset with prior mean −2 and SD 2 at fixed
+- Box variations use a rep offset with prior mean −2 and SD 2 at fixed
   difficulty. Raw capacity is first reps plus first RIR. Subtract regular
   capacity from target capacity for each pair. The initial rep count uses
   current reference capacity plus posterior offset minus desired reserve
   and buffer, rounded down, capped at requested reps. Never change depth
   or vest here. Below one rep, request easier setup calibration.
+- Wall reduced range uses a difficulty shift. Only a strictly higher
+  head target qualifies, with unchanged hand height and other support.
+  An explicit wall target must equal the logged depth. Group regular
+  depths separately and learn the raw capacity difference for that
+  specific depth pair. Start with zero bonus and SD 1.5 reps. No cm-to-rep
+  conversion is assumed. Apply the same reserve and rounding as Box.
 - Both buffers use 1.5 times the combined posterior and reference SD,
   converting reference variance to ratio units for weighted work and
   scaling back by system load. HSPU starts without a pair reserve one
@@ -800,8 +817,11 @@ and next-morning follow-up. No set or correction is applied automatically.
 
 adjustFirstSet requires the actual approved load (zero for unweighted work),
 clean reps, explicit pain-free feedback, RIR and confirmed setup. Use the
-lower of the reserve gap and total capacity gap. Shortfalls reduce by up to
-three reps or increments. Surplus of at least two allows one rep or one
+lower of the reserve gap and total capacity gap. Unweighted shortfalls reduce by up to
+three reps. For weighted misses, multiply actual system load by
+(30 + min(actual reps, prescribed reps) + RIR) / (30 + prescribed reps +
+reserve), subtract BW and round down to the equipment step. Extra reps
+cannot cancel a reserve miss. Hold when assistance would be needed. Surplus of at least two allows one rep or one
 increment, capped at both 2.5 kg and 2% of actual total load. Treat 5+ as
 five. Retain the measured first set, calibration and adjustedAfterSet1
 in the result. It cannot itself seed another adjustment. Mixed work remains
@@ -816,7 +836,13 @@ Run the 21 Phase 4A checks followed by both commands below.
 
 Each seed runs 200 synthetic athletes per axis. The first two exposures
 have a two-rep learning lag. Reference strength rises weekly by 1.5 kg or
-0.25 reps. Individual bias and independent noise perturb reported capacity.
+0.25 reps. Each side has its own persistent bias within ±0.5 reps and
+independent noise. Target spread stays unknown for six exposures including
+two familiarization sessions, then uses a synthetic SD of 0.6. The regular
+reference is established. Replay the same draws with four-day gaps and
+deloads (seven pairs), then weeks 9–11 regular and 13–14 replacement
+(two pairs, unknown target spread). These replays measure relationship
+error. Start excess is measured on the weekly one-day schedule.
 Known k spans 0.85–0.98 and offsets span −4 to 0 reps. Compare prior,
 three-pair and eleven-pair mean absolute errors. Check missing and protected
 fallbacks, first-set bounds and excess above true capacity at target reserve.
@@ -830,12 +856,12 @@ rep buffer and expanded baseline coverage to 8–13 reps. At eight reps the
 stricter rule can defer all starts. Do not compare the two cohorts as an
 isolated treatment effect.
 
-| Seed | Axis | Prior MAE | Three pairs | Eleven pairs | Cold numeric / deferred | Cold excess count |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| 13 | k | 0.0434 | 0.0130 | 0.0082 | 156 / 44 | 0 |
-| 13 | reps | 0.9989 | 0.4878 | 0.3222 | 131 / 69 | 0 |
-| 91381 | k | 0.0429 | 0.0112 | 0.0075 | 153 / 47 | 0 |
-| 91381 | reps | 0.8993 | 0.4258 | 0.3179 | 133 / 67 | 0 |
+| Seed | Axis | Prior MAE | Three pairs | Eleven pairs | Four-day split MAE | Replacement MAE | Cold numeric / deferred | Cold excess count |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 13 | k | 0.0414 | 0.0124 | 0.0095 | 0.0104 | 0.0201 | 151 / 49 | 0 |
+| 13 | reps | 0.9859 | 0.4668 | 0.3743 | 0.4061 | 0.6886 | 133 / 67 | 0 |
+| 91381 | k | 0.0389 | 0.0133 | 0.0097 | 0.0100 | 0.0215 | 149 / 51 | 0 |
+| 91381 | reps | 1.1107 | 0.4670 | 0.3963 | 0.4120 | 0.8137 | 131 / 69 | 0 |
 
 All 400 missing/protected cases per axis per seed deferred. No late
 overshoot occurred in these runs. Deferred starts are excluded from

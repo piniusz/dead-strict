@@ -66,12 +66,28 @@ function allowed(q,item) {
   return false
 }
 
+function compatible(q,item,r) {
+  const a=q.physical, b=r.physical
+  if (!b) return false
+  if (item.baseId==='box-hspu' || item.calibration==='difficulty-shift') {
+    const wall=item.calibration==='difficulty-shift'
+    const valid=p=>Number.isFinite(p.depth) && (p.targetCm==null || p.targetCm===(wall?p.depth:-p.depth))
+    if (!valid(a) || !valid(b)) return false
+    if (wall && !r.variationId) {
+      if (b.depth>=a.depth || b.depth < -a.handHeight || (b.depth<0 && !(b.depth>=-q.safety.wallLimit))) return false
+    } else if (b.depth!==a.depth) return false
+    return ['support','grip','handHeight','vest'].every(k=>(a[k]??null)===(b[k]??null))
+  }
+  return axes.every(k=>(a[k]??null)===(b[k]??null))
+}
+
 function eligible(q,item,r) {
+  if (!r) return false
   const age=days(q.date,r.date)
-  if (!r || r.source!=='observed' || r.healthy!==true || r.familiarization!==false ||
+  if (r.source!=='observed' || r.healthy!==true || r.familiarization!==false ||
       r.protected || r.adjustedAfterSet1 || r.id!==item.baseId || !validDate(r.date) ||
       age<=0 || age>112 || !positive(r.raw) || !positive(r.bw) ||
-      !r.physical || !axes.every(k=>(r.physical[k]??null)===(q.physical[k]??null))) return false
+      !compatible(q,item,r)) return false
   if (weighted(item) ? !Number.isFinite(r.added)||r.added<0 : Math.abs(q.bw-r.bw)>1) return false
   if (r.slot?.valid===false || r.slot?.execution && JSON.stringify(r.slot.execution)!==
       JSON.stringify(r.variationId ? item.execution : item.reference.execution)) return false
@@ -87,19 +103,24 @@ const variance = r => 0.5+(Number.isFinite(r.spread)?r.spread**2:2.25)
 const total = r => (r.bw+r.added)*(30+r.raw)
 function relation(item,prior,refs,targets) {
   let precision=1/prior.sd**2, sum=prior.mean*precision, pairs=0
-  const used=new Set()
-  for (const t of targets) {
-    // Match to the closest actual regular exposure, once per date per side.
-    const ref=refs.filter(r=>!used.has(r.date) && Math.abs(days(t.date,r.date))<=3)
-      .sort((a,b)=>Math.abs(days(t.date,a.date))-Math.abs(days(t.date,b.date)))[0]
-    if (!ref) continue
-    used.add(ref.date)
-    const value=weighted(item)?total(t)/total(ref):t.raw-ref.raw
-    const noise=(variance(t)+variance(ref)+0.25*Math.abs(days(t.date,ref.date))) *
-      (weighted(item)?1/30**2:1)
-    precision+=1/noise
-    sum+=value/noise
-    pairs++
+  const used=new Set(), paired=new Set()
+  // Reserve concurrent observations before bridging a deload or substitution.
+  for (const window of [7,28]) {
+    for (const t of targets) {
+      if (paired.has(t.date)) continue
+      const ref=refs.filter(r=>!used.has(r.date) && Math.abs(days(t.date,r.date))<=window)
+        .sort((a,b)=>Math.abs(days(t.date,a.date))-Math.abs(days(t.date,b.date)))[0]
+      if (!ref) continue
+      paired.add(t.date)
+      used.add(ref.date)
+      const value=weighted(item)?total(t)/total(ref):t.raw-ref.raw
+      const gap=Math.abs(days(t.date,ref.date))
+      const noise=(variance(t)+variance(ref)+0.25*gap+0.5*Math.max(0,gap-7)) *
+        (weighted(item)?1/30**2:1)
+      precision+=1/noise
+      sum+=value/noise
+      pairs++
+    }
   }
   return { mean:sum/precision, sd:Math.sqrt(1/precision), pairs }
 }
@@ -112,10 +133,12 @@ export function estimateStart(q,evidence) {
   const item=candidate(q)
   if (!allowed(q,item)) return hold('Safety or setup not confirmed')
   const ratio=weighted(item)
-  const prior=ratio?{mean:0.88,sd:0.08}:{mean:-2,sd:2}
+  const shift=item.calibration==='difficulty-shift'
+  const prior=ratio?{mean:0.88,sd:0.08}:shift?{mean:0,sd:1.5}:{mean:-2,sd:2}
   const groups=new Map(), targets=[]
   for (const r of evidence.filter(r=>eligible(q,item,r)).sort((a,b)=>b.date.localeCompare(a.date))) {
-    const key=r.series ?? r.slot?.slotId ?? 'regular'
+    const series=r.series ?? r.slot?.slotId ?? 'regular'
+    const key=shift?JSON.stringify([series,r.physical.depth]):series
     if (!groups.has(key)) groups.set(key,[])
     const list=r.variationId?targets:groups.get(key)
     if (!list.some(x=>x.date===r.date)) list.push(r)
@@ -123,7 +146,10 @@ export function estimateStart(q,evidence) {
   const choices=[]
   for (const refs of groups.values()) {
     const ref=refs[0]
-    if (!ref || days(q.date,ref.date)>21 || ref.spread>2 ||
+    if (!ref) continue
+    const age=days(q.date,ref.date)
+    const continuing=targets.some(t=>days(q.date,t.date)<=7 && Math.abs(days(t.date,ref.date))<=28)
+    if (age>(continuing?35:21) || ref.spread>2 ||
         ratio && Math.abs(ref.raw-q.reps-q.reserve)>2) continue
     const posterior=relation(item,prior,refs,targets)
     const score=days(q.date,ref.date)/7+variance(ref)+posterior.sd/prior.sd+
@@ -135,8 +161,9 @@ export function estimateStart(q,evidence) {
   const {ref,posterior}=choice
   const base={ status:'review', setupKey:setupKey(q), requiresApproval:true, calibration:true, morningCheck:true,
     reference:{ key:ref.key, date:ref.date, slotId:ref.slot?.slotId }, prior, posterior,
-    variationId:item.id, method:ratio?'total-system-load':'rep-offset' }
-  const uncertainty=Math.sqrt(posterior.sd**2+variance(ref)*(ratio?1/900:1))
+    variationId:item.id, method:item.calibration }
+  const referenceVariance=variance(ref)+0.25*Math.max(0,days(q.date,ref.date)-21)
+  const uncertainty=Math.sqrt(posterior.sd**2+referenceVariance*(ratio?1/900:1))
   const buffer=1.5*uncertainty
   if (ratio) {
     // Translate the observed system load to the requested rep capacity first.
@@ -171,15 +198,19 @@ export function adjustFirstSet(q,start,feedback) {
         Math.abs(actual/q.increment-Math.round(actual/q.increment))>1e-8 :
         actual!==(q.physical.vest??0))) return hold('Confirm actual first-set setup and load')
   const gap=Math.min(feedback.reps+rir-prescribed-q.reserve,rir-q.reserve)
-  const step=gap<0?Math.max(-3,gap):gap>=2?1:0
   const next={status:'review', calibration:true, requiresApproval:true, morningCheck:true,
     firstSet:{reps:feedback.reps, rir:feedback.rir, added:actual}, reps:prescribed, added:actual}
   if (weighted(item)) {
-    const up=step>0 && q.increment>Math.min(2.5,0.02*(q.bw+actual))?0:step
-    next.added+=up*q.increment
-    if (up>0 && q.bw+next.added>q.safety.stationKg) next.added=actual
-    if (next.added<0 || q.bw+next.added>q.safety.stationKg) return hold('Equipment or assistance required')
-  } else next.reps+=step
+    const system=q.bw+actual
+    if (gap<0) {
+      // Extra reps must never turn a missed reserve into a load increase.
+      const capacity=Math.min(feedback.reps,prescribed)+rir
+      const reduced=system*(30+capacity)/(30+prescribed+q.reserve)-q.bw
+      next.added=Math.floor(reduced/q.increment)*q.increment
+    } else if (gap>=2 && q.increment<=Math.min(2.5,0.02*system) &&
+               system+q.increment<=q.safety.stationKg) next.added+=q.increment
+    if (!Number.isFinite(next.added) || next.added<0 || q.bw+next.added>q.safety.stationKg) return hold('Equipment or assistance required')
+  } else next.reps+=gap<0?Math.max(-3,gap):gap>=2?1:0
   if (next.reps<1) return hold('Use an easier setup')
   next.adjustedAfterSet1=next.added!==actual || next.reps!==prescribed
   return next
