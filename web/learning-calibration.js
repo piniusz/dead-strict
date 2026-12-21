@@ -48,15 +48,22 @@ export function calibrationEvidence(doses, reports) {
   return out
 }
 
+export function calibrationCleared(s) {
+  if (!s) return false
+  if (s.cleared!==true || s.normal!==true || s.jointsOK!==true || s.scheduleOK!==true ||
+      s.equipmentOK!==true || s.exposureOK!==true || s.protected!==false || s.rehab!==false ||
+      s.paused || s.unusual || s.worse || s.discomfort>0 || s.returning ||
+      s.elbowHold || s.deload || s.cramming || s.morningPending) return false
+  return true
+}
+
 function allowed(q,item) {
   const s=q?.safety, p=q?.physical
   if (!item || !s || !p || !validDate(q.date) || !positive(q.bw) ||
       !Number.isInteger(q.reps) || q.reps<1 || !Number.isInteger(q.reserve) || q.reserve<2 ||
       !q.slot?.goalId || !q.slot.stageId || !q.slot.slotId || !item.eligibleSlots.includes(q.slot.slotPurpose)) return false
-  if (s.cleared!==true || s.normal!==true || s.jointsOK!==true || s.scheduleOK!==true ||
-      s.equipmentOK!==true || s.exposureOK!==true || s.protected!==false || s.rehab!==false ||
-      s.paused || s.unusual || s.worse || s.discomfort>0 || s.returning ||
-      s.elbowHold || s.deload || s.cramming || s.morningPending) return false
+  if (!calibrationCleared(s)) return false
+  if (item.calibration==='direct-calibration') return s.cableAvailable===true
   if (weighted(item)) return positive(q.increment) && positive(s.stationKg) && q.bw<=s.stationKg &&
     (item.baseId==='dip' ? !!p.support : !!p.grip)
   if (item.baseId==='box-hspu') return !!p.support && Number.isFinite(p.depth) && p.depth>=0 &&
@@ -132,6 +139,10 @@ function fallback(q,prior,reason) {
 export function estimateStart(q,evidence) {
   const item=candidate(q)
   if (!allowed(q,item)) return hold('Safety or setup not confirmed')
+  if (item.calibration==='direct-calibration') {
+    return {...fallback(q,null,'Direct cable calibration required'), method:item.calibration,
+      instruction:'Approve an easy cable load separately. Check elbow response tomorrow.'}
+  }
   const ratio=weighted(item)
   const shift=item.calibration==='difficulty-shift'
   const prior=ratio?{mean:0.88,sd:0.08}:shift?{mean:0,sd:1.5}:{mean:-2,sd:2}
@@ -184,7 +195,7 @@ export function estimateStart(q,evidence) {
 
 export function adjustFirstSet(q,start,feedback) {
   const item=candidate(q)
-  if (!allowed(q,item) || !['review','calibrate'].includes(start?.status) || start.setupKey!==setupKey(q) || !feedback ||
+  if (!allowed(q,item) || item.calibration==='direct-calibration' || !['review','calibrate'].includes(start?.status) || start.setupKey!==setupKey(q) || !feedback ||
       feedback.clean!==true || feedback.discomfort!==0 || feedback.unusual || feedback.worse ||
       !Number.isInteger(feedback.reps) || feedback.reps<1) return hold('Review safety or first set')
   const rir=feedback.rir==='5+'?5:/^[0-5]$/.test(String(feedback.rir))?Number(feedback.rir):null

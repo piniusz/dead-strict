@@ -331,7 +331,7 @@ the athlete's first block. Leave logging unchanged during the block.
 
 ## Approved roadmap and architecture
 
-Phases 1–4A are signed off on main at `b6f1525`. Phase 4B is for audit only.
+Phases 1–4B are signed off on main at `6f29ba7`. Phase 5 is for audit only.
 Stop after each phase. The following
 contract describes future work as well as current audit criteria.
 
@@ -867,3 +867,96 @@ All 400 missing/protected cases per axis per seed deferred. No late
 overshoot occurred in these runs. Deferred starts are excluded from
 overshoot counts. This experiment does not validate strength transfer,
 injury prevention, or the effectiveness of an alternative training plan.
+
+## Phase 5 — offline shadow proposals
+
+Run `node scripts/test-shadow.mjs` after the 23 Phase 4B commands. The
+scenarios exercise actual dose, outcome, fatigue and calibration reports.
+No app entry point imports the selector. No history, slot, workout or
+prescription is changed. The selector returns keep with a reason and a
+null proposal, or shadow with exactly one proposal for independent review.
+
+### Review boundary and inputs
+
+Call `shadowSwap(layer, plan, review)` from `web/learning-shadow.js`.
+Use the pure learning interface exported by `scripts/learning-node.mjs`
+and a single chronological plan prefix. See `scripts/test-shadow.mjs`
+for a complete fixture. A review supplies the following information.
+
+- The date and bodyweight for the proposed start, and nextWeek (9 or 13).
+  Two adjacent complete four-week periods in this plan must precede it.
+  Do not cross a stage graduation or cycle rollover. The last loading
+  work must be within 21 days. Never include future observations.
+- Phase 4B safety clearance, including the applicable equipment limits,
+  plus recovered, symptomsClear and fixedSchedule explicitly true and
+  overBudget explicitly false. The caller must check the actual upcoming
+  schedule, all safety holds and symptom history. Missing clearance blocks
+  the review. fixedSchedule confirms the same weekly set allocation and
+  training days, with other weekly exposures unchanged.
+- Program-wide trial state. Require active false, exitReviewed true
+  (including when there was no prior trial) and cooldownBlocks zero.
+  The caller owns this state. Review after one block, stop for symptoms
+  or a safety hold, and leave at least one full block before a new trial.
+  Two clean regular comparison blocks are still needed to select again.
+- Options identify an existing goal, stage, slot and purpose via slot,
+  a catalog variationId, equipmentConfirmed, reps and reserve, plus
+  increment for weighted work or targetCm for reduced range. Confirm the
+  cable separately with safety.cableAvailable. The optional stickingPoint
+  is only an annotation after selection. No new workout field is needed.
+
+### Selection rules and limitations
+
+1. Safety and recovery have priority. Pending checks, pauses, symptom
+   flags, return or rehab, high strain, reserve drops, reductions,
+   disrupted training and unknown or exceeded budgets veto selection.
+   Check recorded weekly overrides through the proposed block. A
+   protected return cannot unlock pulling via a calibration fallback.
+2. Keep productive primary work. Require one explicitly tagged primary
+   for that goal and stage, never a primary destination. A plateau requires
+   both absolute period slopes below 0.5 reps per four weeks and a change
+   in mean reference capacity below 0.5 reps in magnitude. Growth requires
+   slopes of at least 0.5 in both periods without a lower second mean.
+   These are conservative screening choices for audit, not fitted thresholds.
+3. Investigate flags, setup drift, possible fatigue, or known RIR spread
+   above 1.5 reps first. Unknown spread cannot establish accuracy. Require
+   full loading-week coverage, fixed days and sets, standard work, matched
+   series and clean observations. Do not infer slots from untagged history.
+   Prior variation, familiarization or calibration work cannot establish
+   the regular comparison. Its costs still count.
+4. If the shallower Box progressed while the deep Box and wall stalled,
+   test a bottom pause on the deep slot. If all Box work progressed while
+   wall stalled, test an easier wall target in an eligible Box slot.
+   Otherwise a flat secondary and primary with no progressing peer may
+   justify a same-base catalog modifier. Weighted work must match the
+   primary base. A pressing plateau can also support a cable pressdown
+   pause when the recorded clean first-set reps, reserve and load were
+   constant throughout both blocks. Accessories have no main-lift slope.
+   Cable calibration is direct only. Phase 4B returns calibrate with no
+   numeric prior and defers automatic set-one calculations.
+5. Break ties by catalog order then historical slot order. No second
+   choice after a targeted safety rejection. The proposal includes the
+   evidence, hypothesis, starting review or calibration fallback, parameter
+   SD when available, familiarization, next-morning check and exit rule.
+   A single trial cannot establish causal transfer.
+
+### Weekly exposure replay
+
+For each of the latest three loading weeks, use the whole program's
+shoulder, elbow and wrist totals. Subtract the outgoing slot's observed
+joint units times its catalog weights. Add the same number of sets times
+the candidate's weights scaled to plan bodyweight. Use system load for
+weighted lifts and Box, bodyweight for wall, and implement kg for cable.
+Budget at the latest outgoing load for weighted and cable work, the fixed
+vest for Box and zero added kg for wall. Reject a numeric start above the
+ceiling. A fallback must stay under the same ceiling and requires separate
+approval. Recheck before any adjustment or schedule change.
+
+Require finite caps on all three joints for a swap, even though descriptive
+ledgers allow partial budgets. Use next-block weekly overrides by joint
+over plan defaults. Reject unknown loads or any week over cap before or
+after substitution. For example, three unweighted Box sets at baseline
+bodyweight contribute 2.25 wrist units. Wall contributes 3. A weekly
+total of 7.5 would become 8.25 and breach a cap of 8. Exposure weights
+are bookkeeping estimates. They do not measure tendon force or validate
+injury prevention. No UI, opt-in workflow, volume experiment or transfer
+estimator is included here.
