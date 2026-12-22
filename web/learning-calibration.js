@@ -1,5 +1,6 @@
 // Phase 4B. Pure offline analysis. No plan, slot or log writes.
 import { variationCatalog, executionModifiers } from './learning-variations.js'
+import { variationPrior } from './learning-priors.js'
 
 const regular = JSON.stringify(executionModifiers())
 const days = (a,b) => (Date.parse(a)-Date.parse(b))/86400000
@@ -145,7 +146,7 @@ export function estimateStart(q,evidence) {
   }
   const ratio=weighted(item)
   const shift=item.calibration==='difficulty-shift'
-  const prior=ratio?{mean:0.88,sd:0.08}:shift?{mean:0,sd:1.5}:{mean:-2,sd:2}
+  const prior=variationPrior(item)
   const groups=new Map(), targets=[]
   for (const r of evidence.filter(r=>eligible(q,item,r)).sort((a,b)=>b.date.localeCompare(a.date))) {
     const series=r.series ?? r.slot?.slotId ?? 'regular'
