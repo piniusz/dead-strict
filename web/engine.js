@@ -111,11 +111,41 @@ function assessmentSignals(a){
  const recovery=highSymptoms(a)||a.joints==='worse'?'pause':!a.joints?'pending':+a.discomfort>0?'monitor':'ok'
  return {performance:a.complete,technique:a.form,effort,recovery,gap}
 }
-function verdict(a){
+// A skipped set is not a failed attempt. Keep complete=no for adherence.
+function missedWork(a){
+ if(a?.complete!=='no'||a.form!=='yes'||+a.discomfort>0||a.resumed||a.snapshot?.rehab||a.snapshot?.returning)return ''
+ const sets=+a.snapshot?.s,target=parseInt(a.snapshot?.r)
+ if(!(sets>0&&target>0)||a.stopReason==='Failed')return ''
+ const reps=String(a.actual||'').trim().split(/[, ]+/).slice(0,sets).map(Number)
+ if(!a.actual?.trim()||reps.some(n=>!Number.isInteger(n)||n<=0))return ''
+ const deficit=reps.reduce((sum,n)=>sum+Math.max(0,target-n),0)
+ if(deficit>1&&!(deficit===2&&sets*target>=20))return ''
+ if(reps.length<sets&&a.stopReason!=='Fatigue')return 'Hold'
+ return deficit||a.stopReason==='Fatigue'?'Repeat':''
+}
+// Resolve from history so editing a prior workout also corrects the streak.
+function previousMiss(s,id,a){
+ if(!s||!id||recovery(parseInt(id)))return false
+ const suffix=id.slice(id.indexOf('-'))
+ for(let w=parseInt(id)-1;w>0;w--){
+  const prior=s.logs[w+suffix]
+  if(!prior||recovery(w))continue
+  if(prior.snapshot?.n!==a.snapshot.n||prior.snapshot?.testKey!==a.snapshot.testKey||prior.joints==='worse'||highSymptoms(prior))return false
+  const result=missedWork(prior)
+  if(result!=='Hold')return result==='Repeat'
+ }
+ return false
+}
+function verdict(a,s,id){
  if(!a)return 'Unlogged'
  const z=assessmentSignals(a)
  if(z.recovery==='pause')return 'Pause'
- if(z.technique==='no'||z.performance==='no')return 'Reduce'
+ if(z.technique==='no')return 'Reduce'
+ if(z.performance==='no'){
+  const result=missedWork(a)
+  if(!result||result==='Repeat'&&previousMiss(s,id,a))return 'Reduce'
+  return z.recovery==='pending'?'Morning check':result
+ }
  if(z.recovery==='pending')return 'Morning check'
  return z.recovery==='monitor'||z.effort==='hard'?'Repeat':'Progress'
 }
@@ -194,7 +224,7 @@ function priorPlan(state,w){
  }
  continue
  }
- last=verdict(a)
+ last=verdict(a,state,n+'-'+track)
  if(!recovery(n)||last!=='Progress')blocked=last!=='Progress'
  projected=false
  if(last==='Pause'){paused=true;level=0;reduce=true;streak=0;continue}
@@ -233,7 +263,7 @@ function priorPlan(state,w){
  const entry=logs[id]
  if(entry?.snapshot)Object.assign(x,entry.snapshot)
  x.projected=!entry&&!easy&&!paused&&!blocked&&!reduce&&(projected||conditioning)
- x.testKey=key;x.id=id;x.paused=paused&&!entry;x.steps=fixed?[[2,5]]:steps;x.status=entry?verdict(entry):paused?'Pause':reduce?'Easier variation':last==='Repeat'?'Repeat':last==='Morning check'?'Awaiting recovery':''
+ x.testKey=key;x.id=id;x.paused=paused&&!entry;x.steps=fixed?[[2,5]]:steps;x.status=entry?verdict(entry,state,id):paused?'Pause':reduce?'Easier variation':last==='Hold'?'Hold':last==='Repeat'?'Repeat':last==='Morning check'?'Awaiting recovery':''
  return x
  }).filter(Boolean)
  d.time=Math.ceil((6+d.list.reduce((t,x)=>t+(x.s?x.s*(x.rest+.6)-x.rest:x.paused||x.untested?0:6),0))/5)*5
@@ -351,7 +381,7 @@ function historyFor(s,t,from,until){
  const rows=[]
  for(let n=from;n<until;n++)for(const tr of t.tracks){
  const a=s.logs[n+'-'+tr]
- if(a&&!(a.snapshot?.rehab&&isWeightedPull({n:t.name})))rows.push({n,tr,a,v:verdict(a)})
+ if(a&&!(a.snapshot?.rehab&&isWeightedPull({n:t.name})))rows.push({n,tr,a,v:verdict(a,s,n+'-'+tr)})
  }
  return rows
 }
@@ -376,7 +406,7 @@ function reviewEvidence(s,t,from,start=Math.max(1,from-4)){
  // on that track. A pending check or an unresolved pause always survives.
  const unresolved=records.filter(r=>new Set(clean.filter(z=>z.tr===r.tr&&z.n>r.n).map(z=>z.n)).size<2)
  const failed=unresolved.some(r=>r.v==='Reduce'&&!work.some(z=>z.tr===r.tr&&z.n>r.n&&wasReduced(z.a)&&z.v==='Progress'))
- const slow=path.mode==='return'||needsReentry(s,from,0,recoveryGroup(t.name))||isWeightedPull({n:t.name})&&needsPullBridge(s,from,0)||unresolved.some(r=>r.v==='Repeat'||(!recovery(r.n)&&reduced(r)&&!wasReduced(r.a)))
+ const slow=path.mode==='return'||needsReentry(s,from,0,recoveryGroup(t.name))||isWeightedPull({n:t.name})&&needsPullBridge(s,from,0)||unresolved.some(r=>r.v==='Repeat'||r.v==='Hold'||(!recovery(r.n)&&reduced(r)&&!wasReduced(r.a)))
  const shared=isWeightedPull({n:t.name})
  const exposure=!shared||[t.tracks[0],t.tracks.at(-1)].every(tr=>clean.some(r=>r.tr===tr))
  const good=exposure&&new Set(clean.map(r=>r.n)).size>=2&&last.every(r=>r.v==='Progress')&&!pending&&!failed&&!slow&&!pause
@@ -543,7 +573,7 @@ function basePlan(s,w,forecast=false){
  }
  missingWeek=0
  completedLevel=level
- last=verdict(a)
+ last=verdict(a,s,n+'-'+x.track)
  projected=preview
  held=last!=='Progress'||a.easy||a.resumed
  if(last==='Reduce'||last==='Pause'){reduce=true;level=0}
@@ -569,7 +599,7 @@ function basePlan(s,w,forecast=false){
  if(paused&&returnStatus(s,recoveryGroup(t.name),w*10+i).event){paused=false;x.paused=false}
  if(paused||off){x.s=0;x.r=paused?'Hold':'Rest';x.note=paused?'Skip until comfortable and cleared to resume.':'Recovery day';x.rest=0;x.basis='';if(off)x.untested=true}
  x.projected=!entry&&projected
- x.status=entry?verdict(entry):paused?'Pause':reduce?'Easier variation':last==='Repeat'?'Repeat':last==='Morning check'?'Awaiting recovery':''
+ x.status=entry?verdict(entry,s,x.id):paused?'Pause':reduce?'Easier variation':last==='Hold'?'Hold':last==='Repeat'?'Repeat':last==='Morning check'?'Awaiting recovery':''
  x.stage=stage;x.reason=rule?.reason||''
  x.missingWeek=missingWeek
  if(missingWeek&&!entry&&!deload&&!paused&&!off&&!reduce)x.status='Held · W'+missingWeek+' unlogged'
@@ -710,7 +740,7 @@ function fourthChoice(s,t){
  if(!test||test.skip)return pick('Skip',0,'No active benchmark.')
  if(e.pause)return pick('Pause',3,'Symptoms worsened. Leave this movement out until cleared to resume.')
  if(e.pending)return pick('Hold',5,'Finish recovery checks and review imported work before deciding.')
- const work=historyFor(s,t,9,12),bad=new Set(work.filter(r=>setback(r.a)).map(r=>r.n))
+ const work=historyFor(s,t,9,12),bad=new Set(work.filter(r=>setback(r.a,r.v)).map(r=>r.n))
  if(bad.size>=2)return pick('Condition',3,'Training needed adjustment in '+bad.size+' different weeks. Use controlled, assisted work with extra reserve.')
  if(e.failed)return pick('Reduce',5,'A missed target or form break calls for an easier return before rebuilding.')
  if(!e.good)return pick('Hold',5,e.slow?'A slower or modified session calls for a conservative start.':'Need two clean weeks and all required exposures. Start conservatively and earn increases with logged work.')
@@ -770,7 +800,7 @@ function classify(n=''){
 function facts(s,start,end=start+3){
  return Object.entries(s.logs||{}).filter(([id])=>parseInt(id)>=start&&parseInt(id)<=end).map(([id,a])=>{
   const [w,i,j]=id.split('-').map(Number),n=a.snapshot?.n||'', [pattern,group,joints]=classify(n)
-  const v=verdict(a),flag=setback(a)
+  const v=verdict(a,s,id),flag=setback(a,v)
   return {id,a,w,i,j,day:w+'-'+i,n,pattern,group,joints,v,flag,track:i+'-'+j,location:a.location||'',pain:+a.discomfort||0}
  }).sort((a,b)=>a.w-b.w||a.i-b.i||a.j-b.j)
 }
@@ -860,7 +890,7 @@ function applyActions(s,w,days){
     if(log?.snapshot){
      Object.assign(x,log.snapshot)
      if(implementLoad(x))x.note=x.note.replace(' · Bodyweight',' · Set weight')
-     x.status=verdict(log)
+     x.status=verdict(log,s,id)
     }
     const earlier=Object.entries(s.logs||{}).filter(([k,a])=>a.aux&&(a.snapshot?.n===x.n||slot&&accessoryIndex.get(a.snapshot?.n)?.slot===slot)&&(+k.split('-')[0]*10+(+k.split('-')[1])<w*10+i)).sort(([k],[m])=>k.localeCompare(m,'en',{numeric:true}))
     let paused=false
@@ -1110,6 +1140,7 @@ function observationReason(a,w){
  if(a.joints!=='ok'||+a.discomfort>0)return 'Joint feedback'
  if(a.form!=='yes'||((a.slow!=='no'||a.speed==='Slower')&&!a.cleanFirst))return 'Form or speed'
  if(!['yes','no'].includes(a.complete))return 'Missing outcome'
+ if(missedWork(a))return 'Incomplete prescription'
  if(!a.standardSet)return 'Setup or assistance unconfirmed'
  if(!a.actual?.trim()||a.firstRir==null||a.firstRir===''||!Number.isInteger(+a.firstRir)||+a.firstRir<0||+a.firstRir>4)return 'Missing first set or RIR'
  if(a.modelValue==null||a.modelValue===''||!Number.isFinite(+a.modelValue)||+a.modelValue<0)return 'Missing load or depth'
@@ -1253,14 +1284,18 @@ function recommendModel(s,t,a,x,w,i,reservation={}){
  const conflicts=!!policy&&(s.c.fixedVest&&direction!==0||changedSetup&&direction>0)
  const priorTrack=previous.filter(r=>r.tr===x.track).at(-1)
  const missing=priorTrack&&priorTrack.n>=(a.week||1)&&(!last||last.id!==priorTrack.n+'-'+priorTrack.tr)&&!recovery(priorTrack.n)
- const blocked=x.modification||conflicts||x.missingWeek&&direction>0||missing&&direction>0||previous.some(r=>!r.a.joints)||previous.slice(-1).some(r=>r.v!=='Progress'||r.a.easy||r.a.resumed)||
+ const repeatDose=priorTrack&&priorTrack.n>=blockStart(w)&&missedWork(priorTrack.a)&&priorTrack.v!=='Reduce'
+ const blocked=repeatDose||x.modification||conflicts||x.missingWeek&&direction>0||missing&&direction>0||previous.some(r=>!r.a.joints)||previous.slice(-1).some(r=>r.v!=='Progress'||r.a.easy||r.a.resumed)||
   Object.keys(s.imported||{}).some(k=>parseInt(k)<=w&&t.tracks.includes(k.split('-').slice(1).join('-')))||s.checks?.[x.id]||s.imported?.[x.id]||
   (s.interventions||[]).some(r=>r.from<=w&&w<=r.until&&before>r.after&&actionMatches(x,r))
  const ok=!blocked&&next<=cap&&next>=floor&&predicted>=low+rir&&(!pull||!!a.grip)
  const applied=!!settings.enabled&&ok&&w>=(settings.from||1)
  if(applied&&policy&&next>origin)reservation.used=true
  const protect=!x.modification&&!depth&&!!settings.enabled&&w>=(settings.from||1)&&!applied&&!s.checks?.[x.id]&&!s.imported?.[x.id]&&last&&(origin<prescribed||policy&&origin>prescribed&&changedSetup&&priorTrack?.v==='Progress'&&origin<=cap&&!missing)
- const target=applied?next:protect?origin:prescribed
+ const priorDose=repeatDose&&priorTrack.a.snapshot
+ const keep=priorDose?.model?.key===spec.key&&!x.modification&&priorDose.model.next>=floor&&priorDose.model.next<=cap
+ const target=keep?priorDose.model.next:applied?next:protect?origin:prescribed
+ if(keep){x.r=priorDose.r;x.s=priorDose.s;x.rir=priorDose.rir}
  const forecast=+(capacity+(origin-target)/rate).toFixed(1)
  const format=v=>spec.partial?Math.abs(v)+' cm head target':depth?v+' cm deficit':'+'+v+' kg'
  const estimate=+(Math.max(floor,Math.min(spec.partial?0:depth?60:200,ideal))).toFixed(2)
@@ -1272,7 +1307,7 @@ function recommendModel(s,t,a,x,w,i,reservation={}){
   x.rir=rir
   x.steps=x.steps.map(([n,r])=>[n,Math.min(reps,Math.max(low,+r))])
  }
- if(applied||protect){
+ if(keep||applied||protect){
   if(depth)x.note=x.note.replace(/^[\d.]+ cm (head target|deficit)/,format(target))
   else if(pull)x.note=x.note.replace(/\+[\d.]+ kg|Bodyweight/,target?format(target):'Bodyweight')
   else x.note=boxNote(t,target)
@@ -1388,8 +1423,8 @@ function protectExercise(x,path){
  }
 }
 function wasReduced(a){return ['reduced','bridge'].includes(a.snapshot?.modification)}
-function setback(a){
- return ['Pause','Reduce','Repeat'].includes(verdict(a))||!!(a.easy&&!wasReduced(a)&&!a.snapshot?.returning&&a.snapshot?.modification!=='easy')&&a.snapshot?.modification!=='deload'
+function setback(a,v=verdict(a)){
+ return ['Pause','Reduce'].includes(v)||v==='Repeat'&&!missedWork(a)||!!(a.easy&&!wasReduced(a)&&!a.snapshot?.returning&&a.snapshot?.modification!=='easy')&&a.snapshot?.modification!=='deload'
 }
 function targetGrip(c){return c.pull==='chin'?'Underhand fixed bar':'Overhand fixed bar'}
 function safeGrip(g){return ['Overhand fixed bar','Underhand fixed bar','Neutral handles','Rings'].includes(g)?g:'Grip unconfirmed'}

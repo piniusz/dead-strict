@@ -109,7 +109,7 @@ function dayHTML(d,i,w,print=false){
  const practice=j>=d.list.length
  let id=[w,i,j].join('-'),done=state.checks[id],entry=state.logs?.[id]
  let locked=practice||previewing(state,w)||x.untested||state.readiness?.[w+'-'+i]==='rest'
- let log=(x.id||x.auxId)&&!print&&!locked?'<button class="log" data-log="'+id+'">'+(entry?verdictLabel(entry)+' · Edit log':x.paused?'Review pause':state.imported?.[id]?'Review synced sets':(x.status?x.status+' · ':'')+(x.rehab?'Log return work':x.auxId?'Log accessory':'Log exercise'))+'</button>':''
+ let log=(x.id||x.auxId)&&!print&&!locked?'<button class="log" data-log="'+id+'">'+(entry?verdictLabel(entry,state,id)+' · Edit log':x.paused?'Review pause':state.imported?.[id]?'Review synced sets':(x.status?x.status+' · ':'')+(x.rehab?'Log return work':x.auxId?'Log accessory':'Log exercise'))+'</button>':''
  return '<div class="row '+(done&&!print?'done':'')+'"><div class="movement">'+(print||x.paused||locked?'':'<button class="tick" aria-label="Complete '+x.n+'" aria-pressed="'+!!done+'" data-tick="'+id+'">'+(done?ic('check',16):'')+'</button>')+'<div><b class="exname">'+x.n+'</b><span class="detail">'+esc(!print&&x.note===elbowCheck?'No pulls or curls. Follow clinician guidance. If comfortable, bend and straighten 3 times without weight. Stay pain-free. Stop for elbow or shoulder pain. If worse tomorrow, skip and seek advice.':x.note)+'</span>'+(x.n==='Box HSPU'&&x.boxSetup?'<span class="detail">'+esc(x.boxSetup)+'</span>':'')+sessionBasis(x,print)+(state.tests&&x.id&&x.steps&&x.s&&!print?'<button class="explain" data-explain="'+id+'">Why this target?</button>':'')+log+'</div></div><div class="dose">'+(x.s?(String(x.r).includes('/')?'':x.s+' × '):'')+x.r+'</div><div>'+x.rir+'</div><div>'+(x.rest?x.rest+' min':'–')+'</div></div>'
  }).join('')
  return '<details class="day" '+(openDays.includes(i)||print?'open':'')+'><summary><div class="date">'+d.day.toUpperCase()+'</div><div><h3>'+d.title+'</h3><div class="meta">'+(d.count??d.list.length)+' '+((d.count??d.list.length)===1?'exercise':'exercises')+'<b></b>'+ic('clock',14)+' ~'+d.time+' min</div></div>'+ic('down')+'</summary>'+(!print&&state.tests&&!previewing(state,w)?trackButton(d,w,i)+readinessBar(w,i):'')+(d.benchmarks||[]).map(b=>benchmarkCard(b,w,print)).join('')+(rows?'<div class="row heading"><div>Exercise</div><div>Sets × reps</div><div>RIR</div><div>Rest</div></div>':'')+rows+sessionCue(d,print)+'</details>'
@@ -218,6 +218,7 @@ function feedback(id){
  function collect(){
   const data=Object.fromEntries(new FormData(form))
   const count=data.actual.trim()?data.actual.trim().split(/[, ]+/).length:resume?1:x.s
+  if(count<x.s&&old.stopReason)data.stopReason=old.stopReason
   if(fields.firstRir){
    const single=count===1&&(!conflicting||fields.firstRir.value!==originalRir)
    fields.lastRir.closest('label').hidden=single
@@ -228,10 +229,10 @@ function feedback(id){
  }
  form.querySelector('[name=actual]').oninput=preview
  function preview(){
- const a=collect(),v=verdict(a)
+ const a=collect(),v=verdict(a,state,id)
 
- const messages={Pause:'Skip this movement. Review symptoms before resuming.',Reduce:'Use less work and an easier variation.',Repeat:'Repeat the target with steady speed.','Morning check':'Come back tomorrow to confirm recovery.',Progress:recovery(w)||w>=13?'Recovery logged. Reassess after this block.':'Clean session. Check the next target after saving.'}
- let msg=verdictLabel(a)+' · '+messages[v]
+ const messages={Hold:'Keep the same target without progression.',Pause:'Skip this movement. Review symptoms before resuming.',Reduce:'Use less work and an easier variation.',Repeat:'Repeat the target with steady speed.','Morning check':'Come back tomorrow to confirm recovery.',Progress:recovery(w)||w>=13?'Recovery logged. Reassess after this block.':'Clean session. Check the next target after saving.'}
+ let msg=verdictLabel(a,state,id)+' · '+messages[v]
  const signal=assessmentSignals(a)
  if(signal.gap!=null)msg+=' Last set · '+(signal.gap>0?'+':'')+signal.gap+' RIR versus target.'
  if(signal.effort==='easy'&&v==='Progress')msg+=' Extra reserve. Check the setup and follow the planned progression.'

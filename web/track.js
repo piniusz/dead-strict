@@ -60,6 +60,7 @@ function trackFeedback(c,date){
  const mixed=rows.some(r=>r.value!==first.value)
  const complete=rows.length>=x.s&&rows.slice(0,x.s).every(r=>r.reps>=c.target)
  const a={workoutDate:date,actual:rows.map(r=>r.reps).join(', '),complete:complete?'yes':'no',joints:'',form:f.form?'no':'yes',speed:f.slow?'Slower':'Similar',slow:f.slow?'yes':'no',lastRir:f.last||'',location:f.pain?f.location:'',sticking:f.stick?f.point||'':'',notes:[f.changed&&f.note,mixed&&'Per set · '+rows.map(r=>r.value).join(', ')+' '+c.unit].filter(Boolean).join(' · ')}
+ if(rows.length<x.s&&f.stop)a.stopReason=f.stop
  if(c.depth)a.modelValue=String(first.value)
  else a.actualLoad=mixed&&x.slot?'':String(first.value)
  if(x.slot)a.loadStep=String(c.step)
@@ -269,6 +270,7 @@ function trackCard(c,i){
   if(completed&&detail){
    if(!single&&(rows.at(-1).done||completed<rows.length&&f.early))feedback+=chips('last','Last-set RIR',rir)
    else if(!single||rows.length>1)feedback+=trackBtn('toggle:early',f.early?'Continue sets':'Ended early?',!!f.early)
+   if(completed<x.s&&(f.early||rows.at(-1).done||rows.length<x.s))feedback+=chips('stop','Skipped sets · defaults to hold',['Time','Interrupted','Fatigue','Failed'])
    feedback+='<div class="tflex">'+trackBtn('clean','Clean & standard ✓',!['slow','form','changed','pain','stick'].some(k=>f[k]))+toggle('slow','Slower / grind')+toggle('form','Form break')+toggle('changed','Changed setup')+toggle('pain','Joint pain')+toggle('stick','Sticking point')+'</div>'
    if(f.slow&&x.model)feedback+='<label class="field"><input type="checkbox" data-field="cleanFirst" '+(f.cleanFirst?'checked':'')+'>First set was clean and at normal speed</label>'
    if(f.changed)feedback+='<label>Setup or support<input maxlength="120" data-field="note" value="'+esc(f.note||'')+'" placeholder="Depth, load or assistance"></label>'
@@ -646,12 +648,13 @@ window.addEventListener('DOMContentLoaded',()=>{
  }
 })
 
-function verdictLabel(a){
- const v=verdict(a),z=assessmentSignals(a)
+function verdictLabel(a,s,id){
+ const v=verdict(a,s,id),z=assessmentSignals(a)
  const reason={
   Progress:'Target met with steady form and recovery',
   Reduce:z.technique==='no'?'Form or range broke down':'Target missed',
-  Repeat:z.recovery==='monitor'?'Monitor joint discomfort':a.slow==='yes'||a.speed==='Slower'?'Reps slowed down':'Less reserve than planned',
+  Hold:'Interrupted · keep the same target',
+  Repeat:missedWork(a)?'Short of target · repeat the dose':z.recovery==='monitor'?'Monitor joint discomfort':a.slow==='yes'||a.speed==='Slower'?'Reps slowed down':'Less reserve than planned',
   Pause:'Stop related work and review symptoms',
   'Morning check':'Recovery still pending'
  }
@@ -692,7 +695,7 @@ function workoutSummary(d){
   if(!sets.length)return ''
   const a=state.logs[c.id]
   return '<div class="recap"><b>'+esc(c.x.n)+'</b>'+recapSets(state,c,sets)+labStrip(globalThis.trackLab?.labEntries(a),c,a)+
-   (a?'<p>'+verdictLabel(a)+'</p>':'')+'</div>'
+   (a?'<p>'+verdictLabel(a,state,c.id)+'</p>':'')+'</div>'
  }).join('')
  let preview='Review your block before the next session.'
  for(let w=d.w;w<=blockStart(d.w)+3;w++){
