@@ -284,10 +284,20 @@ function trackCard(c,i){
 }
 function screenToggle(on){
  const unavailable=on&&wakeUnavailable
- const label=unavailable?'Keep screen on unavailable · Display timeout is automatic':'Keep screen on'
- return '<button type="button" class="wakeToggle'+(unavailable?' unavailable':on?' selected':'')+'" data-do="wake" aria-pressed="'+!!on+'" aria-label="'+label+'" title="'+label+'">'+
+ const label=unavailable?'Keep screen on · Not available':'Keep screen on'
+ return '<button type="button" class="wakeToggle'+(unavailable?' unavailable':on?' selected':'')+'" data-do="wake" aria-pressed="'+(!!on&&!unavailable)+'" aria-label="'+label+'" title="'+label+'">'+
   '<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="2.5" y="3.5" width="19" height="13" rx="2.5"/><path d="M12 17v3M8 20.5h8"/>'+
-  (unavailable?'<path d="M12 6.5v4m0 2.5v.1"/>':on?'<circle cx="12" cy="10" r="2.8" fill="currentColor"/>':'<path d="M3 2l18 19"/>')+'</svg></button>'
+  (unavailable?'':on?'<circle cx="12" cy="10" r="2.8" fill="currentColor"/>':'<path d="M3 2l18 19"/>')+'</svg></button>'
+}
+function explainWake(){
+ const bar=$('#track .tbar')
+ if(!bar)return
+ const note=document.createElement('small')
+ note.setAttribute('role','status')
+ note.style.width='100%'
+ bar.append(note)
+ note.textContent='Keep screen on is not available. Your normal screen timeout applies.'
+ setTimeout(()=>note.remove(),5000)
 }
 function drawTrack(){
  const el=$('#track'),d=live,scroll=el.scrollTop
@@ -311,7 +321,7 @@ function saveLive(){
  }
  return true
 }
-async function trackScreen(){
+async function trackScreen(tapped=false){
  if(!live?.wake||!$('#track').open||document.hidden){
   await trackWake?.release().catch(()=>{});trackWake=null;return
  }
@@ -326,7 +336,7 @@ async function trackScreen(){
   }
  }catch{
   const b=$('#track .wakeToggle')
-  if(live?.wake&&b){wakeUnavailable=true;b.outerHTML=screenToggle(true)}
+  if(live?.wake&&b){wakeUnavailable=true;b.outerHTML=screenToggle(true);if(tapped)explainWake()}
  }
 }
 function enableTrackAudio(){
@@ -646,7 +656,10 @@ function trackClick(e){
   }
  }
  drawTrack();saveLive()
- if(act==='wake')trackScreen()
+ if(act==='wake'){
+  if(wakeUnavailable&&!d.wake)explainWake()
+  trackScreen(true)
+ }
 }
 document.addEventListener('visibilitychange',()=>{
  if(live){tickTrack();trackScreen()}

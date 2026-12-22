@@ -112,7 +112,7 @@ function liftSeries(s,t,points,grips){
  function test(a,w){
   if(!a||a.skip||a.keep||!a.date||!!a.wallSlot!==!!t.wallSlot)return
   const spec=modelSpec(s,t,a)
-  if(grips)pullEstimate(grips,a)
+  if(grips)pullEstimate(grips,a,+w)
   add(setup(spec,spec?.base,a),a.date,+a.max,benchmarkCapacity(a),'Test',+w,a.testRir)
  }
  for(const [w,batch] of Object.entries(s.tests))test(batch[t.key]||batch[t.name+' • '+t.setup],w)
@@ -123,7 +123,7 @@ function liftSeries(s,t,points,grips){
  for(const p of points){
   const a=s.logs[p.id],x=a?.snapshot
   if(p.reason||p.benchmark||!x?.model)continue
-  if(grips&&x.model.kind==='pull'&&x.testKey===t.key&&isWeightedPull(x))pullEstimate(grips,x,p)
+  if(grips&&x.model.kind==='pull'&&x.testKey===t.key&&isWeightedPull(x))pullEstimate(grips,x,p.w,p)
   if(x.n!==t.name)continue
   const sameBox=boxDay(t)&&x.model.key==='box-'+boxDay(t)+'-'+parseFloat(t.setup)
   if(x.testKey!==t.key&&!sameBox)continue
@@ -134,7 +134,7 @@ function liftSeries(s,t,points,grips){
 }
 // The weighted wave uses measured test reps. For qualifying training sets
 // the model's capacity is first-set reps plus first-set RIR.
-function pullEstimate(grips,a,point){
+function pullEstimate(grips,a,w,point){
  const grip=safeGrip(a.grip),test=!point
  const bw=test?a.bw:point.bw
  const kg=test?a.kg:point.value,max=test?a.max:point.capacity,date=test?a.date:point.date
@@ -143,28 +143,40 @@ function pullEstimate(grips,a,point){
  if(test&&(a.confirmed===false||kg===0||max<4||max>8))return
  if(!grips.has(grip))grips.set(grip,[])
  const rows=grips.get(grip)
- // A single retest can be present as both a benchmark and a block test.
- if(test&&rows.some(r=>r.test&&r.date===date&&r.kg===kg&&r.max===max))return
- rows.push({date,kg,bw,max,test,total:estimated({kg,bw,max},bw)})
+ // The review copies a retest to the next block. Plot it in its recorded week.
+ const duplicate=test&&rows.find(r=>r.test&&r.date===date&&r.kg===kg&&r.max===max)
+ if(duplicate){duplicate.w=Math.min(duplicate.w,w);return}
+ rows.push({date,w,kg,bw,max,test,total:estimated({kg,bw,max},bw)})
 }
 function pullTrend(grip,rows){
- rows.sort((a,b)=>a.date.localeCompare(b.date))
- const first=rows[0],last=rows.at(-1),values=rows.map(r=>r.total)
+ rows.sort((a,b)=>a.w-b.w||a.date.localeCompare(b.date))
+ const best=new Map()
+ for(const r of rows){
+  const prior=best.get(r.w)
+  if(!prior||r.total>=prior.total)best.set(r.w,r)
+ }
+ const weekly=[...best.values()],first=weekly[0],last=weekly.at(-1)
+ const tests=rows.filter(r=>r.test),values=weekly.concat(tests).map(r=>r.total)
  const low=Math.floor(Math.min(...values))-1,high=Math.ceil(Math.max(...values))+1
- const coords=values.map((v,i)=>[values.length===1?164:36+248*i/(values.length-1),95-84*(v-low)/(high-low)])
+ const x=r=>first.w===last.w?160:38+246*(r.w-first.w)/(last.w-first.w)
+ const y=r=>95-84*(r.total-low)/(high-low)
+ const coords=weekly.map(r=>[x(r),y(r)])
  const axis=[high,(high+low)/2,low].map((v,i)=>{
   const y=11+42*i
   return '<text x="0" y="'+(y+4)+'">'+v+'</text><path d="M32 '+y+'H288" stroke="var(--line)" stroke-dasharray="3 3"/>'
  }).join('')
  const line='<polyline points="'+coords.join(' ')+'" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linejoin="round"/>'
- const dots=coords.map(([x,y],i)=>rows[i].test?'<rect x="-4" y="-4" width="8" height="8" rx="1" transform="translate('+x+' '+y+') rotate(45)" fill="var(--ink)"/>':
-  '<circle cx="'+x+'" cy="'+y+'" r="3.5" fill="currentColor"/>').join('')
- const dates='<text x="32" y="115">'+esc(first.date)+'</text>'+(first.date===last.date?'':'<text x="288" text-anchor="end" y="115">'+esc(last.date)+'</text>')
- return '<section class="pullTrend"><div class="pullGrip">'+esc(grip)+'</div><div class="pullValue"><strong>'+last.total.toFixed(1)+' kg</strong> Estimated max (total)</div>'+
-  '<div class="pullKey"><span>Test</span><span>Training</span></div>'+
-  '<svg aria-hidden="true" viewBox="0 0 292 122">'+axis+line+dots+dates+'</svg>'+
-  '<details><summary>Results · '+rows.length+'</summary><p>Estimated total weight includes bodyweight. Tests use completed reps. Training uses first-set reps plus reserve.</p>'+
-  rows.slice().reverse().map(r=>'<p class="pullPoint"><span>'+esc(r.date)+' · '+(r.test?'Test':'Training')+'<br>'+r.bw+' kg BW · +'+r.kg+' kg × '+r.max+(r.test?' reps':' incl. RIR')+'</span><b>'+r.total.toFixed(1)+' kg</b></p>').join('')+
+ const dots=weekly.filter(r=>!r.test).map(r=>'<circle cx="'+x(r)+'" cy="'+y(r)+'" r="3.5" fill="currentColor"/>').join('')
+ const markers=tests.map(r=>'<rect x="-4" y="-4" width="8" height="8" rx="1" transform="translate('+x(r)+' '+y(r)+') rotate(45)" fill="var(--ink)"/>').join('')
+ const weeks=weekly.filter((r,i)=>!i||i===weekly.length-1||x(r)-x(first)>=30&&x(last)-x(r)>=30&&(weekly.length<=8||r.w%2===0))
+  .map(r=>'<text x="'+Math.min(280,x(r))+'" y="115" text-anchor="middle">W'+r.w+'</text>').join('')
+ const added=r=>'+'+(r.total-r.bw).toFixed(1)+' kg'
+ return '<section class="pullTrend"><div class="pullGrip">'+esc(grip)+' · W'+last.w+' best</div><div class="pullValue"><strong>'+last.total.toFixed(1)+' kg</strong> Estimated max (total)</div>'+
+  '<p>'+added(last)+' added at '+last.bw+' kg bodyweight</p>'+
+  '<div class="pullKey"><span>Test</span><span>Weekly best</span></div>'+
+  '<svg aria-hidden="true" viewBox="0 0 292 122">'+axis+line+dots+markers+weeks+'</svg>'+
+  '<details><summary>Results · '+rows.length+'</summary><p>The line connects each week’s best total. Diamonds show every test. Tests use completed reps. Training uses first-set reps plus reserve.</p>'+
+  rows.slice().reverse().map(r=>'<p class="pullPoint"><span>W'+r.w+' · '+esc(r.date)+' · '+(r.test?'Test':'Training')+'<br>'+r.bw+' kg BW · +'+r.kg+' kg × '+r.max+(r.test?' reps':' incl. RIR')+'</span><b>'+r.total.toFixed(1)+' kg<br>'+added(r)+' added</b></p>').join('')+
   '</details></section>'
 }
 // A fresh test and a working set plus reserve measure different things.

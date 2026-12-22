@@ -41,6 +41,9 @@ const card=live.cards.find(c=>c.x.slot)
 assert.match(trackCard(card,0),/<details class="stepEdit"><summary>Step · /)
 assert.match(screenToggle(true),/aria-pressed="true" aria-label="Keep screen on"/)
 assert.match(screenToggle(false),/aria-pressed="false".*<svg/)
+wakeUnavailable=true
+assert.match(screenToggle(true),/aria-pressed="false".*Not available/)
+assert.doesNotMatch(screenToggle(true),/M12 6.5|<circle/)
 `)(assert,{addEventListener(){}},{addEventListener(){}})
 
 const theme=app.slice(app.indexOf('function setupAppearance('),app.indexOf('const esc='))
