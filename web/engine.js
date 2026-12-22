@@ -114,7 +114,9 @@ function assessmentSignals(a){
 // A skipped set is not a failed attempt. Keep complete=no for adherence.
 function missedWork(a){
  if(a?.complete!=='no'||a.form!=='yes'||+a.discomfort>0||a.resumed||a.snapshot?.rehab||a.snapshot?.returning)return ''
- const sets=+a.snapshot?.s,target=parseInt(a.snapshot?.r)
+ if(stepUpOutcome(a))return ''
+ const plan=a.snapshot?.originalTarget||a.snapshot
+ const sets=+plan?.s,target=parseInt(plan?.r)
  if(!(sets>0&&target>0)||a.stopReason==='Failed')return ''
  const reps=String(a.actual||'').trim().split(/[, ]+/).slice(0,sets).map(Number)
  if(!a.actual?.trim()||reps.some(n=>!Number.isInteger(n)||n<=0))return ''
@@ -131,12 +133,14 @@ function stepUpOutcome(a){
  const {s,r,kg}=target
  const reps=String(a.actual||'').trim()
  const sets=reps?reps.split(/[, ]+/).map(Number):[]
- if(!sets.length&&a.complete!=='yes')return 'Hold'
- if(sets.length&&(sets.length<s||sets.slice(0,s).some(n=>!Number.isInteger(n)||n<r)))return 'Hold'
- if(kg>0){
-  const loads=a.stepUpLoads||[a.actualLoad??a.modelValue]
-  if(!Array.isArray(loads)||!loads.length||loads.slice(0,s).some(v=>!(+v>=kg)))return 'Hold'
- }
+ // Depth readings are centimetres, never evidence of extra weight.
+ const loads=Array.isArray(a.stepUpLoads)?a.stepUpLoads:[a.actualLoad??(kg>0?a.modelValue:0)]
+ const counted=loads.slice(0,sets.length?Math.min(s,sets.length):s)
+ const short=sets.length?sets.length<s||sets.slice(0,s).some(n=>!Number.isInteger(n)||n<r):a.complete!=='yes'
+ // Fall through to the ordinary miss, streak and review rules unless a
+ // counted set actually used extra weight. Accepting an offer isn't enough.
+ if(short)return counted.some(v=>+v>kg)?'Hold':undefined
+ if(kg>0&&(!counted.length||counted.some(v=>!(+v>=kg))))return 'Hold'
  return 'Progress'
 }
 // Resolve from history so editing a prior workout also corrects the streak.
@@ -781,7 +785,7 @@ function basePlan(s,w,forecast=false){
  if(x.n==='Box HSPU')x.boxSetup=s.boxSetup||''
  if(entry?.snapshot){
  Object.assign(x,entry.snapshot)
- x.paused=false;x.status=verdict(entry)
+ x.paused=false;x.status=verdict(entry,s,x.id)
  if(!entry.snapshot.basis)x.basis='Recorded workout'
  }
  return x

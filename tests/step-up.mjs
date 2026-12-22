@@ -102,13 +102,13 @@ console.log('Opt-in step-up, Track, undo, evidence, equipment and safety checks 
 `)
 
 run(`
-function stepReview(kind,lower=false){
+function stepReview(kind,lower=false,attempt=null){
  const state={...s,logs:{},checks:{},reviews:{}}
  const t=movements(state,1).find(t=>t.weighted)
  for(let w=1;w<=4;w++){
   if(w===3){
    const target=pair(state)[1]
-   const choice=kind==='decline'?'keep':kind==='base reps'?'rep':'load'
+   const choice=attempt?attempt.choice:kind==='decline'?'keep':kind==='base reps'?'rep':'load'
    Object.assign(state,chooseStepUp(state,target.id,target.stepUp.key,choice))
   }
   for(let i=0;i<3;i++){
@@ -117,6 +117,12 @@ function stepReview(kind,lower=false){
     for(const row of c.rows)row.done=true
     c.f.first=c.f.last=String(Math.min(5,+c.x.rir+(w<3?2:0)))
     if(c.id===pull.id){
+     if(attempt){
+      for(const [j,row] of c.rows.entries()){
+       row.reps=attempt.reps[j]
+       row.value=attempt.loads[j]
+      }
+     }
      if(['miss','pain','form'].includes(kind))c.rows.at(-1).reps--
      if(kind==='base reps')for(const row of c.rows)row.reps=5
      if(kind==='zero')c.f.last='0'
@@ -146,6 +152,13 @@ function stepReview(kind,lower=false){
  const next=plan(state,5)[0].list[1]
  const result=[rule.action,next.s,+next.r,loadOn(next)]
  console.log(kind,lower?'lower test':'same test',verdict(log),result)
+ if(attempt){
+  const nextId='5-'+pull.track
+  const future={...log,snapshot:{...log.snapshot,originalTarget:undefined,r:5},complete:'no',actual:'5, 5, 5, 4'}
+  delete state.logs['4-'+pull.track]
+  return {result,status:pair(state)[1].status,checked:state.checks[pull.id],label:verdictLabel(log,state,pull.id),
+   verdict:verdict(log,state,pull.id),streak:verdict(future,state,nextId)}
+ }
  if(['pain','form'].includes(kind)){
   assert.equal(verdict(log),'Reduce')
   assert.equal(rule.action,'Reduce')
@@ -166,4 +179,31 @@ function stepReview(kind,lower=false){
 }
 for(const kind of ['decline','comfortable','miss','zero','slow','base reps','planned load','below load','pain','form'])stepReview(kind)
 for(const kind of ['decline','miss','slow','zero','base reps'])stepReview(kind,true)
+
+for(const lower of [false,true]){
+ for(const reps of [[5,5,5,4],[3,3,3,3]]){
+  const run=(choice,loads=[15,15,15,15])=>stepReview(choice==='keep'?'decline':choice,lower,{choice,reps,loads})
+  const control=run('keep')
+  assert.equal(control.verdict,reps[0]===5?'Repeat':'Reduce')
+  assert.equal(control.status,control.verdict)
+  assert.deepEqual(control.result,lower?['Reduce',3,4,10]:['Repeat',4,4,15])
+  assert.equal(control.checked,false)
+  if(reps[0]===5)assert.equal(control.streak,'Reduce')
+  assert.deepEqual(run('rep'),control)
+  assert.deepEqual(run('load'),control)
+  assert.deepEqual(run('rep',[12.5,12.5,12.5,12.5]),control)
+  for(const loads of [[17.5,17.5,17.5,17.5],[15,17.5,15,15]]){
+   const excluded=run('load',loads)
+   assert.equal(excluded.verdict,'Hold')
+   assert.deepEqual(excluded.result,lower?['Repeat',4,4,15]:['Advance',5,3,20])
+  }
+ }
+}
+const bodyweight={...wall,s:4,r:6,originalTarget:{s:4,r:5,kg:0}}
+const short=feedbackRecord(bodyweight,{actual:'5,5,5,4',modelValue:12,complete:'no',joints:'ok',form:'yes'})
+assert.equal(verdict(short),'Repeat')
+assert.equal(verdict({...short,actual:'3,3,3,3'}),'Reduce')
+assert.equal(verdict({...short,stepUpLoads:[0,0,0,0,5]}),'Repeat')
+assert.equal(verdict({...short,actual:'5,5,5,5'}),'Progress')
+console.log('Planned-load misses match declined offers across review, streak and card state')
 `)
