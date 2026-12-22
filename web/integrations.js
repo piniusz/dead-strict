@@ -4,6 +4,7 @@ function feedbackRecord(x,fields,old={},resume=x.paused||old.resumed){
   a.snapshot.plannedKg=x.originalTarget?.kg??x.loadKg??loadOn(x)
   a.snapshot.setup=x.setup??x.testKey
  }
+ if(old.setupChanged)a.setupChanged=true
  if(!old.snapshot&&x.originalTarget)a.snapshot.originalTarget={...x.originalTarget}
  if(a.setLoads&&a.snapshot?.originalTarget)a.stepUpLoads=a.setLoads
  else if(old.stepUpLoads&&a.actualLoad===old.actualLoad)a.stepUpLoads=old.stepUpLoads

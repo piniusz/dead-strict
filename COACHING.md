@@ -87,6 +87,8 @@ node scripts/test-learning-storage.mjs
 node scripts/test-learning.mjs
 node scripts/test-simulator.mjs
 node scripts/test-simulator.mjs --holdout
+node scripts/test-load-shadow.mjs
+node scripts/test-load-shadow.mjs --holdout
 node scripts/test-fatigue.mjs
 node scripts/test-variations.mjs
 node scripts/test-calibration.mjs
@@ -117,3 +119,28 @@ On the third loading week, open **Review step-up** on a main lift after two clea
 Offers are suppressed during protected returns, when recovery is unresolved, after pain or a form break in the block, on modified sessions and when the automatic model already adjusted the prescription. A saved workout draft keeps its existing targets.
 
 The workout log preserves both the optional prescription and the original sets, reps and load. Completing the original work at the planned load or heavier earns normal credit even if the challenge felt harder or slowed down. If reps or sets fall short, grade the miss against the original prescription unless at least one counted set used extra weight. In that case the optional attempt is excluded from review. Extra sets and depth readings do not count as added weight. Pain, discomfort, form breaks and morning checks keep their usual priority.
+
+### Weighted load replay
+
+The weighted load experiment runs only in the simulator. The app records the
+actual kg of each logged pull-up and dip set. The simulation compares slots
+with the same exercise, setup, grip and stage. Two qualifying loading sessions
+can support one increment above their original targets, either through heavier
+sets or through at least two extra last-set RIR at the planned load. An accepted
+step-up can supply evidence but cannot earn a second increment. The larger of
+the retest and log candidates wins.
+
+Each replay compares the same simulated weeks 5–7 after a simulated first
+block. The second seed is a holdout. Day readiness and kg per rep are fictional.
+The replay measures immediate performance only and cannot estimate adaptation.
+
+Before any activation, both runs must pass separately for each lift. Require
+strictly fewer sets ending at least two RIR above plan, no increase in total
+missed reps and zero loads above the station rating including bodyweight.
+The ordinary test commands check correctness and print the outcome. Use the
+following commands to enforce the performance gate.
+
+```bash
+node scripts/test-load-shadow.mjs --require-pass
+node scripts/test-load-shadow.mjs --holdout --require-pass
+```
