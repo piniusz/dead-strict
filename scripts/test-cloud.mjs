@@ -27,7 +27,7 @@ function device(active=plan,saved=[]){
   dataset:{},isConnected:true,open:false,close(){this.open=false}
  }
  const ctx=vm.createContext({
-  $,localStorage:storage,AbortSignal,navigator:{onLine:false},defaults:{},goals:{push:{},pull:{}},
+  $,structuredClone,localStorage:storage,AbortSignal,navigator:{onLine:false},defaults:{},goals:{push:{},pull:{}},
   document:{addEventListener(){},querySelectorAll:key=>[$(key)]},
   addEventListener:(key,fn)=>events[key]=fn,toast:t=>messages.push(t),
   setTimeout(){},clearTimeout(){},setInterval(){},controls(){},render(){},go(){},show(){},
@@ -45,7 +45,7 @@ function device(active=plan,saved=[]){
   track.slice(track.indexOf('function trackCommit('),track.indexOf('function renderTrackHome('))+
   coach.slice(coach.indexOf('function commitBlock('),coach.indexOf('function transitionFields('))+
   ';'+cloud.replace('paint();if(meta.owner)sync()',`
-   window.api={sync,replace,canRefresh,combine,openCloud,localDoc,
+   window.api={parseBackup,exportDoc,sync,replace,canRefresh,combine,openCloud,localDoc,
     get meta(){return meta},get conflict(){return conflict},get state(){return state},get saved(){return saved}}
   `),ctx)
  ctx.navigator.onLine=true
@@ -332,4 +332,108 @@ test('restore keeps one Other copy across cloud and device',async()=>{
  assert.equal(api.saved.length,1)
  assert.equal(api.saved[0].state.week,1)
  assert.equal(api.meta.revision,3)
+})
+
+function restoreDevice(){
+ const d=device()
+ const engine=new Function(source('engine')+'\n'+source('workouts')+'\nreturn {sessionWeek,goals,defaults}')()
+ Object.assign(d.ctx,engine)
+ const active={...plan,c:engine.defaults,week:2,logs:{'1-0-0':{actual:'3,3',joints:'ok',form:'yes'}}}
+ d.file={format:'Setform 1',v:1,active,saved:[{title:'Previous cycle',state:{...active,week:1}}]}
+ d.choose=async(file=d.file)=>{
+  const input=d.$('#backupFile')
+  input.files=[{text:async()=>JSON.stringify(file)}]
+  await input.onchange()
+ }
+ return d
+}
+test('real export previews offline, cancel is inert and restore disconnects sync without a PUT',async()=>{
+ const {api,ctx,$,file,choose,store,calls}=restoreDevice()
+ let blob
+ ctx.Blob=Blob
+ ctx.URL={createObjectURL:b=>{blob=b;return 'blob:test'}}
+ ctx.document.createElement=()=>({click(){}})
+ const {format,...doc}=file
+ api.exportDoc(doc)
+ assert.deepEqual(JSON.parse(await blob.text()),file)
+ ctx.navigator.onLine=false
+ ctx.respond=()=>{throw Error('Offline')}
+ await api.openCloud()
+ const before=new Map(store)
+ await choose(JSON.parse(await blob.text()))
+ assert.match($('#restorePreview').innerHTML,/Previous cycle/)
+ assert.match($('#restorePreview').innerHTML,/Week 2/)
+ ctx.confirm=()=>false
+ $('#restoreDoc').onclick()
+ assert.deepEqual(store,before)
+ ctx.confirm=()=>true
+ $('#restoreDoc').onclick()
+ assert.deepEqual(plain(api.localDoc()),doc)
+ assert.equal(api.meta.owner,undefined)
+ ctx.navigator.onLine=true
+ await api.sync()
+ assert.ok(calls.every(c=>!c.body))
+})
+test('reject malformed, unsupported and unsafe backups before storage changes',()=>{
+ const {api,file,store}=restoreDevice(),before=new Map(store)
+ for(const patch of [{v:2},{format:'Wrong'},{active:null},{saved:[{state:{}}]},
+  ...[{week:17},{c:{}},{logs:[]},{tests:{1:null}},{logs:{a:null}},{setup:'<img onerror=bad>'},{benchmarks:'x'},{benchmarks:{'4-0':{}}},{weighIns:'x'},{weighIns:{1:'90'}},{logs:{a:{}}}].map(x=>({active:{...file.active,...x}}))]){
+  assert.throws(()=>api.parseBackup(JSON.stringify({...file,...patch})),/Invalid backup/)
+ }
+ assert.throws(()=>api.parseBackup('{'),/Invalid backup/)
+ assert.deepEqual(store,before)
+})
+test('restore protects drafts, stale previews and failed writes or rendering',async()=>{
+ for(const mode of ['draft','stale','quota','render']){
+  const {api,ctx,$,choose,store,storage}=restoreDevice()
+  await api.openCloud()
+  await choose()
+  if(mode==='draft')store.set('setform2-live-workout','{}')
+  if(mode==='stale')store.set('setform2-active',JSON.stringify({...plan,week:4}))
+  if(mode==='quota')storage.fail='setform2-cloud'
+  if(mode==='render')ctx.render=()=>{throw Error('Invalid plan')}
+  const before=new Map(store)
+  $('#restoreDoc').onclick()
+  assert.deepEqual(store,before,mode)
+  assert.equal(api.state.week,1)
+  assert.equal(api.meta.owner,'a')
+ }
+})
+test('literal notes and saved titles survive export, preview and restore, with single-copy undo',async()=>{
+ const {api,ctx,$,file,choose,store}=restoreDevice()
+ const log=file.active.logs['1-0-0']
+ log.notes='reps<target today'
+ log.note='used <blue band>'
+ file.saved[0].title='Plan <blue band>'
+ file.active.benchmarks={'4-0':{week:4,max:6}}
+ file.active.weighIns={1:90}
+ const before=plain(api.localDoc())
+ let blob
+ ctx.Blob=Blob
+ ctx.URL={createObjectURL:b=>{blob=b;return 'blob:test'}}
+ ctx.document.createElement=()=>({click(){}})
+ ctx.esc=vm.runInContext(app.slice(app.indexOf('const esc='),app.indexOf('let timer'))+';esc',ctx)
+ const {format,...doc}=file
+ api.exportDoc(doc)
+ await api.openCloud()
+ await choose(JSON.parse(await blob.text()))
+ assert.match($('#restorePreview').innerHTML,/Plan &lt;blue band&gt;/)
+ $('#restoreDoc').onclick()
+ assert.deepEqual(plain(api.localDoc()),plain(doc))
+ assert.deepEqual(JSON.parse(store.get('setform2-pre-restore')),before)
+ await api.openCloud()
+ await $('#undoRestore').onclick()
+ $('#restoreDoc').onclick()
+ assert.deepEqual(plain(api.localDoc()),before)
+ assert.deepEqual(JSON.parse(store.get('setform2-pre-restore')),plain(doc))
+})
+test('no room for automatic copy aborts restore without losing the previous undo',async()=>{
+ const {api,choose,store,storage,$}=restoreDevice()
+ store.set('setform2-pre-restore','{}')
+ storage.fail='setform2-pre-restore'
+ const before=new Map(store)
+ await api.openCloud()
+ await choose()
+ $('#restoreDoc').onclick()
+ assert.deepEqual(store,before)
 })
