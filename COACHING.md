@@ -66,6 +66,7 @@ node scripts/test-coaching.cjs
 node scripts/test-track.cjs
 node scripts/test-mobile.cjs
 node check.cjs
+node tests/graded.mjs
 node scripts/test-elbow.cjs
 node scripts/test-lab.mjs
 node scripts/test-memory.cjs

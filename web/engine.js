@@ -385,6 +385,9 @@ function historyFor(s,t,from,until){
  }
  return rows
 }
+function repOnly(a){return a?.complete==='no'&&a.form==='yes'&&
+ !+a.discomfort&&a.joints!=='worse'&&!highSymptoms(a)&&!a.resumed&&
+ !a.snapshot?.rehab&&!a.snapshot?.returning}
 function reviewEvidence(s,t,from,start=Math.max(1,from-4)){
  const records=historyFor(s,t,start,from)
  const work=records.filter(r=>!recovery(r.n))
@@ -392,7 +395,6 @@ function reviewEvidence(s,t,from,start=Math.max(1,from-4)){
  // the session cannot be compared to standard sets for model fitting.
  const reduced=({a})=>a.resumed||a.easy||a.light||a.snapshot?.light||['deload','easy','reduced'].includes(a.snapshot?.modification)
  const clean=work.filter(r=>r.v==='Progress'&&!reduced(r)&&!r.a.snapshot?.returning)
- const last=work.slice(-2)
  const all=historyFor(s,t,1,from)
  let pause=false
  for(const r of all){
@@ -402,11 +404,14 @@ function reviewEvidence(s,t,from,start=Math.max(1,from-4)){
  const path=returnStatus(s,recoveryGroup(t.name),from*10)
  pause=pause&&!path.event||path.mode==='pause'
  const pending=path.pending||records.some(r=>!r.a.joints)||Object.keys(s.imported||{}).some(k=>parseInt(k)>=start&&parseInt(k)<from&&t.tracks.includes(k.split('-').slice(1).join('-')))
- // Retire isolated setbacks only after two subsequent clean loading weeks
- // on that track. A pending check or an unresolved pause always survives.
- const unresolved=records.filter(r=>new Set(clean.filter(z=>z.tr===r.tr&&z.n>r.n).map(z=>z.n)).size<2)
- const failed=unresolved.some(r=>r.v==='Reduce'&&!work.some(z=>z.tr===r.tr&&z.n>r.n&&wasReduced(z.a)&&z.v==='Progress'))
- const slow=path.mode==='return'||needsReentry(s,from,0,recoveryGroup(t.name))||isWeightedPull({n:t.name})&&needsPullBridge(s,from,0)||unresolved.some(r=>r.v==='Repeat'||r.v==='Hold'||(!recovery(r.n)&&reduced(r)&&!wasReduced(r.a)))
+ // One clean loading week clears a small miss on that track. Other setbacks need two.
+ const unresolved=records.filter(r=>{
+  const needed=r.v==='Repeat'&&missedWork(r.a)?1:2
+  return new Set(clean.filter(z=>z.tr===r.tr&&z.n>r.n).map(z=>z.n)).size<needed
+ })
+ const last=work.filter(r=>r.v!=='Hold'&&!(missedWork(r.a)&&!unresolved.includes(r))).slice(-2)
+ const failed=unresolved.some(r=>r.v==='Reduce'&&!repOnly(r.a)&&!work.some(z=>z.tr===r.tr&&z.n>r.n&&wasReduced(z.a)&&z.v==='Progress'))
+ const slow=path.mode==='return'||needsReentry(s,from,0,recoveryGroup(t.name))||isWeightedPull({n:t.name})&&needsPullBridge(s,from,0)||unresolved.some(r=>r.v==='Repeat'||r.v==='Reduce'&&repOnly(r.a)||(!recovery(r.n)&&reduced(r)&&!wasReduced(r.a)))
  const shared=isWeightedPull({n:t.name})
  const exposure=!shared||[t.tracks[0],t.tracks.at(-1)].every(tr=>clean.some(r=>r.tr===tr))
  const good=exposure&&new Set(clean.map(r=>r.n)).size>=2&&last.every(r=>r.v==='Progress')&&!pending&&!failed&&!slow&&!pause
@@ -740,7 +745,7 @@ function fourthChoice(s,t){
  if(!test||test.skip)return pick('Skip',0,'No active benchmark.')
  if(e.pause)return pick('Pause',3,'Symptoms worsened. Leave this movement out until cleared to resume.')
  if(e.pending)return pick('Hold',5,'Finish recovery checks and review imported work before deciding.')
- const work=historyFor(s,t,9,12),bad=new Set(work.filter(r=>setback(r.a,r.v)).map(r=>r.n))
+ const work=historyFor(s,t,9,12),bad=new Set(work.filter(r=>!repOnly(r.a)&&setback(r.a,r.v)).map(r=>r.n))
  if(bad.size>=2)return pick('Condition',3,'Training needed adjustment in '+bad.size+' different weeks. Use controlled, assisted work with extra reserve.')
  if(e.failed)return pick('Reduce',5,'A missed target or form break calls for an easier return before rebuilding.')
  if(!e.good)return pick('Hold',5,e.slow?'A slower or modified session calls for a conservative start.':'Need two clean weeks and all required exposures. Start conservatively and earn increases with logged work.')
@@ -804,8 +809,8 @@ function facts(s,start,end=start+3){
   return {id,a,w,i,j,day:w+'-'+i,n,pattern,group,joints,v,flag,track:i+'-'+j,location:a.location||'',pain:+a.discomfort||0}
  }).sort((a,b)=>a.w-b.w||a.i-b.i||a.j-b.j)
 }
-function strain(s,start,end=start+3){
- const rows=facts(s,start,end),flagged=rows.filter(x=>x.flag&&!recovery(x.w)),patterns=[]
+function strain(s,start,end=start+3,blockRule=false){
+ const rows=facts(s,start,end),flagged=rows.filter(x=>x.flag&&!recovery(x.w)&&!(blockRule&&x.v==='Reduce'&&repOnly(x.a))),patterns=[]
  const count=arr=>new Set(arr).size
  for(const pat of ['Push','Pull']){
   const bad=flagged.filter(x=>x.pattern===pat)
@@ -830,7 +835,7 @@ function transitionRule(s,t,start,fresh){
  if(e.pause||fresh?.skip||(!fresh&&(!old||old.skip)))return null
  const select=(action,stage,reason)=>({action,stage,reason,adaptive:true,delta:compareTest(old,fresh,s.c)})
  if(e.pending)return select('Hold',5,'Finish recovery checks before reviewing the next block.')
- const f=strain(s,start-4,start-1),pattern=classify(t.name)[0]
+ const f=strain(s,start-4,start-1,true),pattern=classify(t.name)[0]
  const bad=f.flagged.filter(r=>t.tracks.includes(r.track))
  const joint=f.areas.find(x=>x.days>=2&&classify(t.name)[2].includes(x.joint))
  if(f.widespread)return select('Condition',3,'Push and pull work needed adjustments on at least three days. Rebuild with assistance and extra reserve.')
@@ -1311,7 +1316,7 @@ function recommendModel(s,t,a,x,w,i,reservation={}){
   else if(pull)x.note=x.note.replace(/\+[\d.]+ kg|Bodyweight/,target?format(target):'Bodyweight')
   else x.note=boxNote(t,target)
   x.basis=summary+(protect?' · Previous confirmed setup retained':' · Confirm the first set before continuing')
-  x.note+=' · Calibration set first. Ease back if reserve is short.'
+  if(settings.enabled&&w>=(settings.from||1))x.note+=' · Calibration set first. Ease back if reserve is short.'
  }
 }
 

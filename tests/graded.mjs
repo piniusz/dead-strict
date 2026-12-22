@@ -58,4 +58,69 @@ for(const rehab of [false,true]){
   for(const x of work)if(x.s&&!x.rehab)record(x)
  }
 }
+
+// Exercise the actual review and the resulting prescriptions, including the final wave.
+function block(rehab,events,start=1){
+ s.c.rehab=rehab
+ s.logs={}
+ s.reviews={}
+ s.tests={1:s.tests[1]}
+ if(start===9)s.tests[9]=Object.fromEntries(Object.entries(s.tests[1]).map(([k,a])=>[k,{...a,week:9}]))
+ for(let w=start;w<start+3;w++){
+  for(const x of lifts(w)){
+   if(!x.s||x.rehab)continue
+   const event=events[w]
+   const a=record(x,event==='small'?1:0,event==='skip','Time')
+   if(event==='large'||event==='pain'){
+    let left=start===9?Math.min(3,x.s*x.r):3
+    a.actual=Array.from({length:x.s},()=>{
+     const loss=Math.min(left,+x.r)
+     left-=loss
+     return +x.r-loss
+    }).join(', ')
+    assert.equal(left,0)
+    a.complete='no'
+    a.lastRir='2'
+    if(event==='pain')a.discomfort=1
+    assert.equal(verdict(a,s,x.id),'Reduce')
+   }
+   if(event==='form')a.form='no'
+  }
+ }
+ const next=start+4
+ const rules=Object.fromEntries(movements(s,start).map(t=>[t.key,decision(s,t,next)]))
+ s.reviews[next]=rules
+ const actions=[...new Set(Object.values(rules).map(r=>r.action))]
+ const work=lifts(next)
+ if(!['form','pain'].includes(events[3])){
+  const pulls=work.filter(x=>x.n==='Weighted pull-up')
+  assert.equal(pulls.length,rehab?0:2)
+  assert.ok(pulls.every(x=>x.s>0&&loadOn(x)>0))
+  assert.equal(work.filter(x=>x.n.includes('HSPU')&&x.s>=2).length,start===9?2:3)
+ }
+ if(Object.values(events).includes('large')){
+  assert.ok(strain(s,start).flagged.length>0)
+  assert.equal(strain(s,start,start+3,true).flagged.length,0)
+ }
+ return actions
+}
+for(const rehab of [false,true]){
+ for(const events of [{2:'skip'},{3:'skip'},{2:'small'}])
+  assert.deepEqual(block(rehab,events),['Advance'])
+ for(const events of [{3:'large'},{2:'large',3:'large'}])
+  assert.deepEqual(block(rehab,events),['Repeat'])
+ for(const event of ['pain','form'])
+  assert.deepEqual(block(rehab,{3:event}),[rehab?'Reduce':'Condition'])
+}
+assert.deepEqual(block(false,{10:'large',11:'large'},9),['Hold'])
+s.logs={}
+s.reviews={}
+s.tests={1:s.tests[1]}
+const modeled=lifts(1).find(x=>x.model)
+assert.ok(modeled)
+record(modeled,1)
+const kept=lifts(2).find(x=>x.track===modeled.track)
+assert.equal(kept.model.next,modeled.model.next)
+assert.doesNotMatch(kept.note,/Calibration set first/)
+console.log('Graded misses, interruptions, review decisions, retained loads and calibration cues passed')
 `)
