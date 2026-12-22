@@ -138,7 +138,7 @@ dialog:has(.reviewPane){width:min(94%,610px)}
 .repBars i{height:6px;background:#acbeb8;margin:3px 0}
 .repLegend{display:flex;gap:14px;color:#51665e;font-size:.78rem}
 .repLegend span:before{content:'';display:inline-block;width:10px;height:10px;background:#acbeb8;margin-right:5px;border-radius:3px}
-.repLegend span+span:before{background:#157052}
+.repLegend span+span:before{background:var(--green)}
 .nextDose{background:#eff6ed;padding:13px;border-radius:10px;margin:12px 0}
 #modal .nextDose p{margin:4px 0 0}
 @media(max-width:450px){dialog:has(.reviewPane){padding:15px}.reportCard{padding:12px}.reviewHero{padding:12px}.reviewHero>b span{width:48px;height:48px;font-size:.93rem}}
@@ -325,7 +325,7 @@ main.wrap #sessionHead .hero{min-height:84px;padding:10px 14px;margin:9px 0}
 .series p{font-size:13px;margin:5px 0}
 .series+.series{border-top:1px solid var(--line);padding-top:8px}
 .series summary{display:block}
-.series summary::after,.elbowShort summary::after,.cue summary::after{content:'＋';margin-left:auto;color:#11674e}
+.series summary::after,.elbowShort summary::after,.cue summary::after{content:'＋';margin-left:auto;color:var(--green)}
 .series summary::after{position:absolute;right:0;top:0}
 .series summary{position:relative;padding-right:16px}
 .series[open] summary::after,.elbowShort[open] summary::after,.cue[open] summary::after{content:'−'}
@@ -359,6 +359,125 @@ body[data-screen=baseline] main.wrap .hero h1{font-size:20px;margin:2px 0}
 #assessment>.eyebrow{letter-spacing:.03em}
 #assessment .line button.primary{min-height:46px;margin:0;flex:1}
 
-#track .labLaunch button{color:var(--green);background:#e5f4ec;padding:7px 12px;min-height:38px;font-size:.88rem}
+#track .labLaunch button{color:var(--green);background:#e5f4ec;padding:7px 12px;min-height:44px;font-size:.88rem}
 .labStrip{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.82rem;color:#175d43;margin:6px 0}
 .labStrip span,#track .labStrip button{font-size:inherit;color:inherit;background:#e6f4ee;padding:6px 9px;border-radius:12px;font-variant-numeric:tabular-nums}
+
+/* Training prescription and log actions */
+.appearance{display:flex;align-items:center;justify-content:space-between;margin:16px 0}
+.appearance select{width:auto;min-width:140px}
+#days :is(button,summary,select),#track :is(button,summary,select),#review :is(button,summary,select),.reading summary,.series summary,.btn,.square,.avatar,.switch button,.tools .btn,#cloud.btn,#feedback summary,.ask span,.stage,.smallactions button,.focus button{min-height:44px}
+.avatar,.square{min-width:44px}
+#days .launch,#track .primary{min-height:52px}
+#days .liftRow{grid-template-columns:44px minmax(0,1fr) max-content;gap:6px;align-items:start;padding:16px 16px 10px 6px;border-color:var(--line)}
+.liftRow .liftBody{grid-area:1/2;text-align:left;overflow-wrap:anywhere;min-width:0}
+.liftRow .tick{width:44px;border:0;border-radius:50%;margin-top:-8px;background:transparent;color:var(--green)}
+.liftRow .mark{display:grid;place-items:center;width:27px;height:27px;border:1.5px solid currentColor;border-radius:50%}
+.tick:hover .mark,.loadTarget{background:#e5f4ec}
+.liftRow.done .mark{background:var(--green);color:var(--on-accent,white);border-color:transparent}
+.liftBody .exname{font-size:1.04rem;line-height:1.55}
+.liftBody .prescription{display:flex;align-items:center;gap:5px 9px;flex-wrap:wrap;font-size:1.04rem;font-variant-numeric:tabular-nums;margin:5px 0}
+.loadTarget{color:var(--green);font-weight:bold;font-size:.87rem;padding:3px 8px;border-radius:7px}
+.liftRow .setInfo{grid-area:1/3;display:flex;gap:14px;justify-content:end;font-weight:700;font-size:.92rem;text-align:right;font-variant-numeric:tabular-nums}
+.setInfo span:last-child{min-width:40px}
+.setInfo small{display:block;color:var(--muted);font-size:.68rem;letter-spacing:.07em;text-transform:uppercase;line-height:2.2;margin-bottom:5px}
+.liftActions{display:flex;align-items:center;gap:0 12px;flex-wrap:wrap}
+.liftActions button{margin:0;gap:4px;line-height:1.25}
+.liftActions .explain,.liftActions .untick{display:inline-flex;color:var(--green);text-decoration:none;font-size:.86rem}
+.liftActions .untick{color:var(--muted)}
+.liftActions button.log{padding-inline:12px}
+.liftBody .cue{margin:0}
+#track .tbar .wakeToggle{width:44px;padding:0}
+#track .tbar .wakeToggle.unavailable{color:var(--muted)}
+#track .stepEdit summary{gap:6px;text-decoration:none;font-weight:bold}
+#track .stepEdit summary::after{content:"＋"}
+#track .stepEdit[open] summary::after{content:"−"}
+@media(max-width:365px){
+ #days .liftRow{gap:3px;padding-inline:2px 10px}
+ .liftRow .setInfo{gap:9px}
+ .liftRow .loadTarget{padding-inline:5px;font-size:.8rem}
+}
+/* Block review */
+#review .reviewIntro{margin:6px 0 0;font-size:.95rem}
+#review :is(.reviewHow,.reviewLog)>summary,#review .reviewToggle{min-height:44px;color:var(--green);font-size:.89rem;font-weight:700;gap:7px;list-style:none}
+#review :is(.reviewHow,.reviewLog)>summary::after,#review .reviewToggle::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.7px 1.7px 0;transform:translateY(-2px) rotate(45deg)}
+#review :is(.reviewHow,.reviewLog)[open]>summary::after,#review .reviewToggle[aria-expanded=true]::after{transform:translateY(2px) rotate(225deg)}
+#review .reviewHeading{gap:10px;margin-bottom:6px;justify-content:space-between}
+#review .reviewHeading h3{margin:0}
+#review .reviewToggle{flex-shrink:0;padding:0 6px}
+#review .testitem{padding:10px 0;overflow-wrap:anywhere}
+#review .result{padding:13px 15px;line-height:1.4;background:color-mix(in srgb,var(--green) 7%,transparent);color:var(--ink)}
+#review .result>strong{display:block;color:var(--green);font-size:1.02rem}
+#review .reviewTarget{display:grid;grid-template-columns:41px minmax(42px,max-content) 1fr;gap:9px;align-items:baseline;margin-top:8px;font-size:.87rem;font-variant-numeric:tabular-nums}
+#review .reviewTarget b{font-size:.96rem;white-space:nowrap}
+#review .reviewReason{margin-top:10px;font-size:.87rem}
+#review .reviewOptions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;margin:12px 0}
+#review .reviewOptions label{margin:0;min-width:0}
+#review .reviewOptions select{margin-top:5px;width:100%;min-height:44px}
+#review .reviewMeta,#review .reviewEvidence{display:block;color:var(--muted);font-size:.85rem;margin-top:9px}
+#review .reviewEvidence:empty{display:none}
+#review .field{min-height:44px}
+.pullTrend{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:14px;font-variant-numeric:tabular-nums}
+.pullTrend .pullGrip{font-size:13px;font-weight:700;color:var(--green)}
+.pullTrend .pullValue{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;margin:5px 0}
+.pullValue strong{font-size:26px;line-height:1.15;letter-spacing:-.04em}
+.pullTrend svg{display:block;width:100%;max-width:480px;margin:6px auto 0;color:var(--green)}
+.pullTrend svg text{font-size:11px;fill:var(--muted)}
+.pullTrend .pullKey{display:flex;align-items:center;gap:14px;color:var(--muted);font-size:13px}
+.pullKey span{display:inline-flex;align-items:center;gap:6px}
+.pullKey span::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--green)}
+.pullKey span:first-child::before{border-radius:1px;transform:rotate(45deg);background:var(--ink)}
+.pullTrend summary,.pullDetails>summary{min-height:44px;font-weight:700;justify-content:space-between;color:var(--green);font-size:14px}
+.pullTrend summary::after,.pullDetails>summary::after{content:"＋"}
+.pullTrend details[open] summary::after,.pullDetails[open]>summary::after{content:"−"}
+.pullTrend p{font-size:13px;line-height:1.5;margin:6px 0}
+.pullTrend .pullPoint{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding:8px 0}
+.pullPoint b{white-space:nowrap;color:var(--ink)}
+.pullDetails{border-top:1px solid var(--line);margin-top:6px}
+
+/* Device appearance. Keep paper output on its original light palette. */
+@media screen{
+ html[data-theme=dark]{color-scheme:dark;background:#0e1516}
+ [data-theme=dark] body{
+  --ink:#edf5f2;--muted:#a9bdb8;--green:#82e1bc;--line:#314142;
+  --canvas:#0e1516;--surface:#182223;--field:#233031;--tint:#1f3b33;
+  --on-accent:#0d3025;--amber:#ffd29b;--red:#ffa89a;
+  background:var(--canvas);accent-color:var(--green)
+ }
+ [data-theme=dark] :focus-visible{outline:2px solid var(--green);outline-offset:2px}
+ [data-theme=dark] :is(header,.card,.day,dialog,.wave,.road button,.cycle button,.testbar .btn,.morning,.trackCard,.tools .btn,.reportCard,.suggestion,.lift,.goalPath,.labList,.labRate,#labCards button,#dock){background:var(--surface);border-color:var(--line)}
+ [data-theme=dark] dialog::backdrop{background:#030908ac}
+ [data-theme=dark] :is(input:not([type=checkbox]),textarea,select){background-color:var(--field);border-color:#425554;color:var(--ink)}
+ [data-theme=dark] select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23b5cac3' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")}
+ [data-theme=dark] :is(.switch button,.btn,.square,.ask span,.weeks,.daypicker,.metrics div,.maprow>div>span,.labVotes button,.morning button,.coachActions button,.wave thead,.loads tbody tr:nth-child(odd),.learning td:last-child){background:var(--field);color:var(--ink);border-color:var(--line)}
+ [data-theme=dark] :is(button:hover:not(:disabled),.day summary:hover,.tools .btn:hover,.weeks button:hover:not(.on)){background-color:#2b3c3b}
+ [data-theme=dark] #cloud.btn{background:transparent;color:var(--muted)}
+ [data-theme=dark] :is(.hero p,.subtle,.note,.weeks button,.daypicker button,.series,.series small,.series summary span,.goalPath div,.repLegend,.brief p,.thead,.trackCard p,#track small){color:var(--muted)}
+ [data-theme=dark] :is(.series span b,.metrics b,.brief){color:var(--ink)}
+ [data-theme=dark] :is(.brand svg,.cue summary,.series summary,.sessionDate summary,.stepEdit summary,.readyChoice summary,.brief .eyebrow,#exportLift,#labBlindHint,#labSetupLine,.labStrip){color:var(--green)}
+ [data-theme=dark] :is(.switch .on,.avatar,.date,.loadTarget,.tick:hover .mark,.log,.wave .current,.goalPath strong,.reportCard header small,.labTitle span,.labCheck span,.labRow[aria-pressed=true],.labCall.clean,.studyMax,#dock button[aria-current],.labStrip span,#track .labStrip button,#track .labLaunch button){background:var(--tint);color:var(--green)}
+ [data-theme=dark] :is(.tip,.result,.assessment .tip,.testbar,.nextDose,.learnDecision,#labAttach:not(:empty),.trow.checked){background:#1b332f;color:#d0e7de;border-color:var(--line)}
+ [data-theme=dark] :is(.brief,.loads :is(th,td),.nextStep .coachActions button){border-color:var(--line)}
+ [data-theme=dark] .brief{background:var(--field)}
+ [data-theme=dark] :is(main.wrap .hero,.nextStep){background:linear-gradient(115deg,#183b32,#172929);border-color:#315448;color:var(--ink)}
+ [data-theme=dark] :is(.depthTrack .meter,.trend span,.repBars i,.statline span,.labMeter i){background:#374a49}
+ [data-theme=dark] :is(.trend i,.statline i,.repBars i+i){background:var(--green)}
+ [data-theme=dark] :is(.day:nth-child(2) .date,.bench){background:#1e3244;color:#b1d5ff;border-color:#354f64}
+ [data-theme=dark] :is(.bench b,.bench .eyebrow){color:#b1d5ff}
+ [data-theme=dark] .day:nth-child(4) .date{background:#382f4b;color:#dcc3ff}
+ [data-theme=dark] :is(.day:nth-child(3) .date,.caution,.nextStep.attention,.labCall.review,#labError,#syncStatus:not(:empty),#track .twarn,#trackError:not(:empty)){background:#3a2c20;color:var(--amber);border-color:#795332}
+ [data-theme=dark] #cloudMsg{color:var(--amber)}
+ [data-theme=dark] :is(#error,#joinError,#goalError,.learning #learnError,#track .tbar [data-do=discard]){color:var(--red)}
+ [data-theme=dark] .labCall.assist{background:#482a25;color:var(--red)}
+ [data-theme=dark] :is(#track,.tbar){background:var(--canvas)}
+ [data-theme=dark] #track:has(#restPill:not([hidden])){box-shadow:0 var(--timer-space) var(--canvas)}
+ [data-theme=dark] :is(#track button,.stepper){background:var(--field);color:var(--ink)}
+ [data-theme=dark] #track .stepper :is(button,input){background:transparent;color:var(--ink)}
+ [data-theme=dark] #track .stepper button{color:var(--green)}
+ [data-theme=dark] :is(.primary,.weeks .on,.road button[aria-pressed=true],.daypicker button[aria-pressed=true],.ask input:checked+span,.coachActions button:first-child,.morning button:first-of-type,#track .primary,#track button.selected,#syncLift,.labVotes button[aria-pressed=true],#labCards button[aria-pressed=true]){background:var(--green);color:var(--on-accent);border-color:transparent}
+ [data-theme=dark] :is(#track .primary,.primary):hover{background:#9befcf}
+ [data-theme=dark] .morning.checkDue{background:var(--tint)}
+ [data-theme=dark] .morning.checkDue button{background:#ffffff1a;color:var(--ink)}
+ [data-theme=dark] :is(.morning.checkDue button[data-ok],.weak .coachActions button[aria-pressed=true]){background:#dcf6ad;color:#143f33}
+ [data-theme=dark] #toast:not(:empty){background:#dceee7;color:#11261f}
+}

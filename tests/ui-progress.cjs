@@ -1,0 +1,43 @@
+const assert=require('node:assert/strict')
+const fs=require('node:fs')
+const code=['engine','navigation'].map(name=>fs.readFileSync('web/'+name+'.js','utf8')).join('\n')
+const api=new Function('window',code+'\nconst esc=String;return {defaults,movements,liftSeries,strengthPanel,trainingPoints,boxDay}')({})
+const s={c:{...api.defaults,kg:112,rehab:false,q:3},week:5,tests:{1:{},5:{}},logs:{},checks:{}}
+const lifts=api.movements(s,1)
+const pull=lifts.find(t=>t.name==='Weighted pull-up'),index=lifts.indexOf(pull)
+const grip='Overhand fixed bar'
+const first={date:'2027-01-01',bw:90,kg:20,max:6,grip}
+const retest={...first,date:'2027-01-25',bw:89.5,kg:22.5,testRir:'2'}
+s.tests[1][pull.key]=first
+s.tests[5][pull.key]=retest
+s.benchmarks={['4-'+index]:{...retest,confirmed:true}}
+const log={actual:'4,4,4',modelValue:'15',workoutDate:'2027-01-05',complete:'yes',standardSet:'on',
+ firstRir:'2',joints:'ok',form:'yes',slow:'no',snapshot:{n:pull.name,testKey:pull.key,grip,
+ model:{kind:'pull',key:pull.name+' '+grip,bw:91,predicted:6,next:15,rate:2.5}}}
+s.logs['1-0-1']=log
+s.logs['2-0-1']={...log,workoutDate:'2027-01-13',snapshot:{...log.snapshot,grip:'Neutral handles'}}
+for(const [i,bad] of [{joints:''},{joints:'worse'},{standardSet:''},{firstRir:''},{form:'no'},{discomfort:1},
+ {snapshot:{...log.snapshot,model:{...log.snapshot.model,bw:undefined}}}].entries()){
+ s.logs['3-'+i+'-1']={...log,...bad}
+}
+s.logs['4-0-1']=log
+s.tests[9]={[pull.key]:{...first,bw:undefined,point:{bw:112},date:'2027-02-25'}}
+s.tests[13]={[pull.key]:{...first,max:9,date:'2027-03-25'}}
+const before=structuredClone(s)
+const grips=new Map()
+api.liftSeries(s,pull,api.trainingPoints(s),grips)
+assert.deepEqual([...grips.keys()],[grip,'Neutral handles'])
+assert.deepEqual(grips.get(grip).map(r=>[r.test,r.total.toFixed(1)]),[[true,'132.0'],[true,'134.4'],[false,'127.2']])
+const html=api.strengthPanel(s)
+assert.equal(html.match(/class="pullTrend"/g).length,2)
+assert.match(html,/134\.4 kg.*<polyline.*<rect .*<circle .*<rect /)
+assert.match(html,/<details class="pullDetails"><summary>By added weight<\/summary>.*\+22\.5 kg.*\+15 kg/)
+assert.doesNotMatch(html,/undefined|NaN/)
+assert.deepEqual(s,before)
+for(const t of lifts.filter(t=>api.boxDay(t)||t.name==='Wall HSPU partials')){
+ const box=api.boxDay(t)
+ s.tests[1][t.key]={date:'2027-01-01',max:5,...(box?{vest:0}:{depth:12})}
+ s.tests[5][t.key]={date:'2027-01-26',max:5,...(box?{vest:5}:{depth:-5,handHeight:22})}
+ assert.equal(api.liftSeries(s,t,[]).length,2)
+}
+console.log('Weighted trends by grip, eligibility, historical bodyweight, source markers and HSPU variants passed')

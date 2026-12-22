@@ -81,7 +81,7 @@ function explain(id){
  const prev=historyFor(state,t,Math.max(1,w-4),w).filter(r=>r.tr===x.track&&!recovery(r.n)&&!r.a.easy&&!r.a.resumed&&r.a.snapshot?.n===x.n&&(!x.grip||r.a.snapshot?.grip===x.grip)).at(-1)
  const prior=prev?'W'+prev.n+' · '+(prev.a.actual||'Reps unrecorded')+' · '+prev.v+' · '+prev.a.snapshot.note:'No recent training log for this slot. Use the measured baseline.'
  const why=x.returning?'Protected return. Record the morning response before your next assisted day.':x.missingWeek?'W'+x.missingWeek+' is still open. Record it or mark the day Rest.':x.light||recovery(w)||x.modification==='peak'?x.basis:x.status||x.reason||themes[phase(w)][2]
- show(x.n,'<div class="reading"><h3>Week '+w+' · '+(x.s?dose(x):x.r)+'</h3><p>'+esc(x.note)+'</p><h3>Last session on this day</h3><p>'+esc(prior)+'</p><h3>Why this dose?</h3><p>'+esc(why)+'</p><h3>When to progress</h3><p>'+esc(milestone(state,t,w))+'</p><details class="path"><summary>Calculation and planned steps</summary><p>'+math+'</p><p>Planned steps · '+x.steps.map(z=>z.join(' × ')).join(' / ')+'. Repeats, low readiness and deloads can lower today’s dose.</p></details><h3>Technique check</h3><p>'+technique(x.n)+'</p></div>')
+ show(x.n,'<div class="reading"><h3>Week '+w+' · '+(x.s?dose(x):x.r)+'</h3><p>'+esc(x.note)+'</p>'+sessionBasis(x,false)+'<h3>Last session on this day</h3><p>'+esc(prior)+'</p><h3>Why this dose?</h3><p>'+esc(why)+'</p><h3>When to progress</h3><p>'+esc(milestone(state,t,w))+'</p><details class="path"><summary>Calculation and planned steps</summary><p>'+math+'</p><p>Planned steps · '+x.steps.map(z=>z.join(' × ')).join(' / ')+'. Repeats, low readiness and deloads can lower today’s dose.</p></details><h3>Technique check</h3><p>'+technique(x.n)+'</p></div>')
 }
 function testHistory(){
  show('Test history',movements(state).map(t=>'<section class="roaditem"><h3>'+t.name+'</h3><p>'+esc(setupLabel(t))+'</p>'+Object.keys(state.tests).map(w=>{
@@ -165,7 +165,8 @@ function reviewBlock(start){
  const old=items.map(t=>bench(s,end,t))
  const evidence=items.map(t=>reviewEvidence(s,t,start))
  const title=finish?'Close this cycle':'Prepare weeks '+start+'–'+(start+3)
- const formIntro=condition?'Each lift gets its own route from weeks 9–12. Check the recommendation below each movement. Keep your last benchmarks and retest in week 16.':'Results logged in week '+end+' are filled in below. Confirm recovery before using a new result. For any remaining tests, take one clean set while fresh. Use two warm-up sets, rest 3–5 minutes and stop before form or speed breaks down. If you trained offline, select that option under Next step. Spread tests over separate days. Carry forward a result if you are not ready.'
+ const formIntro=condition?'Review weeks 9–12 for each lift.<br>Keep your tests until week 16.':'Week '+end+' results are filled in.<br>Confirm recovery for each new test.'
+ const how=condition?'Check the recommendation for each lift. Use Change to adjust the next step. Retest in week 16.':'Take one clean set while fresh. Use two warm-up sets, rest 3–5 minutes and stop before form or speed breaks down. Spread tests over separate days. Keep your current result if you are not ready. For offline training, choose Change and look under Next step.'
  const html=items.map((t,i)=>{
  const a=old[i],e=evidence[i],v=drafts[i]||{},pull=isWeightedPull({n:t.name})
  const recommendCondition=decision(s,t,start).action==='Condition'
@@ -174,9 +175,10 @@ function reviewBlock(start){
  const vest=boxDay(t)?boxVest(c,t,a):null
  const nextDepth=wallNext(s,t,a),change=e.eligible&&!locked&&nextDepth!=null&&!wallLimitConflict(s,t,a)
  const h=historyFor(s,t,start-4,start)
- return '<section class="testitem"><h3>'+t.name+'</h3><span class="detail">'+esc(setupLabel(t,a))+' · '+resultLabel(t,a)+'</span><p>'+e.clean+' clean of '+e.total+' logged work sessions. <span class="reviewEvidence">'+e.msg+'</span></p>'+
- (h.length?'<details class="path"><summary>Training log</summary>'+h.map(({n,a,v})=>'<p>W'+n+' · '+v+' · '+esc(a.actual||a.snapshot&&dose(a.snapshot)||'No reps recorded')+' '+esc(a.speed||'')+' '+esc(a.notes||'')+'</p>').join('')+'</details>':'')+
- (locked?'':focusChoices(t,v))+'<label>Next step<select name="mode">'+(recommendCondition?'<option value="condition">Use recommended conditioning</option>':'')+(e.pause?'<option value="keep">Pause until cleared</option>':(a&&!a.skip?'<option value="keep">Keep current test</option>':'')+((!locked||condition&&!e.pause&&!e.pending&&!e.failed&&!e.slow)&&!e.good&&a&&!a.skip&&!finish?'<option value="offline">Confirm training done offline</option>':'')+(!locked||formRetestAllowed(s,t,start,e)?'<option value="test">Enter a fresh test</option>':'')+(transition?'<option value="wall">Switch to tested wall deficit</option>':'')+'<option value="skip">Skip this movement</option>')+'</select></label>'+
+ return '<section class="testitem"><div class="line reviewHeading"><h3>'+esc(t.name)+'</h3><button type="button" class="reviewToggle" aria-controls="reviewOptions'+i+'" aria-expanded="false" aria-label="Change settings for '+esc(t.name)+'">Change</button></div>'+
+ '<div class="result" aria-live="polite"></div>'+
+ '<div class="reviewOptions" id="reviewOptions'+i+'" hidden>'+
+ (locked?'':focusChoices(t,v))+'<label>Next step<select name="mode">'+(recommendCondition?'<option value="condition">Use recommended conditioning</option>':'')+(e.pause?'<option value="keep">Pause until cleared</option>':(a&&!a.skip?'<option value="keep">Keep current test</option>':'')+((!locked||condition&&!e.pause&&!e.pending&&!e.failed&&!e.slow)&&!e.good&&a&&!a.skip&&!finish?'<option value="offline">Confirm training done offline</option>':'')+(!locked||formRetestAllowed(s,t,start,e)?'<option value="test">Enter a fresh test</option>':'')+(transition?'<option value="wall">Switch to tested wall deficit</option>':'')+'<option value="skip">Skip this movement</option>')+'</select></label></div>'+
  '<label class="field offline" hidden><input type="checkbox" name="offline" required>I completed two clean weeks with reserve, steady speed and normal recovery, including both volume and strength where scheduled.</label>'+
  (transition?transitionFields(t,today,a):'')+
  '<div class="fresh" hidden><p>'+testCue(t)+'</p>'+
@@ -186,9 +188,12 @@ function reviewBlock(start){
  '<div class="testfields"><label>Clean '+(t.seconds?'seconds':'reps')+(pull?' (4–8)':'')+'<input type="number" name="max" min="'+(pull?4:t.seconds?4:2)+'" max="'+(pull?8:t.seconds?600:100)+'" step="1" value="'+esc(v.max||'')+'" required></label>'+
  gripField(t,v.grip||a?.grip)+(t.weighted?'<label>Added kg<input name="kg" type="number" min=".25" max="200" step=".25" value="'+esc(v.kg||a?.kg||'')+'" required></label>':'')+
  '<label>Date<input type="date" name="date" required min="'+(a?.date||'2000-01-01')+'" max="'+today+'" value="'+esc(v.date||today)+'"></label></div>'+
- testReserveField(s,t,a,v)+'<label class="field"><input type="checkbox" name="confirmed" required>Clean technique and normal recovery the next morning</label></div><div class="result"></div></section>'
+ testReserveField(s,t,a,v)+'<label class="field"><input type="checkbox" name="confirmed" required>Clean technique and normal recovery the next morning</label></div>'+
+ '<div class="reviewMeta">'+esc(setupLabel(t,a))+' · '+esc(resultLabel(t,a))+'</div>'+
+ '<span class="reviewEvidence"></span>'+
+ (h.length?'<details class="reviewLog"><summary>Training log · '+e.clean+' of '+e.total+' clean</summary>'+h.map(({n,a,v})=>'<p>W'+n+' · '+v+' · '+esc(a.actual||a.snapshot&&dose(a.snapshot)||'No reps recorded')+' '+esc(a.speed||'')+' '+esc(a.notes||'')+'</p>').join('')+'</details>':'')+'</section>'
  }).join('')
- $('#program').innerHTML='<form class="card assessment" id="review"><div class="line"><h2>'+title+'</h2><button class="square" type="button" id="cancel" aria-label="Close review">'+ic('close')+'</button></div><p>'+formIntro+'</p>'+blockBrief(s,end-3)+'<label>Current bodyweight (kg)<input type="number" step=".1" min="30" max="250" required name="bw" value="'+esc(drafts.bw||bodyAt(s,end))+'"></label>'+html+'<div id="weakReview"></div><p class="caution" role="alert" hidden id="reviewError"></p><button class="primary wide">'+(finish?'Archive and start next cycle':'Generate next block')+'</button></form>'
+ $('#program').innerHTML='<form class="card assessment" id="review"><div class="line"><h2>'+title+'</h2><button class="square" type="button" id="cancel" aria-label="Close review">'+ic('close')+'</button></div><p class="reviewIntro">'+formIntro+'</p><details class="reviewHow"><summary>How to test</summary><p>'+how+'</p></details>'+blockBrief(s,end-3)+'<label>Current bodyweight (kg)<input type="number" step=".1" min="30" max="250" required name="bw" value="'+esc(drafts.bw||bodyAt(s,end))+'"></label>'+html+'<div id="weakReview"></div><p class="caution" role="alert" hidden id="reviewError"></p><button class="primary wide">'+(finish?'Archive and start next cycle':'Generate next block')+'</button></form>'
  const form=$('#review'),cards=[...form.querySelectorAll('.testitem')]
  cards.forEach((card,i)=>{
  const m=drafts[i]?.mode,select=card.querySelector('[name="mode"]')
@@ -196,6 +201,14 @@ function reviewBlock(start){
  const change=card.querySelector('[name="change"]')
  if(change)change.checked=!!drafts[i]?.change
  card.querySelector('[name="confirmed"]').checked=!!drafts[i]?.confirmed
+ // Only the two optional controls collapse. Required inputs stay outside.
+ const button=card.querySelector('.reviewToggle'),options=card.querySelector('.reviewOptions')
+ const toggle=open=>{
+  options.hidden=!open
+  button.setAttribute('aria-expanded',String(open))
+ }
+ button.onclick=()=>toggle(options.hidden)
+ toggle(select.selectedIndex>0||['test','offline','wall','skip'].includes(select.value)||!!card.querySelector('[name="focus"]')?.selectedIndex)
  })
  function compute(submitting=false){
  const bw=+form.elements.bw.value,store={bw},tests={},reviews={},confirmed={}
@@ -241,6 +254,8 @@ function reviewBlock(start){
  }
  decisionFor.focus=focus
  reviews[t.key]=decisionFor
+ const message=evidence[i].msg
+ card.querySelector('.reviewEvidence').textContent=decisionFor.formHold||decisionFor.reason.includes(message)?'':message
  if(switching&&!get('wallMax').validity.valid){out.textContent='Meet the wall benchmark or keep the current box test.';return}
  if(fresh&&(!get('max').validity.valid||t.weighted&&!get('kg').validity.valid)){out.textContent='Enter a clean result to calculate the next prescription.';return}
  const {action,reason,delta,stage}=decisionFor
@@ -249,11 +264,10 @@ function reviewBlock(start){
  sample=t.tracks.map(tr=>{
  const i=+tr.split('-')[0],p=reviewWork(reviewState,t,start,i,decisionFor.doseTest||test,decisionFor,stage),x=p.steps[0]
  const easier=action==='Reduce'&&!decisionFor.performanceCut
- return '<br>'+bundle(s,1)[i].day+' · '+(easier?Math.ceil(x[0]/2):x[0])+' × '+x[1]+' · '+(easier?'Easier variation':esc(p.note))
+ return '<div class="reviewTarget"><span>'+bundle(s,1)[i].day+'</span><b>'+(easier?Math.ceil(x[0]/2):x[0])+' × '+esc(x[1])+'</b><span>'+(easier?'Easier variation':esc(p.note))+'</span></div>'
  }).join('')
  }
- card.querySelector('.reviewEvidence').textContent=decisionFor.formHold?'The retest confirmed the previous workload after one form break.':evidence[i].msg
- out.innerHTML='<b>'+reviewHeadline(t,decisionFor)+'</b><br>'+esc(reason)+sample
+ out.innerHTML='<strong>'+esc(reviewHeadline(t,decisionFor))+'</strong>'+sample+'<div class="reviewReason">'+esc(reason)+'</div>'
  })
  updateReviewVests(cards,items,tests)
  write(storage,store)

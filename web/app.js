@@ -1,7 +1,25 @@
 const $=s=>document.querySelector(s),paths={
-settings:'M4 5h16M4 12h16M4 19h16 M9 2v6 M16 9v6 M8 16v6', tune:'M3 7h3m5 0h10M3 17h10m5 0h3 M11 7a2.5 2.5 0 1 0-5 0 2.5 2.5 0 0 0 5 0m7 10a2.5 2.5 0 1 0-5 0 2.5 2.5 0 0 0 5 0',next:'m9 6 6 6-6 6',bolt:'M14 2 4 14h7l-1 8 10-12h-7z',bookmark:'M5 4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17l-7-5-7 5z',print:'M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1',down:'m6 9 6 6 6-6',check:'m4 12 5 5 11-11',close:'m5 5 14 14m0-14L5 19',edit:'M15 5l4 4M4 20l5-1L21 7l-4-4L5 15z',tip:'M9 18c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9zM10 21h4',push:'M3 9v6m3-9v12m12-12v12m3-9v6M6 12h12',pull:'M2 5h20M6 5v8m12-8v8M6 13a3.5 3.5 0 1 0 .1 0M18 13a3.5 3.5 0 1 0 .1 0',clock:'M12 3a9 9 0 1 0 .1 0M12 7v5l3 2'}
+add:'M12 5v14M5 12h14',settings:'M4 5h16M4 12h16M4 19h16 M9 2v6 M16 9v6 M8 16v6', tune:'M3 7h3m5 0h10M3 17h10m5 0h3 M11 7a2.5 2.5 0 1 0-5 0 2.5 2.5 0 0 0 5 0m7 10a2.5 2.5 0 1 0-5 0 2.5 2.5 0 0 0 5 0',next:'m9 6 6 6-6 6',bolt:'M14 2 4 14h7l-1 8 10-12h-7z',bookmark:'M5 4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17l-7-5-7 5z',print:'M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1',down:'m6 9 6 6 6-6',check:'m4 12 5 5 11-11',close:'m5 5 14 14m0-14L5 19',edit:'M15 5l4 4M4 20l5-1L21 7l-4-4L5 15z',tip:'M9 18c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9zM10 21h4',push:'M3 9v6m3-9v12m12-12v12m3-9v6M6 12h12',pull:'M2 5h20M6 5v8m12-8v8M6 13a3.5 3.5 0 1 0 .1 0M18 13a3.5 3.5 0 1 0 .1 0',clock:'M12 3a9 9 0 1 0 .1 0M12 7v5l3 2'}
 const ic=(k,size=19)=>'<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"><path d="'+paths[k]+'"/></svg>'
 document.querySelectorAll('i').forEach(e=>e.innerHTML=ic(e.dataset.icon))
+// A device preference, independent of the training state and backups.
+function setupAppearance(){
+ const select=$('#appearance'),key='dead-strict-appearance'
+ const system=window.matchMedia?.('(prefers-color-scheme: dark)')
+ try{const saved=localStorage.getItem(key);if(['light','dark'].includes(saved))select.value=saved}catch{}
+ function apply(){
+  const dark=select.value==='system'?system?.matches:select.value==='dark'
+  document.documentElement.dataset.theme=dark?'dark':'light'
+  $('meta[name="theme-color"]').content=dark?'#0e1516':'#146b4e'
+ }
+ select.onchange=()=>{
+  apply()
+  try{if(select.value==='system')localStorage.removeItem(key);else localStorage.setItem(key,select.value)}catch{}
+ }
+ system?.addEventListener?.('change',apply)
+ apply()
+}
+setupAppearance()
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 let timer
 function toast(t){clearTimeout(timer);$('#toast').textContent=t;timer=setTimeout(()=>$('#toast').textContent='',2900)}
@@ -130,16 +148,45 @@ function reviewStepUp(id){
   if(!next)toast('Workout changed. Review the current plan.')
  })
 }
+// Display the plan's own labels. Never derive a weight from a test or a model estimate.
+function rowTarget(x){
+ const labels=[],detail=[]
+ for(const part of (x.note||'').split(' · ')){
+  if(x.s&&/^(?:[\d.]+ cm (?:head target|deficit)|Floor level|\+[\d.]+ kg(?: vest| added)?|No vest|Bodyweight|Assist ~[\d.]+ kg|No added load|Set weight)$/.test(part))labels.push(part)
+  else if(part)detail.push(part)
+ }
+ if(x.s&&x.loadKg>0&&!labels.length)labels.push('+'+x.loadKg+' kg')
+ return {labels,detail:detail.join(' · ')}
+}
 function dayHTML(d,i,w,print=false){
- let rows=d.list.concat(d.practice||[]).map((x,j)=>{
- if(x.replaced||x.optionalOff)return ''
- const practice=j>=d.list.length
- let id=[w,i,j].join('-'),done=state.checks[id],entry=state.logs?.[id]
- let locked=practice||previewing(state,w)||x.untested||state.readiness?.[w+'-'+i]==='rest'
- let log=(x.id||x.auxId)&&!print&&!locked?'<button class="log" data-log="'+id+'">'+(entry?verdictLabel(entry,state,id)+' · Edit log':x.paused?'Review pause':state.imported?.[id]?'Review synced sets':(x.status?x.status+' · ':'')+(x.rehab?'Log return work':x.auxId?'Log accessory':'Log exercise'))+'</button>':''
- return '<div class="row '+(done&&!print?'done':'')+'"><div class="movement">'+(print||x.paused||locked?'':'<button class="tick" aria-label="Complete '+x.n+'" aria-pressed="'+!!done+'" data-tick="'+id+'">'+(done?ic('check',16):'')+'</button>')+'<div><b class="exname">'+x.n+'</b><span class="detail">'+esc(!print&&x.note===elbowCheck?'No pulls or curls. Follow clinician guidance. If comfortable, bend and straighten 3 times without weight. Stay pain-free. Stop for elbow or shoulder pain. If worse tomorrow, skip and seek advice.':x.note)+'</span>'+(x.n==='Box HSPU'&&x.boxSetup?'<span class="detail">'+esc(x.boxSetup)+'</span>':'')+sessionBasis(x,print)+(state.tests&&x.id&&x.steps&&x.s&&!print?'<button class="explain" data-explain="'+id+'">Why this target?</button>':'')+(print||locked?'':stepUpButton(x,w,i))+log+'</div></div><div class="dose">'+(x.s?(String(x.r).includes('/')?'':x.s+' × '):'')+x.r+'</div><div>'+x.rir+'</div><div>'+(x.rest?x.rest+' min':'–')+'</div></div>'
+ const rows=d.list.concat(d.practice||[]).map((x,j)=>{
+  if(x.replaced||x.optionalOff)return ''
+  const id=[w,i,j].join('-'),done=!!state.checks[id],entry=state.logs?.[id]
+  const reps=(x.s&&!String(x.r).includes('/')?x.s+' × ':'')+x.r,rest=x.rest?x.rest+' min':'–'
+  const setup=x.n==='Box HSPU'&&x.boxSetup?'<span class="detail">'+esc(x.boxSetup)+'</span>':''
+  if(print)return '<div class="row"><div><b class="exname">'+esc(x.n)+'</b><span class="detail">'+esc(x.note)+'</span>'+setup+sessionBasis(x,true)+'</div><div class="dose">'+esc(reps)+'</div><div>'+x.rir+'</div><div>'+rest+'</div></div>'
+  const locked=j>=d.list.length||previewing(state,w)||x.untested||state.readiness?.[w+'-'+i]==='rest'
+  const canLog=!locked&&!!(x.id||x.auxId||entry||x.rehab&&x.step>0)
+  const explainable=state.tests&&x.id&&x.steps&&x.s
+  const status=entry?verdictLabel(entry,state,id)+' · Edit log':x.paused?'Review pause':state.imported?.[id]?'Review synced sets':
+   x.rehab?'Log return work':x.status?x.status+' · Log '+(x.auxId?'accessory':'exercise'):''
+  const label=canLog?(entry?'Edit log for ':x.paused?'Review pause for ':state.imported?.[id]?'Review synced sets for ':'Log '):(done?'Untick ':'Complete ')
+  const circle=locked||x.paused&&!canLog?'':'<button class="tick" aria-label="'+label+esc(x.n)+'" '+
+   (canLog?'data-log':'aria-pressed="'+done+'" data-tick')+'="'+id+'"><span class="mark">'+(done?ic('check',16):canLog?ic('add',15):'')+'</span></button>'
+  const target=rowTarget(x)
+  const detail=x.note===elbowCheck?'No pulls or curls. Follow clinician guidance. If comfortable, bend and straighten 3 times without weight. Stay pain-free. Stop for elbow or shoulder pain. If worse tomorrow, skip and seek advice.':target.detail
+  const actions=(explainable?'<button class="explain" data-explain="'+id+'">Why this target?'+ic('next',14)+'</button>':'')+
+   (locked?'':stepUpButton(x,w,i))+
+   (canLog&&status?'<button class="log" data-log="'+id+'">'+esc(status)+'</button>':'')+
+   (canLog&&done&&!entry?'<button class="untick" data-untick="'+id+'">Untick</button>':'')
+  return '<div class="row liftRow'+(done?' done':'')+'">'+circle+
+   '<div class="liftBody"><b class="exname">'+esc(x.n)+'</b>'+
+   '<div class="prescription"><span class="dose">'+esc(reps)+'</span>'+target.labels.map(v=>'<span class="loadTarget">'+esc(v)+'</span>').join('')+'</div>'+
+   (detail?'<span class="detail">'+esc(detail)+'</span>':'')+setup+(explainable?'':sessionBasis(x,false))+
+   (actions?'<div class="liftActions">'+actions+'</div>':'')+'</div>'+
+   '<div class="setInfo"><span><small>RIR</small>'+esc(x.rir)+'</span><span><small>Rest</small>'+esc(rest)+'</span></div></div>'
  }).join('')
- return '<details class="day" '+(openDays.includes(i)||print?'open':'')+'><summary><div class="date">'+d.day.toUpperCase()+'</div><div><h3>'+d.title+'</h3><div class="meta">'+(d.count??d.list.length)+' '+((d.count??d.list.length)===1?'exercise':'exercises')+'<b></b>'+ic('clock',14)+' ~'+d.time+' min</div></div>'+ic('down')+'</summary>'+(!print&&state.tests&&!previewing(state,w)?trackButton(d,w,i)+readinessBar(w,i):'')+(d.benchmarks||[]).map(b=>benchmarkCard(b,w,print)).join('')+(rows?'<div class="row heading"><div>Exercise</div><div>Sets × reps</div><div>RIR</div><div>Rest</div></div>':'')+rows+sessionCue(d,print)+'</details>'
+ return '<details class="day" '+(openDays.includes(i)||print?'open':'')+'><summary><div class="date">'+d.day.toUpperCase()+'</div><div><h3>'+d.title+'</h3><div class="meta">'+(d.count??d.list.length)+' '+((d.count??d.list.length)===1?'exercise':'exercises')+'<b></b>'+ic('clock',14)+' ~'+d.time+' min</div></div>'+ic('down')+'</summary>'+(!print&&state.tests&&!previewing(state,w)?trackButton(d,w,i)+readinessBar(w,i):'')+(d.benchmarks||[]).map(b=>benchmarkCard(b,w,print)).join('')+(print&&rows?'<div class="row heading"><div>Exercise</div><div>Sets × reps</div><div>RIR</div><div>Rest</div></div>':'')+rows+sessionCue(d,print)+'</details>'
 }
 function render(){
  renderTrackHome()
@@ -184,9 +231,13 @@ $('#program').addEventListener('click',e=>{
  if(el.dataset.explain)return explain(el.dataset.explain)
  if(el.dataset.assess!==undefined)return assessment(+el.dataset.assess)
  if(el.dataset.log)return feedback(el.dataset.log)
- if(el.dataset.tick&&state.logs){const [w,i,j]=el.dataset.tick.split('-').map(Number);const x=plan(state,w)[i].list[j];if(x.id||(x.rehab&&x.step>0)||state.logs[el.dataset.tick])return feedback(el.dataset.tick)}
+ if(el.dataset.untick){
+  const id=el.dataset.untick
+  if(!state.logs?.[id]&&state.checks[id]){delete state.checks[id];persist();render()}
+  return
+ }
  if(el.dataset.w){state.week=+el.dataset.w;dayPick=null;openDays=[0];persist();render();window.scrollTo(0,0)}
- if(el.dataset.tick){const id=el.dataset.tick,on=state.checks[id]=!state.checks[id];el.setAttribute('aria-pressed',String(on));el.innerHTML=on?ic('check',16):'';el.closest('.row').classList.toggle('done',on);persist()}
+ if(el.dataset.tick){const id=el.dataset.tick,on=state.checks[id]=!state.checks[id];el.setAttribute('aria-pressed',String(on));el.setAttribute('aria-label',(on?'Untick ':'Complete ')+el.closest('.row').querySelector('.exname').textContent);el.querySelector('.mark').innerHTML=on?ic('check',16):'';el.closest('.row').classList.toggle('done',on);persist()}
 })
 function go(){dayPick=null;openDays=[0];controls();render();persist();navigateTo('train')}
 $('#setup').onsubmit=e=>{e.preventDefault();if(draft.push==='none'&&draft.pull==='none')return
@@ -456,7 +507,7 @@ function extraFields(a,x,id){
  const dateField=date?'<details class="sessionDate"><summary>'+(reuse?'Session':'Workout')+' · '+esc(date)+' · Edit date</summary>'+dateInput+'</details>':dateInput
  const increment=a.loadStep||step||1
  const stepInput='<label>Load increment (kg)<input type="number" step=".25" min=".25" max="10" name="loadStep" required value="'+esc(increment)+'"></label>'
- const stepField=step?'<details class="stepEdit"><summary>Step · '+esc(increment)+' kg · Edit</summary>'+stepInput+'</details>':stepInput
+ const stepField='<details class="stepEdit"><summary>Step · '+esc(increment)+' kg · Edit</summary>'+stepInput+'</details>'
  const load=implementLoad(x)&&!(+(a.actualLoad??x.loadKg)>0)?'':a.actualLoad??(model?.kind!=='depth'?model?.next:undefined)??x.loadKg??(x.modification==='peak'?loadOn(x):'')
  return (x.rehab||x.returning||x.paused||a.resumed?'<label>Support used<input maxlength="100" name="supportUsed" placeholder="Foot position, assistance or cable setting" value="'+esc(a.supportUsed||'')+'"></label>':'')+dateField+calibrationFields(a,x)+(x.slot?'<p>Log all sets at the same weight. '+(implementLoad(x)?'Enter the weight used.':'Use 0 for bodyweight.')+' Reach the rep ceiling on every set with the prescribed reserve and normal recovery to add one step.</p>'+stepField:'')+'<div class="testfields"><label>Last set RIR<select name="lastRir"><option value="">Unknown</option>'+options(['0','1','2','3','4','5+'],a.lastRir)+'</select></label>'+(model?.kind==='depth'?'':'<label>Actual '+(x.slot?'load':model?'first-set added weight':'added weight')+' (kg)<input name="actualLoad" type="number" step=".01" '+(implementLoad(x)?'required min=".01" placeholder="Set weight"':'min="0"')+' max="300" value="'+esc(load)+'"></label>')+'</div>'+
  '<label>Where did it get difficult?<select name="sticking"><option value="">No sticking point</option>'+options(stickingOptions(x),a.sticking)+'</select></label>'+

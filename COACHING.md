@@ -77,6 +77,8 @@ node check.cjs
 node tests/graded.mjs
 node tests/block-review.cjs
 node tests/step-up.mjs
+node tests/ui-progress.cjs
+node tests/ui-mobile.cjs
 node scripts/test-elbow.cjs
 node scripts/test-lab.mjs
 node scripts/test-memory.cjs

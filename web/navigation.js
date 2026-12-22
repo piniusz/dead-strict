@@ -85,7 +85,7 @@ function openWeek(w){
 }
 
 // Current cycle only. A change of load, grip or range starts a separate series.
-function liftSeries(s,t,points){
+function liftSeries(s,t,points,grips){
  const groups=new Map()
  function add({key,label,depth},date,reps,capacity,source,w,rir){
   if(!(reps>0)||!Number.isFinite(capacity))return
@@ -112,6 +112,7 @@ function liftSeries(s,t,points){
  function test(a,w){
   if(!a||a.skip||a.keep||!a.date||!!a.wallSlot!==!!t.wallSlot)return
   const spec=modelSpec(s,t,a)
+  if(grips)pullEstimate(grips,a)
   add(setup(spec,spec?.base,a),a.date,+a.max,benchmarkCapacity(a),'Test',+w,a.testRir)
  }
  for(const [w,batch] of Object.entries(s.tests))test(batch[t.key]||batch[t.name+' • '+t.setup],w)
@@ -121,13 +122,50 @@ function liftSeries(s,t,points){
  }
  for(const p of points){
   const a=s.logs[p.id],x=a?.snapshot
-  if(p.reason||p.benchmark||!x?.model||x.n!==t.name)continue
+  if(p.reason||p.benchmark||!x?.model)continue
+  if(grips&&x.model.kind==='pull'&&x.testKey===t.key&&isWeightedPull(x))pullEstimate(grips,x,p)
+  if(x.n!==t.name)continue
   const sameBox=boxDay(t)&&x.model.key==='box-'+boxDay(t)+'-'+parseFloat(t.setup)
   if(x.testKey!==t.key&&!sameBox)continue
   add(setup(x.model,p.value,x),p.date,Number(a.actual.trim().split(/[, ]+/)[0]),p.capacity,'Set + RIR',p.w,a.firstRir)
  }
  for(const [,rows] of groups.values())rows.sort((a,b)=>String(a.date).localeCompare(String(b.date)))
  return [...groups.values()].sort((a,b)=>String(b[1].at(-1).date).localeCompare(String(a[1].at(-1).date)))
+}
+// The weighted wave uses measured test reps. For qualifying training sets
+// the model's capacity is first-set reps plus first-set RIR.
+function pullEstimate(grips,a,point){
+ const grip=safeGrip(a.grip),test=!point
+ const bw=test?a.bw:point.bw
+ const kg=test?a.kg:point.value,max=test?a.max:point.capacity,date=test?a.date:point.date
+ if(grip==='Grip unconfirmed'||!Number.isFinite(bw)||bw<=0||!Number.isFinite(kg)||kg<0||
+    !Number.isInteger(max)||!Number.isFinite(Date.parse(date)))return
+ if(test&&(a.confirmed===false||kg===0||max<4||max>8))return
+ if(!grips.has(grip))grips.set(grip,[])
+ const rows=grips.get(grip)
+ // A single retest can be present as both a benchmark and a block test.
+ if(test&&rows.some(r=>r.test&&r.date===date&&r.kg===kg&&r.max===max))return
+ rows.push({date,kg,bw,max,test,total:estimated({kg,bw,max},bw)})
+}
+function pullTrend(grip,rows){
+ rows.sort((a,b)=>a.date.localeCompare(b.date))
+ const first=rows[0],last=rows.at(-1),values=rows.map(r=>r.total)
+ const low=Math.floor(Math.min(...values))-1,high=Math.ceil(Math.max(...values))+1
+ const coords=values.map((v,i)=>[values.length===1?164:36+248*i/(values.length-1),95-84*(v-low)/(high-low)])
+ const axis=[high,(high+low)/2,low].map((v,i)=>{
+  const y=11+42*i
+  return '<text x="0" y="'+(y+4)+'">'+v+'</text><path d="M32 '+y+'H288" stroke="var(--line)" stroke-dasharray="3 3"/>'
+ }).join('')
+ const line='<polyline points="'+coords.join(' ')+'" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linejoin="round"/>'
+ const dots=coords.map(([x,y],i)=>rows[i].test?'<rect x="-4" y="-4" width="8" height="8" rx="1" transform="translate('+x+' '+y+') rotate(45)" fill="var(--ink)"/>':
+  '<circle cx="'+x+'" cy="'+y+'" r="3.5" fill="currentColor"/>').join('')
+ const dates='<text x="32" y="115">'+esc(first.date)+'</text>'+(first.date===last.date?'':'<text x="288" text-anchor="end" y="115">'+esc(last.date)+'</text>')
+ return '<section class="pullTrend"><div class="pullGrip">'+esc(grip)+'</div><div class="pullValue"><strong>'+last.total.toFixed(1)+' kg</strong> Estimated max (total)</div>'+
+  '<div class="pullKey"><span>Test</span><span>Training</span></div>'+
+  '<svg aria-hidden="true" viewBox="0 0 292 122">'+axis+line+dots+dates+'</svg>'+
+  '<details><summary>Results · '+rows.length+'</summary><p>Estimated total weight includes bodyweight. Tests use completed reps. Training uses first-set reps plus reserve.</p>'+
+  rows.slice().reverse().map(r=>'<p class="pullPoint"><span>'+esc(r.date)+' · '+(r.test?'Test':'Training')+'<br>'+r.bw+' kg BW · +'+r.kg+' kg × '+r.max+(r.test?' reps':' incl. RIR')+'</span><b>'+r.total.toFixed(1)+' kg</b></p>').join('')+
+  '</details></section>'
 }
 // A fresh test and a working set plus reserve measure different things.
 function sourceSeries(rows){
@@ -179,10 +217,13 @@ function strengthPanel(s){
   const returning=side==='pull'&&inReturn(s,s.week)
   return '<div class="goalPath"><b>'+esc(levels[0])+'</b>'+(returning?' · Return to pulling':'')+'<div>'+steps.map((v,i)=>i===index&&!returning?'<strong aria-current="step">'+esc(v)+'</strong>':esc(v)).join(' → ')+'</div></div>'
  }).join('')
- return goalHeadline(s,lifts,points)+'<h3>Milestones</h3>'+paths+'<h3>Strength · This cycle</h3><p class="detail">Estimated max includes reps left in reserve.</p>'+
+ return goalHeadline(s,lifts,points)+'<h3>Milestones</h3>'+paths+'<h3>Strength · This cycle</h3><p class="detail">Training estimates include first-set reps in reserve.</p>'+
  lifts.map(t=>{
-  const series=liftSeries(s,t,points)
-  return '<section class="lift"><b>'+esc(t.name)+(boxDay(t)?' · '+boxDay(t):'')+'</b>'+
-   (series.length?series.map(pair=>strengthLine(pair,t.seconds?'sec':'reps')).join(''):'<p class="detail">No confirmed result yet.</p>')+'</section>'
+  const grips=isWeightedPull({n:t.name})?new Map():null
+  const series=liftSeries(s,t,points,grips)
+  const detail=series.map(pair=>strengthLine(pair,t.seconds?'sec':'reps')).join('')
+  const trends=grips?[...grips].map(([grip,rows])=>pullTrend(grip,rows)).join(''):''
+  return '<section class="lift"><b>'+esc(t.name)+(boxDay(t)?' · '+boxDay(t):'')+'</b>'+trends+
+   (grips&&detail?'<details class="pullDetails"><summary>By added weight</summary>'+detail+'</details>':detail||(!trends?'<p class="detail">No confirmed result yet.</p>':''))+'</section>'
  }).join('')
 }

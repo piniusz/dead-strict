@@ -1,5 +1,5 @@
 // The draft stays on this device. Only finished records enter the plan.
-let live=null,trackClock,trackWake,trackAudio
+let live=null,trackClock,trackWake,trackAudio,wakeUnavailable=false
 const liveKey='live-workout'
 function trackOpen(s,w,i,x,j){
  const id=w+'-'+i+'-'+j
@@ -262,7 +262,7 @@ function trackCard(c,i){
   if(completed&&modelSpec(state,b.t,b.a))feedback+=chips('test','Test RIR · optional',rir.slice(0,5))
   feedback+='<small>Log one clean test only. Confirm recovery tomorrow in Plan. Uncheck and skip a failed test.</small>'
  }else{
-  if(c.id)feedback+='<div class="tflex">'+trackBtn('add','+ Add set')+(rows.length>1?trackBtn('remove','Remove last'):'')+(x.slot?'<details class="stepEdit" '+(lastIncrement(state,x)?'':'open')+'><summary>Step · '+c.step+' kg</summary><label>Step kg <input type="number" min=".25" max="10" step=".25" data-field="step" value="'+c.step+'"></label></details>':'')+'</div>'
+  if(c.id)feedback+='<div class="tflex">'+trackBtn('add','+ Add set')+(rows.length>1?trackBtn('remove','Remove last'):'')+(x.slot?'<details class="stepEdit"><summary>Step · '+c.step+' kg</summary><label>Step kg <input type="number" min=".25" max="10" step=".25" data-field="step" value="'+c.step+'"></label></details>':'')+'</div>'
   const single=x.model&&completed===1&&(rows.length===1||f.early||rows.at(-1).done)
   if(single||rows[0].done&&x.model){
    feedback+=chips('first',single?'One set · first & last RIR':'First-set RIR',rir)
@@ -282,9 +282,16 @@ function trackCard(c,i){
  }
  return '<section class="trackCard" data-card="'+i+'"><div class="tflex"><b>'+(b?'Retest · ':'')+esc(x.n)+'</b>'+labCardAction(c)+'<small>'+completed+'/'+rows.length+'</small></div><p>'+esc(f.deeper?wallGuide(state,c.next):x.note)+(x.rir!=null?' · '+esc(x.rir)+' RIR':'')+' · '+x.rest+' min rest</p>'+(x.boxSetup?'<p>'+esc(x.boxSetup)+'</p>':'')+(c.previous&&!prior.length?'<small>Last · '+esc(c.previous)+'</small>':'')+(!detail&&!b?'<small>'+(c.id?'Completion only':'Easy practice · Timer only')+'</small>':'')+status+'<div class="trow thead"><span>#</span><span>Goal</span><span>'+(c.timed?'Sec':'Reps')+'</span><span>'+(f.deeper?(c.next<0?'Deficit cm':'Target cm'):c.unit)+'</span><span>Done</span></div>'+fields+labStrip(globalThis.trackLab?.completedLabs(c),c)+feedback+'</section>'
 }
+function screenToggle(on){
+ const unavailable=on&&wakeUnavailable
+ const label=unavailable?'Keep screen on unavailable · Display timeout is automatic':'Keep screen on'
+ return '<button type="button" class="wakeToggle'+(unavailable?' unavailable':on?' selected':'')+'" data-do="wake" aria-pressed="'+!!on+'" aria-label="'+label+'" title="'+label+'">'+
+  '<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="2.5" y="3.5" width="19" height="13" rx="2.5"/><path d="M12 17v3M8 20.5h8"/>'+
+  (unavailable?'<path d="M12 6.5v4m0 2.5v.1"/>':on?'<circle cx="12" cy="10" r="2.8" fill="currentColor"/>':'<path d="M3 2l18 19"/>')+'</svg></button>'
+}
 function drawTrack(){
  const el=$('#track'),d=live,scroll=el.scrollTop
- el.innerHTML='<div class="trackWrap"><div class="tbar">'+trackBtn('back','‹ Train')+'<b>Track · W'+d.w+' / '+('Day '+(d.i+1))+'</b>'+trackBtn('wake','Screen '+(d.wake?'on':'off'),d.wake)+trackBtn('discard','Cancel','', 'Cancel workout')+'<select id="jumpLift" aria-label="Jump to exercise"><option value="">Jump to exercise…</option>'+d.cards.map((c,i)=>'<option value="'+i+'">'+(i+1)+' · '+esc(c.x.n)+' ('+c.rows.filter(r=>r.done).length+'/'+c.rows.length+')</option>').join('')+'<option value="finish">Finish workout</option></select></div><details class="sessionDate"><summary>'+esc(d.date)+' · Edit session date</summary><label>Workout date<input id="trackDate" required type="date" max="'+localDate()+'" value="'+esc(d.date)+'"></label><small>Saved on this device</small></details>'+(d.elbowCheck?'<section class="brief"><b>Elbow · No pulls or curls</b><p>Follow your clinician’s plan. Stop for elbow or shoulder pain. If worse tomorrow, skip and seek advice.</p><details><summary>Optional unloaded check</summary>Relax your hand, arm at your side. Bend and straighten slowly 3 times within a pain-free range.</details></section>':'')+'<p id="trackError" role="alert"></p>'+d.cards.map(trackCard).join('')+'<button class="primary wide" data-do="finish">Finish &amp; save workout</button><small>Only checked work will be saved. Partial exercises are marked incomplete. Check your joints tomorrow.</small></div><div id="restPill" hidden></div>'
+ el.innerHTML='<div class="trackWrap"><div class="tbar">'+trackBtn('back','‹ Train')+'<b>Track · W'+d.w+' / '+('Day '+(d.i+1))+'</b>'+screenToggle(d.wake)+trackBtn('discard','Cancel','', 'Cancel workout')+'<select id="jumpLift" aria-label="Jump to exercise"><option value="">Jump to exercise…</option>'+d.cards.map((c,i)=>'<option value="'+i+'">'+(i+1)+' · '+esc(c.x.n)+' ('+c.rows.filter(r=>r.done).length+'/'+c.rows.length+')</option>').join('')+'<option value="finish">Finish workout</option></select></div><details class="sessionDate"><summary>'+esc(d.date)+' · Edit session date</summary><label>Workout date<input id="trackDate" required type="date" max="'+localDate()+'" value="'+esc(d.date)+'"></label><small>Saved on this device</small></details>'+(d.elbowCheck?'<section class="brief"><b>Elbow · No pulls or curls</b><p>Follow your clinician’s plan. Stop for elbow or shoulder pain. If worse tomorrow, skip and seek advice.</p><details><summary>Optional unloaded check</summary>Relax your hand, arm at your side. Bend and straighten slowly 3 times within a pain-free range.</details></section>':'')+'<p id="trackError" role="alert"></p>'+d.cards.map(trackCard).join('')+'<button class="primary wide" data-do="finish">Finish &amp; save workout</button><small>Only checked work will be saved. Partial exercises are marked incomplete. Check your joints tomorrow.</small></div><div id="restPill" hidden></div>'
  $('#jumpLift').onchange=e=>{
   const value=e.target.value
   if(!value)return
@@ -312,9 +319,15 @@ async function trackScreen(){
   if(!trackWake||trackWake.released){
    const lock=await navigator.wakeLock.request('screen')
    if(!live?.wake||!$('#track').open||document.hidden||trackWake&&!trackWake.released)await lock.release()
-   else trackWake=lock
+   else{
+    trackWake=lock
+    if(wakeUnavailable){wakeUnavailable=false;$('#track .wakeToggle').outerHTML=screenToggle(true)}
+   }
   }
- }catch{const b=$('#track [data-do="wake"]');if(b)b.textContent='Screen auto'}
+ }catch{
+  const b=$('#track .wakeToggle')
+  if(live?.wake&&b){wakeUnavailable=true;b.outerHTML=screenToggle(true)}
+ }
 }
 function enableTrackAudio(){
  try{
