@@ -149,6 +149,10 @@ function updateReviewVests(cards,items,tests){
   box.querySelector('.vestLock').hidden=!locked
  })
 }
+function reviewHeadline(t,{action,delta}){
+ if(action==='Repeat'&&t.weighted&&delta===0)return 'Repeat · no load change'
+ return action+(delta!=null?' · '+(delta>0?'+':'')+delta+(t.weighted?' kg estimated total':t.seconds?'s':' reps'):'')
+}
 function reviewBlock(start){
  const s=state,c=s.c,items=movements(s,start-1),finish=start===17,condition=start===13
  const end=start-1,weakChoices=new Map()
@@ -170,7 +174,7 @@ function reviewBlock(start){
  const vest=boxDay(t)?boxVest(c,t,a):null
  const nextDepth=wallNext(s,t,a),change=e.eligible&&!locked&&nextDepth!=null&&!wallLimitConflict(s,t,a)
  const h=historyFor(s,t,start-4,start)
- return '<section class="testitem"><h3>'+t.name+'</h3><span class="detail">'+esc(setupLabel(t,a))+' · '+resultLabel(t,a)+'</span><p>'+e.clean+' clean of '+e.total+' logged work sessions. '+e.msg+'</p>'+
+ return '<section class="testitem"><h3>'+t.name+'</h3><span class="detail">'+esc(setupLabel(t,a))+' · '+resultLabel(t,a)+'</span><p>'+e.clean+' clean of '+e.total+' logged work sessions. <span class="reviewEvidence">'+e.msg+'</span></p>'+
  (h.length?'<details class="path"><summary>Training log</summary>'+h.map(({n,a,v})=>'<p>W'+n+' · '+v+' · '+esc(a.actual||a.snapshot&&dose(a.snapshot)||'No reps recorded')+' '+esc(a.speed||'')+' '+esc(a.notes||'')+'</p>').join('')+'</details>':'')+
  (locked?'':focusChoices(t,v))+'<label>Next step<select name="mode">'+(recommendCondition?'<option value="condition">Use recommended conditioning</option>':'')+(e.pause?'<option value="keep">Pause until cleared</option>':(a&&!a.skip?'<option value="keep">Keep current test</option>':'')+((!locked||condition&&!e.pause&&!e.pending&&!e.failed&&!e.slow)&&!e.good&&a&&!a.skip&&!finish?'<option value="offline">Confirm training done offline</option>':'')+(!locked||formRetestAllowed(s,t,start,e)?'<option value="test">Enter a fresh test</option>':'')+(transition?'<option value="wall">Switch to tested wall deficit</option>':'')+'<option value="skip">Skip this movement</option>')+'</select></label>'+
  '<label class="field offline" hidden><input type="checkbox" name="offline" required>I completed two clean weeks with reserve, steady speed and normal recovery, including both volume and strength where scheduled.</label>'+
@@ -248,7 +252,8 @@ function reviewBlock(start){
  return '<br>'+bundle(s,1)[i].day+' · '+(easier?Math.ceil(x[0]/2):x[0])+' × '+x[1]+' · '+(easier?'Easier variation':esc(p.note))
  }).join('')
  }
- out.innerHTML='<b>'+action+(delta!=null?' · '+(delta>0?'+':'')+delta+(t.weighted?' kg estimated total':t.seconds?'s':' reps'):'')+'</b><br>'+esc(reason)+sample
+ card.querySelector('.reviewEvidence').textContent=decisionFor.formHold?'The retest confirmed the previous workload after one form break.':evidence[i].msg
+ out.innerHTML='<b>'+reviewHeadline(t,decisionFor)+'</b><br>'+esc(reason)+sample
  })
  updateReviewVests(cards,items,tests)
  write(storage,store)

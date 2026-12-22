@@ -1,8 +1,8 @@
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const source=['engine','workouts','sync','coach','integrations'].map(n=>fs.readFileSync('web/'+n+'.js','utf8')).join('\n')
-const {defaults,testsFor,boxDay,plan,loadOn,movements,decision,compareTest,fourthChoice,weakReview,prepareBlockReview,sessionWeek}=new Function(source+
- '\nreturn {defaults,testsFor,boxDay,plan,loadOn,movements,decision,compareTest,fourthChoice,weakReview,prepareBlockReview,sessionWeek}')()
+const {defaults,testsFor,boxDay,plan,loadOn,movements,decision,compareTest,fourthChoice,weakReview,prepareBlockReview,sessionWeek,reviewHeadline}=new Function(source+
+ '\nreturn {defaults,testsFor,boxDay,plan,loadOn,movements,decision,compareTest,fourthChoice,weakReview,prepareBlockReview,sessionWeek,reviewHeadline}')()
 
 function fixture(){
  const c={...defaults,kg:90,vestLimit:20,rehab:false,q:3,stationKg:200}
@@ -277,3 +277,5 @@ for(const start of [5,13]){
  easy.joints='worse'
  assert.equal(run(),'Pause')
 }
+assert.equal(reviewHeadline(t,{action:'Repeat',delta:0}),'Repeat · no load change')
+assert.equal(reviewHeadline(t,{action:'Advance',delta:2}),'Advance · +2 kg estimated total')
