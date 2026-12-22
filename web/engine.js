@@ -888,7 +888,7 @@ function fourthChoice(s,t,fresh){
  const bad=new Set(local.map(r=>r.w))
  if(bad.size>=2&&local.every(effortOnly)&&!e.failed&&!e.returning)return repeatStage(s,t,13,'Hard sets completed in multiple weeks. Repeat with reserve.')
  if(bad.size>=2)return pick('Condition',3,'Training needed adjustment in '+bad.size+' different weeks. Use controlled, assisted work with extra reserve.')
- if(e.failed)return pick('Reduce',5,'A missed target or form break calls for an easier return before rebuilding.')
+ if(e.failed)return formReview(s,t,13,fresh,e)||pick('Reduce',5,'A missed target or form break calls for an easier return before rebuilding.')
  if(!e.good&&!e.returning&&!flags.some(safetyFlag)&&!needsReentry(s,13,0,recoveryGroup(t.name))&&!(t.weighted&&needsPullBridge(s,13,0))&&bad.size===1&&historyFor(s,t,9,12).some(({a,v})=>v==='Repeat'&&a.complete==='yes'&&!+a.discomfort&&!a.easy&&!a.resumed))
   return pick('Repeat',0,'One hard week. Repeat the base prescription with reserve.')
  if(!e.good)return pick('Hold',5,e.slow?'A slower or modified session calls for a conservative start.':'Need two clean weeks and all required exposures. Start conservatively and earn increases with logged work.')
@@ -992,6 +992,23 @@ function plateauReview(s,t,start,fresh,e){
  if(last.length<3||!last.slice(1).every((a,i)=>a.max===last[i].max&&a.kg===last[i].kg&&compareTest(last[i],a,s.c,false)===0))return
  return {...repeatStage(s,t,start,'Stable tests and clean work. Keep the previous workload.'),delta:fresh?0:null}
 }
+// Only an isolated final loading-week form break can use a confirming retest.
+function formRetestAllowed(s,t,start,e){
+ if(!e.failed||e.pause||e.pending||e.returning||e.slow||s.peaks?.[start-4]?.key===t.key)return false
+ const hold=elbowHold(s)
+ if(hold==='all'||hold&&classify(t.name)[0]==='Pull')return false
+ const rows=historyFor(s,t,start-4,start)
+ const breaks=rows.filter(r=>r.a.form==='no')
+ if(breaks.length!==1||breaks[0].n!==start-2)return false
+ return !rows.some(({a,v})=>+a.discomfort>0||highSymptoms(a)||v==='Pause'||a.resumed||a.snapshot?.returning||a.snapshot?.rehab)
+}
+function formReview(s,t,start,fresh,e){
+ if(!fresh||!formRetestAllowed(s,t,start,e))return
+ const {base,lower,delta}=reviewComparison(s,t,start,fresh)
+ if(delta==null||lower)return
+ return {...repeatStage(s,t,start,'One form break followed by a matching or better test. Repeat the previous workload with strict form.'),
+  delta,formHold:true,doseTest:{...base,bw:fresh.bw||bodyAt(s,start)}}
+}
 function transitionRule(s,t,start,fresh,comparison=reviewComparison(s,t,start,fresh)){
  const e=reviewEvidence(s,t,start),old=bench(s,start-1,t)
  if(e.pause||fresh?.skip||(!fresh&&(!old||old.skip)))return null
@@ -1005,7 +1022,7 @@ function transitionRule(s,t,start,fresh,comparison=reviewComparison(s,t,start,fr
  if(hardWeeks&&bad.every(effortOnly)&&!e.failed&&!e.returning&&!joint&&!f.patterns.includes(pattern))return repeatStage(s,t,start,'Hard sets completed in multiple weeks. Repeat with reserve.')
  if(hardWeeks)return select('Condition',3,'This movement needed adjustments in two loading weeks. Use controlled, easier work.')
  if(!e.failed&&effortMismatch(comparison.base,fresh))return select('Hold',5,'Different test RIR. Keep the last comfortable dose and compare tests at the same effort before changing load.')
- if(e.failed)return select('Reduce',5,'A form break or missed work with symptoms calls for an easier return.')
+ if(e.failed)return formReview(s,t,start,fresh,e)||select('Reduce',5,'A form break or missed work with symptoms calls for an easier return.')
  if(!e.returning&&!joint&&(comparison.outside||comparison.confirmed)){
   const previous=s.reviews?.[start-4]?.[t.key]?.stage
   const stage=previous<=2?previous:0

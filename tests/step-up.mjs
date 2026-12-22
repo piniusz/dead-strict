@@ -161,8 +161,8 @@ function stepReview(kind,lower=false,attempt=null){
  }
  if(['pain','form'].includes(kind)){
   assert.equal(verdict(log),'Reduce')
-  assert.equal(rule.action,'Reduce')
-  assert.equal(loadOn(next),0)
+  assert.equal(rule.action,kind==='form'?'Repeat':'Reduce')
+  assert.equal(loadOn(next),kind==='form'?15:0)
  }else{
   const ignored=['miss','below load'].includes(kind)
   assert.equal(verdict(log),ignored?'Hold':'Progress')

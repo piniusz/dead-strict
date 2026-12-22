@@ -33,7 +33,7 @@ function sessionWeek(s,w,forecast=false){
  const peak=weighted&&s.peaks?.[w-3]?.key===t.key
  if(peak)continue
  const hold=elbowHold(s)
- const reason=hold==='all'||hold&&pull?'Elbow plan · Review in Recovery':weighted&&safeGrip(a.grip)==='Grip unconfirmed'?'Check grip in Goal settings':weighted&&!pullAllowed(s,w,a.kg)?'Review station rating':boxDay(t)&&!vestAllowed(s,boxVest(c,t,a))?'Review vest limit':wallLimitConflict(s,t,a)?'Review wall deficit limit':e.pause?'Paused after symptoms':e.pending?'Morning check pending':e.failed||e.slow?'Recovery or form needs attention':ready&&ready!=='normal'?'Recovery day':''
+ const reason=hold==='all'||hold&&pull?'Elbow plan · Review in Recovery':weighted&&safeGrip(a.grip)==='Grip unconfirmed'?'Check grip in Goal settings':weighted&&!pullAllowed(s,w,a.kg)?'Review station rating':boxDay(t)&&!vestAllowed(s,boxVest(c,t,a))?'Review vest limit':wallLimitConflict(s,t,a)?'Review wall deficit limit':e.pause?'Paused after symptoms':e.pending?'Morning check pending':e.failed&&!formRetestAllowed(s,t,w+1,e)||e.slow?'Recovery or form needs attention':ready&&ready!=='normal'?'Recovery day':''
  let setup=t.setup
  if(primary&&t.name==='Wall HSPU partials')setup=wallGuide(s,a.depth??c.block)
  if(boxDay(t))setup=boxNote(t,boxVest(c,t,a))

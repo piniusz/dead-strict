@@ -1,8 +1,8 @@
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const source=['engine','workouts','sync','coach','integrations'].map(n=>fs.readFileSync('web/'+n+'.js','utf8')).join('\n')
-const {defaults,testsFor,boxDay,plan,loadOn,movements,decision,compareTest,fourthChoice,weakReview,prepareBlockReview}=new Function(source+
- '\nreturn {defaults,testsFor,boxDay,plan,loadOn,movements,decision,compareTest,fourthChoice,weakReview,prepareBlockReview}')()
+const {defaults,testsFor,boxDay,plan,loadOn,movements,decision,compareTest,fourthChoice,weakReview,prepareBlockReview,sessionWeek}=new Function(source+
+ '\nreturn {defaults,testsFor,boxDay,plan,loadOn,movements,decision,compareTest,fourthChoice,weakReview,prepareBlockReview,sessionWeek}')()
 
 function fixture(){
  const c={...defaults,kg:90,vestLimit:20,rehab:false,q:3,stationKg:200}
@@ -218,4 +218,41 @@ for(const start of [5,13]){
  assert.equal(rules[t.key].action,'Repeat')
  assert.deepEqual(weighted(state,start).map(loadOn),[15,22.5])
  if(start===13)assert.equal(fourthChoice(state,t).action,'Repeat')
+}
+for(const start of [5,9,13,17]){
+ const state=fixture()
+ for(let w=1;w<start;w++){
+  if(w>1&&w%4===1)review(state,w,structuredClone(state.tests[1]))
+  log(state,w)
+ }
+ const row=state.logs[(start-2)+'-'+t.tracks[0]]
+ row.form='no'
+ if(start!==13){
+  for(const tr of t.tracks)delete state.logs[(start-1)+"-"+tr]
+  const schedule=()=>sessionWeek(state,start-1).flatMap(d=>d.benchmarks).find(b=>b.t.key===t.key)
+  assert.equal(schedule().reason,'')
+  row.discomfort=1
+  assert.ok(schedule().reason)
+  row.discomfort=0
+ }
+ const test=state.tests[1][t.key]
+ assert.equal(decision(state,t,start).action,'Reduce')
+ assert.equal(decision(state,t,start,{...test,max:5}).action,'Reduce')
+ for(const max of [6,7]){
+  const copy=structuredClone(state),fresh={[t.key]:{...test,max}}
+  const rules=review(copy,start,fresh)
+  assert.equal(rules[t.key].action,'Repeat','form W'+(start-2))
+  if(start===13)assert.equal(fourthChoice(state,t,fresh[t.key]).action,'Repeat')
+  const next=start===17?rollover(copy,fresh,rules):copy
+  const loads=weighted(next,start===17?1:start).map(loadOn)
+  assert.deepEqual(loads,weighted(state,start-4).map(loadOn))
+  console.log('Form review',start,max,loads)
+ }
+ row.discomfort=1
+ assert.equal(decision(state,t,start,test).action,'Reduce')
+ row.discomfort=0
+ state.logs[(start-2)+'-'+t.tracks.at(-1)].form='no'
+ assert.equal(decision(state,t,start,test).action,'Reduce')
+ row.joints='worse'
+ assert.equal(decision(state,t,start,test).action,'Pause')
 }

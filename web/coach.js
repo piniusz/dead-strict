@@ -165,14 +165,14 @@ function reviewBlock(start){
  const html=items.map((t,i)=>{
  const a=old[i],e=evidence[i],v=drafts[i]||{},pull=isWeightedPull({n:t.name})
  const recommendCondition=decision(s,t,start).action==='Condition'
- const transition=canSwitch(s,t,start),locked=(pull&&s.peaks?.[start-4]?.key===t.key)||e.pause||e.pending||e.failed||e.slow||condition||!!transitionRule(s,t,start)&&transitionRule(s,t,start).action!=='Capacity'
+ const transition=canSwitch(s,t,start),locked=(pull&&s.peaks?.[start-4]?.key===t.key)||e.pause||e.pending||e.failed||e.slow||condition||!!transitionRule(s,t,start)
  const depth=t.name==='Wall HSPU partials'?(a?.depth??c.block):null
  const vest=boxDay(t)?boxVest(c,t,a):null
  const nextDepth=wallNext(s,t,a),change=e.eligible&&!locked&&nextDepth!=null&&!wallLimitConflict(s,t,a)
  const h=historyFor(s,t,start-4,start)
  return '<section class="testitem"><h3>'+t.name+'</h3><span class="detail">'+esc(setupLabel(t,a))+' · '+resultLabel(t,a)+'</span><p>'+e.clean+' clean of '+e.total+' logged work sessions. '+e.msg+'</p>'+
  (h.length?'<details class="path"><summary>Training log</summary>'+h.map(({n,a,v})=>'<p>W'+n+' · '+v+' · '+esc(a.actual||a.snapshot&&dose(a.snapshot)||'No reps recorded')+' '+esc(a.speed||'')+' '+esc(a.notes||'')+'</p>').join('')+'</details>':'')+
- (locked?'':focusChoices(t,v))+'<label>Next step<select name="mode">'+(recommendCondition?'<option value="condition">Use recommended conditioning</option>':'')+(e.pause?'<option value="keep">Pause until cleared</option>':(a&&!a.skip?'<option value="keep">Keep current test</option>':'')+((!locked||condition&&!e.pause&&!e.pending&&!e.failed&&!e.slow)&&!e.good&&a&&!a.skip&&!finish?'<option value="offline">Confirm training done offline</option>':'')+(!locked?'<option value="test">Enter a fresh test</option>':'')+(transition?'<option value="wall">Switch to tested wall deficit</option>':'')+'<option value="skip">Skip this movement</option>')+'</select></label>'+
+ (locked?'':focusChoices(t,v))+'<label>Next step<select name="mode">'+(recommendCondition?'<option value="condition">Use recommended conditioning</option>':'')+(e.pause?'<option value="keep">Pause until cleared</option>':(a&&!a.skip?'<option value="keep">Keep current test</option>':'')+((!locked||condition&&!e.pause&&!e.pending&&!e.failed&&!e.slow)&&!e.good&&a&&!a.skip&&!finish?'<option value="offline">Confirm training done offline</option>':'')+(!locked||formRetestAllowed(s,t,start,e)?'<option value="test">Enter a fresh test</option>':'')+(transition?'<option value="wall">Switch to tested wall deficit</option>':'')+'<option value="skip">Skip this movement</option>')+'</select></label>'+
  '<label class="field offline" hidden><input type="checkbox" name="offline" required>I completed two clean weeks with reserve, steady speed and normal recovery, including both volume and strength where scheduled.</label>'+
  (transition?transitionFields(t,today,a):'')+
  '<div class="fresh" hidden><p>'+testCue(t)+'</p>'+
@@ -320,8 +320,8 @@ function prepareBlockReview(current,start,items,modes,result,weakChoices){
  s.athleteMemory=structuredClone(preview.memory)
  const base={}
  for(const t of items){
- // The new cycle starts with its actual baseline, without a prior-cycle override.
- if(reviews[t.key])delete reviews[t.key].doseTest
+ // Discard stale overrides. A form hold was just prescribed for the new block.
+ if(reviews[t.key]&&!reviews[t.key].formHold)delete reviews[t.key].doseTest
  const a=tests[t.key]||bench(s,end,t)
  if(a){const {week,...v}=a;base[t.key]={...v,bw:v.bw||c.kg}}
  }
