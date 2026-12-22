@@ -123,6 +123,22 @@ function missedWork(a){
  if(reps.length<sets&&a.stopReason!=='Fatigue')return 'Hold'
  return deficit||a.stopReason==='Fatigue'?'Repeat':''
 }
+// Keep the attempted dose and reported effort intact. Only the original
+// prescription is required, and all symptom and form rules retain priority.
+function stepUpOutcome(a){
+ const target=a?.snapshot?.originalTarget
+ if(!target||a.form!=='yes'||+a.discomfort>0||highSymptoms(a)||a.joints==='worse'||a.resumed||a.snapshot.returning||a.snapshot.rehab)return
+ const {s,r,kg}=target
+ const reps=String(a.actual||'').trim()
+ const sets=reps?reps.split(/[, ]+/).map(Number):[]
+ if(!sets.length&&a.complete!=='yes')return 'Hold'
+ if(sets.length&&(sets.length<s||sets.slice(0,s).some(n=>!Number.isInteger(n)||n<r)))return 'Hold'
+ if(kg>0){
+  const loads=a.stepUpLoads||[a.actualLoad??a.modelValue]
+  if(!Array.isArray(loads)||!loads.length||loads.slice(0,s).some(v=>!(+v>=kg)))return 'Hold'
+ }
+ return 'Progress'
+}
 // Resolve from history so editing a prior workout also corrects the streak.
 function previousMiss(s,id,a){
  if(!s||!id||recovery(parseInt(id)))return false
@@ -131,6 +147,9 @@ function previousMiss(s,id,a){
   const prior=s.logs[w+suffix]
   if(!prior||recovery(w))continue
   if(prior.snapshot?.n!==a.snapshot.n||prior.snapshot?.testKey!==a.snapshot.testKey||prior.joints==='worse'||highSymptoms(prior))return false
+  const step=stepUpOutcome(prior)
+  if(step==='Hold')continue
+  if(step==='Progress')return false
   const result=missedWork(prior)
   if(result!=='Hold')return result==='Repeat'
  }
@@ -141,6 +160,8 @@ function verdict(a,s,id){
  const z=assessmentSignals(a)
  if(z.recovery==='pause')return 'Pause'
  if(z.technique==='no')return 'Reduce'
+ const step=stepUpOutcome(a)
+ if(step)return z.recovery==='pending'?'Morning check':step
  if(z.performance==='no'){
   const result=missedWork(a)
   if(!result||result==='Repeat'&&previousMiss(s,id,a))return 'Reduce'
@@ -454,7 +475,7 @@ function reviewComparison(s,t,start,fresh){
  const lower=raw<0
  const previousLower=compareTest(base,measured,c,false)<0
  const outside=lower&&compareTest(base,fresh,c)<0
- const difficulty=lower&&historyFor(s,t,start-4,start).some(({n,a,v})=>!recovery(n)&&!a.aux&&v!=='Hold'&&
+ const difficulty=lower&&historyFor(s,t,start-4,start).some(({n,a,v})=>!recovery(n)&&!a.aux&&v!=='Hold'&&!stepUpOutcome(a)&&
   (a.complete==='no'||a.slow==='yes'||a.speed==='Slower'))
  const confirmed=lower&&(previousLower||(outside&&difficulty))
  return {base,measured,lower,confirmed,difficulty,outside,delta:lower&&!confirmed&&!outside?0:raw}
@@ -604,15 +625,16 @@ function offerStepUps(s,w,days){
   const choice=saved?.key===key?saved.choice:null
   if(choice==='keep')continue
   const offer=x.stepUp={key,kg,load,reps:+x.r+1,base:dose(x),evidence:evidence.map(([target,last])=>last+' vs '+target)}
-  if(choice==='load'&&load){
+  if(choice!=='rep'&&!(choice==='load'&&load))continue
+  x.originalTarget={s:x.s,r:+x.r,kg}
+  if(choice==='load'){
    x.note=x.note.replace(/\+[\d.]+ kg/,'+'+load+' kg')
    x.loadKg=load
    if(x.model){
     const predicted=+(x.model.predicted-(load-x.model.next)/x.model.rate).toFixed(1)
     x.model={...x.model,next:load,predicted,summary:'Confirmed one-step increase · +'+load+' kg'}
    }
-  }else if(choice==='rep')x.r=offer.reps
-  else continue
+  }else x.r=offer.reps
   offer.accepted=choice
   x.basis='Confirmed step-up · This workout only · '+x.basis
  }
@@ -1277,6 +1299,7 @@ function observationReason(a,w){
  if(a.joints!=='ok'||+a.discomfort>0)return 'Joint feedback'
  if(a.form!=='yes'||((a.slow!=='no'||a.speed==='Slower')&&!a.cleanFirst))return 'Form or speed'
  if(!['yes','no'].includes(a.complete))return 'Missing outcome'
+ if(stepUpOutcome(a)==='Hold')return 'Optional attempt below original target'
  if(!a.standardSet)return 'Setup or assistance unconfirmed'
  if(!a.actual?.trim()||a.firstRir==null||a.firstRir===''||!Number.isInteger(+a.firstRir)||+a.firstRir<0||+a.firstRir>4)return 'Missing first set or RIR'
  if(a.modelValue==null||a.modelValue===''||!Number.isFinite(+a.modelValue)||+a.modelValue<0)return 'Missing load or depth'
@@ -1598,7 +1621,7 @@ function recordedSetup(s,t,r,verifyOnly=false){
   const target=test?.depth??s.c.block
   if(a.modelValue==null||a.modelValue===''||+a.modelValue!==Math.abs(target)||x.model&&!!x.model.partial!==(target>=0))return false
   if(target<0&&x.handHeight!==s.c.handHeight||target>=0&&+x.handHeight>0)return false
-  if(verifyOnly)return reps.length>=x.s&&reps.every(k=>k>=parseInt(x.r))
+  if(verifyOnly)return reps.length>=x.s&&reps.every(k=>k>=parseInt(x.originalTarget?.r??x.r))
   return reps.filter(k=>k>=2).length>=4||reps.filter(k=>k>=3).length>=3
  }
  if(x.boxSetup!=null&&x.boxSetup!==(s.boxSetup||''))return false
@@ -1607,7 +1630,7 @@ function recordedSetup(s,t,r,verifyOnly=false){
  if(kg==null||kg==='')return false
  const baseline=boxVest(s.c,t,test)
  if(+kg!==baseline&&!(x.model?.applied&&+kg===x.model.next&&+kg>baseline&&+kg-baseline<=(s.c.vestStep||2.5)))return false
- return verifyOnly?reps.length>=x.s&&reps.every(k=>k>=parseInt(x.r)):reps.filter(k=>k>=high).length>=3
+ return verifyOnly?reps.length>=x.s&&reps.every(k=>k>=parseInt(x.originalTarget?.r??x.r)):reps.filter(k=>k>=high).length>=3
 }
 
 function loadOn(x){return +(x.note?.match(/\+([\d.]+) kg/)?.[1]||0)}

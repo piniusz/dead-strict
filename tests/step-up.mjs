@@ -100,3 +100,70 @@ draft={w:3,i:0}
 assert.equal(stepUpButton(pull,3,0),'')
 console.log('Opt-in step-up, Track, undo, evidence, equipment and safety checks passed')
 `)
+
+run(`
+function stepReview(kind,lower=false){
+ const state={...s,logs:{},checks:{},reviews:{}}
+ const t=movements(state,1).find(t=>t.weighted)
+ for(let w=1;w<=4;w++){
+  if(w===3){
+   const target=pair(state)[1]
+   const choice=kind==='decline'?'keep':kind==='base reps'?'rep':'load'
+   Object.assign(state,chooseStepUp(state,target.id,target.stepUp.key,choice))
+  }
+  for(let i=0;i<3;i++){
+   for(const c of trackItems(state,w,i)){
+    if(!c.x.testKey||c.b)continue
+    for(const row of c.rows)row.done=true
+    c.f.first=c.f.last=String(Math.min(5,+c.x.rir+(w<3?2:0)))
+    if(c.id===pull.id){
+     if(['miss','pain','form'].includes(kind))c.rows.at(-1).reps--
+     if(kind==='base reps')for(const row of c.rows)row.reps=5
+     if(kind==='zero')c.f.last='0'
+     if(kind==='slow')c.f.slow=true
+     if(kind==='form')c.f.form=true
+     if(kind==='pain')Object.assign(c.f,{pain:true,location:'Elbow',painScore:'1'})
+     if(kind==='below load')c.rows.at(-1).value=12.5
+     if(kind==='planned load')for(const row of c.rows)row.value=15
+    }
+    const a=trackFeedback(c,'2027-01-0'+w)
+    a.joints='ok'
+    saveExercise(state,c.id,a)
+   }
+  }
+ }
+ // Deload testing can replace scheduled work in Track. Include a clean
+ // manual log for every deload slot in this review fixture.
+ for(const d of plan(state,4))for(const x of d.list){
+  if(x.testKey&&x.s&&!state.logs[x.id])saveExercise(state,x.id,feedbackRecord(x,{complete:'yes',form:'yes',joints:'ok',slow:'no',lastRir:'4'}))
+ }
+ const log=state.logs[pull.id]
+ if(kind!=='decline')assert.deepEqual(log.snapshot.originalTarget,{s:4,r:5,kg:15})
+ const fresh={...state.tests[1][t.key],week:5,max:lower?4:6}
+ const rule=decision(state,t,5,fresh)
+ state.reviews[5]={[t.key]:rule}
+ state.tests={...state.tests,5:{[t.key]:fresh}}
+ const next=plan(state,5)[0].list[1]
+ const result=[rule.action,next.s,+next.r,loadOn(next)]
+ console.log(kind,lower?'lower test':'same test',verdict(log),result)
+ if(['pain','form'].includes(kind)){
+  assert.equal(verdict(log),'Reduce')
+  assert.equal(rule.action,'Reduce')
+  assert.equal(loadOn(next),0)
+ }else{
+  const ignored=['miss','below load'].includes(kind)
+  assert.equal(verdict(log),ignored?'Hold':'Progress')
+  assert.equal(state.checks[pull.id],!ignored)
+  assert.doesNotMatch(verdictLabel(log),/Reduce/)
+  if(kind!=='decline'){
+   const edit=feedbackRecord(pair(state)[1],{...log,slow:'yes',lastRir:'0'},log)
+   assert.equal(verdict(edit),verdict(log))
+   assert.equal(verdict({...edit,joints:'worse'}),'Pause')
+   assert.equal(verdict({...edit,joints:''}),'Morning check')
+  }
+  assert.deepEqual(result,lower?['Repeat',4,4,15]:['Advance',5,3,20])
+ }
+}
+for(const kind of ['decline','comfortable','miss','zero','slow','base reps','planned load','below load','pain','form'])stepReview(kind)
+for(const kind of ['decline','miss','slow','zero','base reps'])stepReview(kind,true)
+`)

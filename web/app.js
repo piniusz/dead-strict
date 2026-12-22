@@ -219,8 +219,10 @@ function feedback(id){
  const ask=(k,label,options)=>'<fieldset class="ask"><legend>'+label+'</legend>'+options.map(([v,t])=>'<label><input type="radio" name="'+k+'" value="'+v+'" required '+((old[k]??'')===v?'checked':'')+'><span>'+t+'</span></label>').join('')+'</fieldset>'
  const yn=[['yes','Yes'],['no','No']]
  const resume=x.paused||old.resumed
+ const base=old.snapshot?.originalTarget||x.originalTarget
  show(x.n,'<form id="feedback"><p>Week '+w+' · '+day.day+' · '+(resume?'Return with one easy assisted set only if cleared.':dose(x)+' · '+esc(x.note))+'</p>'+
  (resume?'<label class="field"><input type="checkbox" required checked id="ready">Comfortable and cleared to resume</label>':'')+
+ (base?'<p>Optional step-up · Review uses '+esc(dose(base))+(base.kg?' at +'+esc(base.kg)+' kg':'')+'. Log the reps you completed.</p>':'')+
  '<label>Actual '+(String(x.r).endsWith('s')?'seconds':'reps')+' per set '+(x.modification==='peak'?'· required to progress':'· optional')+'<input type="text" name="actual" pattern="[0-9, ]+" placeholder="e.g. 4, 4, 3" maxlength="80" value="'+esc(old.actual||'')+'"></label><label>Rep speed compared with last time<select name="speed">'+['New setup','Faster','Similar','Slower'].map(v=>opt(v,v,old.speed)).join('')+'</select></label>'+
  extraFields(old,x,id)+
  '<button type="button" class="btn wide" id="allClean">All clean · Target met, good form, no slowing</button>'+
