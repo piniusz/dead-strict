@@ -12,9 +12,11 @@ Open **Why this target?** for the last session in that slot, the reason for the 
 
 ## Block review
 
-Keep the measured result in test history. For programming, retain the previous benchmark within one rep at the same load or 3% of estimated total strength on comparable weighted tests. Compare both at the same bodyweight. A blank test RIR is unknown.
+Compare a fresh test with the benchmark used for programming at the same bodyweight. A blank test RIR is unknown. Every comparable gain or equal result replaces the benchmark. Keep the actual measurement in test history even when the previous benchmark still determines the dose.
 
-A single lower test with clean training repeats the prior work. A lower test with misses or slowing removes one set per exposure. Two consecutive meaningful declines on weighted pulls with otherwise clean work remove one load step instead, falling back to one set at minimal loads. Conditioning requires unresolved main-lift flags across multiple loading weeks. Choose **Keep current test** to repeat the previous workload instead of performance-driven conditioning. Symptoms, form and protected returns still take precedence.
+The first lower result retains the programming benchmark. A drop of up to one rep at the same load or 3% of estimated total strength can still advance. A second lower result against that benchmark confirms a decline, as does a larger drop with missed reps or slowing. Use the confirmed measurement for programming. Weighted retests can record four clean reps if the athlete falls short of the five-to-eight target. A new cycle starts from its recorded baseline.
+
+Performance-driven conditioning requires unresolved main-lift flags across multiple loading weeks. **Keep current test** can override this recommendation. Discomfort, form breaks and protected returns retain their safety rules, including accessory symptoms and single-week events.
 
 ## Shadow Review and filmed sets
 

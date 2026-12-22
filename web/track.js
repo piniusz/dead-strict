@@ -87,7 +87,7 @@ function trackBenchmark(s,c,date,w){
  const {b,f}=c,{t,a}=b,{value,reps}=c.rows[0]
  if(date<a.date||!Number.isInteger(reps))throw Error('Check the test date and enter whole reps or seconds.')
  const r={date,max:reps,mode:'test',confirmed:false,change:false,testRir:modelSpec(s,t,a)?f.test||'':null}
- if(reps<(b.weighted?5:t.seconds?4:2)||reps>(b.weighted?8:t.seconds?600:100))throw Error(t.name+' · Check the test range or uncheck this set and skip the test in Plan.')
+ if(reps<(b.weighted?4:t.seconds?4:2)||reps>(b.weighted?8:t.seconds?600:100))throw Error(t.name+' · Check the test range or uncheck this set and skip the test in Plan.')
  if(t.weighted){
   if(value<.25||value>200||value%0.25||b.weighted&&(!a.grip||!pullAllowed(s,w,value)))throw Error('Check the tested grip, load and station limit.')
   r.kg=value
@@ -251,7 +251,7 @@ function trackCard(c,i){
   const busy=live.hold?.i===i&&live.hold.j===j
   const label=busy?'Stop & log':r.done?'✓':c.timed?'Start':'✓'
   const val=wall?'<b>'+Math.abs(f.deeper?c.next:c.val)+' cm</b>':trackStepper(c,r,'value',c.unit)
-  return '<div class="trow'+(r.done?' checked':'')+'" data-row="'+j+'"><span>'+(j+1)+'</span><span>'+esc(b?(b.weighted?'5–8':'Test'):x.r)+'</span>'+trackStepper(c,r,'reps',c.timed?'seconds':'reps')+val+trackBtn('done',label,r.done,busy?'Stop & log':(r.done?'Undo':c.timed?'Start':'Complete')+' set '+(j+1))+'</div>'+(prior[j]?'<small class="lastSet">'+esc(prior[j])+'</small>':'')
+  return '<div class="trow'+(r.done?' checked':'')+'" data-row="'+j+'"><span>'+(j+1)+'</span><span>'+esc(b?(b.weighted?'4–8':'Test'):x.r)+'</span>'+trackStepper(c,r,'reps',c.timed?'seconds':'reps')+val+trackBtn('done',label,r.done,busy?'Stop & log':(r.done?'Undo':c.timed?'Start':'Complete')+' set '+(j+1))+'</div>'+(prior[j]?'<small class="lastSet">'+esc(prior[j])+'</small>':'')
  }).join('')
  let feedback=''
  if(b){

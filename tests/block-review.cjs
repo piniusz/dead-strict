@@ -1,8 +1,8 @@
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const source=['engine','workouts','sync','coach','integrations'].map(n=>fs.readFileSync('web/'+n+'.js','utf8')).join('\n')
-const {defaults,testsFor,boxDay,plan,loadOn,movements,decision,compareTest,fourthChoice}=new Function(source+
- '\nreturn {defaults,testsFor,boxDay,plan,loadOn,movements,decision,compareTest,fourthChoice}')()
+const {defaults,testsFor,boxDay,plan,loadOn,movements,decision,compareTest,fourthChoice,weakReview,prepareBlockReview}=new Function(source+
+ '\nreturn {defaults,testsFor,boxDay,plan,loadOn,movements,decision,compareTest,fourthChoice,weakReview,prepareBlockReview}')()
 
 function fixture(){
  const c={...defaults,kg:90,vestLimit:20,rehab:false,q:3,stationKg:200}
@@ -59,7 +59,7 @@ for(const k of ['control','a','b','c','d','e','f']){
 }
 const s=fixture(),t=movements(s,1).find(t=>t.weighted),a=s.tests[1][t.key]
 const lower={...a,kg:12.5}
-assert.equal(compareTest(a,{...a,max:7},s.c),0)
+assert.ok(compareTest(a,{...a,max:7},s.c)>0)
 assert.equal(compareTest({...a,testRir:''},{...a,testRir:'1'},s.c),0)
 assert.equal(compareTest({...a,testRir:'0'},{...a,testRir:'1'},s.c),null)
 for(let w=1;w<=4;w++)log(s,w)
@@ -69,12 +69,12 @@ for(const signal of [{slow:'yes'},{complete:'no',actual:'3, 4, 4, 4'}]){
  Object.assign(copy.logs[id],signal)
  const rule=review(copy,5,{[t.key]:lower})[t.key]
  assert.equal(rule.action,'Reduce')
- assert.deepEqual(weighted(copy,5).map(x=>[x.s,loadOn(x)]),[[3,15],[3,22.5]])
+ assert.deepEqual(weighted(copy,5).map(x=>[x.s,loadOn(x)]),[[3,7.5],[3,15]])
 }
 assert.equal(review(s,5,{[t.key]:lower})[t.key].action,'Repeat')
 for(let w=5;w<=8;w++)log(s,w)
 assert.equal(review(s,9,{[t.key]:{...a,kg:5}})[t.key].action,'Reduce')
-assert.deepEqual(weighted(s,9).map(x=>[x.s,loadOn(x)]),[[4,12.5],[4,20]])
+assert.deepEqual(weighted(s,9).map(x=>[x.s,loadOn(x)]),[[3,0],[4,5]])
 for(const start of [5,13]){
  const state=fixture()
  for(let w=start-4;w<start;w++)log(state,w,w===start-2?'e':null)
@@ -91,5 +91,81 @@ for(const start of [5,13]){
  assert.equal(decision(state,t,start,null,'keep').action,'Condition')
  last.joints='worse'
  assert.equal(decision(state,t,start,null,'keep').action,'Pause')
+}
+for(const event of ['main pain','accessory pain','form','miss with discomfort']){
+ const state=fixture()
+ for(let w=1;w<=4;w++)log(state,w)
+ for(const [id,row] of Object.entries(state.logs)){
+  const week=parseInt(id)
+  if(event==='accessory pain'){
+   if([2,3].includes(week)&&row.aux&&/curl|pressdown/i.test(row.snapshot.n))Object.assign(row,{location:'Elbow',discomfort:3})
+  }else if(week===3&&!row.aux){
+   if(event==='main pain')Object.assign(row,{location:'Elbow',discomfort:3})
+   if(event==='form')row.form='no'
+   if(event==='miss with discomfort')Object.assign(row,{complete:'no',actual:Array.from({length:row.snapshot.s},(_,i)=>+row.snapshot.r-(i===0?1:0)).join(', '),discomfort:1,location:'Elbow'})
+  }
+ }
+ for(const item of movements(state,1))assert.equal(decision(state,item,5,null,'keep').action,'Condition')
+ const rules=review(state,5,{})
+ const actions=Object.values(rules).map(r=>r.action)
+ const loads=[]
+ for(let w=5;w<=7;w++){
+  loads.push(weighted(state,w).map(loadOn))
+  log(state,w)
+ }
+ console.log(event,actions,loads)
+ assert.ok(actions.every(action=>action==='Condition'))
+ assert.deepEqual(loads,[[0,0],[0,0],[0,0]])
+}
+for(const [name,first,second,w5,w9] of [
+ ['load gains',{kg:22.5},{kg:25},[22.5,25],[27.5,32.5]],
+ ['rep gains',{max:7},{max:8},[22.5,27.5],[30,32.5]],
+ ['gradual decline',{max:5},{max:4},[20,22.5],[10,15]],
+ ['repeated lower',{max:5},{max:5},[20,22.5],[15,17.5]]
+]){
+ const state=fixture()
+ for(const [start,change] of [[5,first],[9,second]]){
+  for(let w=start-4;w<start;w++)log(state,w)
+  const fresh={...a,...change}
+  const rule=review(state,start,{[t.key]:fresh})[t.key]
+  const loads=weighted(state,start).map(loadOn)
+  assert.deepEqual(loads,start===5?w5:w9)
+  const lower=first.max===5
+  assert.equal(rule.action,lower&&start===9?'Reduce':'Advance')
+  if(lower&&start===5){
+   assert.match(rule.reason,/Measured .*20 kg × 5.*earlier benchmark.*20 kg × 6/)
+   assert.equal(rule.doseTest.max,6)
+  }else assert.equal(rule.doseTest,undefined)
+  console.log(name,start,rule.action,loads)
+ }
+}
+{
+ const state=fixture()
+ state.week=16
+ const items=movements(state,13)
+ const tests={[t.key]:{...a,max:7,date:'2026-12-20'}}
+ const reviews=Object.fromEntries(items.map(item=>[item.key,decision(state,item,17,tests[item.key])]))
+ for(const r of Object.values(reviews))Object.assign(r,{stage:0,action:'Reset'})
+ // Simulate a saved draft from the earlier review engine.
+ reviews[t.key].doseTest={...a}
+ const preview=weakReview(state,13,reviews,tests)
+ const {next}=prepareBlockReview(state,17,items,items.map(item=>item.weighted?'test':'keep'),{bw:90,tests,reviews,preview},new Map())
+ assert.equal(next.tests[1][t.key].max,7)
+ assert.equal(next.reviews[1][t.key].doseTest,undefined)
+ const initial=weighted(next,1).map(loadOn)
+ for(let w=1;w<=4;w++)log(next,w)
+ review(next,5,{[t.key]:{...a,max:8}})
+ const after=weighted(next,5).map(loadOn)
+ console.log('Rollover and next gain',initial,after)
+ assert.deepEqual(initial,[17.5,25])
+ assert.deepEqual(after,[25,30])
+}
+// An equal result replaces the held test, even when only the measurement date differs.
+{
+ const state=fixture()
+ review(state,5,{[t.key]:{...a,max:5}})
+ const equal={...a,date:'2026-11-02'}
+ assert.equal(review(state,9,{[t.key]:equal})[t.key].doseTest,undefined)
+ assert.deepEqual(state.tests[9][t.key],equal)
 }
 console.log('Block review regression checks passed')

@@ -110,7 +110,7 @@ for(const rehab of [false,true]){
  for(const events of [{3:'large'},{2:'large',3:'large'}])
   assert.deepEqual(block(rehab,events),['Repeat'])
  for(const event of ['pain','form'])
-  assert.deepEqual(block(rehab,{3:event}),['Reduce'])
+  assert.deepEqual(block(rehab,{3:event}),[rehab?'Reduce':'Condition'])
 }
 assert.deepEqual(block(false,{10:'large',11:'large'},9),['Hold'])
 s.logs={}

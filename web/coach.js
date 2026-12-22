@@ -179,7 +179,7 @@ function reviewBlock(start){
  (vest!=null?boxField(s,t,end,a,v,e.eligible&&!locked,true):'')+
  (change?'<label class="field"><input type="checkbox" name="change">Use '+wallGuide(s,nextDepth)+' after a successful test</label>':'')+
  (depth!=null?romField(v,a):'')+
- '<div class="testfields"><label>Clean '+(t.seconds?'seconds':'reps')+(pull?' (5–8)':'')+'<input type="number" name="max" min="'+(pull?5:t.seconds?4:2)+'" max="'+(pull?8:t.seconds?600:100)+'" step="1" value="'+esc(v.max||'')+'" required></label>'+
+ '<div class="testfields"><label>Clean '+(t.seconds?'seconds':'reps')+(pull?' (4–8)':'')+'<input type="number" name="max" min="'+(pull?4:t.seconds?4:2)+'" max="'+(pull?8:t.seconds?600:100)+'" step="1" value="'+esc(v.max||'')+'" required></label>'+
  gripField(t,v.grip||a?.grip)+(t.weighted?'<label>Added kg<input name="kg" type="number" min=".25" max="200" step=".25" value="'+esc(v.kg||a?.kg||'')+'" required></label>':'')+
  '<label>Date<input type="date" name="date" required min="'+(a?.date||'2000-01-01')+'" max="'+today+'" value="'+esc(v.date||today)+'"></label></div>'+
  testReserveField(s,t,a,v)+'<label class="field"><input type="checkbox" name="confirmed" required>Clean technique and normal recovery the next morning</label></div><div class="result"></div></section>'
@@ -320,6 +320,8 @@ function prepareBlockReview(current,start,items,modes,result,weakChoices){
  s.athleteMemory=structuredClone(preview.memory)
  const base={}
  for(const t of items){
+ // The new cycle starts with its actual baseline, without a prior-cycle override.
+ if(reviews[t.key])delete reviews[t.key].doseTest
  const a=tests[t.key]||bench(s,end,t)
  if(a){const {week,...v}=a;base[t.key]={...v,bw:v.bw||c.kg}}
  }

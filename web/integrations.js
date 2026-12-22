@@ -89,7 +89,7 @@ function logTest(id){
  (vest!=null?boxField(state,t,w,a,v,b.eligible&&!changed):'')+
  (canChange?'<label class="field"><input type="checkbox" name="change" '+(v.change?'checked':'')+'>Test '+wallGuide(state,nextDepth)+' if ready</label>':'')+
  (depth!=null?romField(v,a):'')+
- '<div class="testfields"><label>Clean '+(t.seconds?'seconds':'reps')+(b.weighted?' (5–8)':'')+'<input type="number" step="1" name="max" min="'+(b.weighted?5:t.seconds?4:2)+'" max="'+(b.weighted?8:t.seconds?600:100)+'" required value="'+esc(v.max||'')+'"></label>'+
+ '<div class="testfields"><label>Clean '+(t.seconds?'seconds':'reps')+(b.weighted?' (4–8)':'')+'<input type="number" step="1" name="max" min="'+(b.weighted?4:t.seconds?4:2)+'" max="'+(b.weighted?8:t.seconds?600:100)+'" required value="'+esc(v.max||'')+'"></label>'+
  gripField(t,v.grip||a?.grip)+(t.weighted?'<label>Added kg<input name="kg" type="number" required min=".25" step=".25" max="200" value="'+esc(v.kg||a.kg||'')+'"></label>':'')+
  '<label>Test date<input name="date" type="date" min="'+(a.date||'2000-01-01')+'" max="'+localDate()+'" required value="'+esc(v.date||localDate())+'"></label></div>'+
  testReserveField(state,t,a,v)+'<label class="field"><input type="checkbox" name="confirmed" '+(v.confirmed?'checked':'')+'>Technique was clean and joints were no worse the next morning</label><p>Save now and confirm recovery tomorrow, here or in the block review. If symptoms worsen, stop this movement and choose Skip in the review.</p><button class="primary wide">Save test</button><button type="button" class="btn wide" id="skipBench">Skip this retest</button></form>')
