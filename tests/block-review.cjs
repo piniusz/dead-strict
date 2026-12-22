@@ -256,3 +256,24 @@ for(const start of [5,9,13,17]){
  row.joints='worse'
  assert.equal(decision(state,t,start,test).action,'Pause')
 }
+for(const start of [5,13]){
+ const state=fixture()
+ for(let w=start-4;w<start;w++)log(state,w)
+ const easy=state.logs[(start-3)+'-'+t.tracks[0]]
+ easy.easy=true
+ state.logs[(start-2)+'-'+t.tracks[0]].lastRir='0'
+ const run=()=>decision(state,t,start,state.tests[1][t.key]).action
+ assert.equal(run(),'Repeat')
+ if(start===13)assert.equal(fourthChoice(state,t).action,'Repeat')
+ const copy=structuredClone(state)
+ review(copy,start,structuredClone(state.tests[1]))
+ assert.deepEqual(weighted(copy,start).map(loadOn),[15,22.5])
+ easy.discomfort=1
+ assert.equal(run(),'Condition')
+ easy.discomfort=0
+ easy.form='no'
+ assert.equal(run(),'Condition')
+ easy.form='yes'
+ easy.joints='worse'
+ assert.equal(run(),'Pause')
+}

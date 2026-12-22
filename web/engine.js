@@ -886,7 +886,7 @@ function fourthChoice(s,t,fresh){
  const flags=strain(s,9,12,true).flagged
  const local=flags.filter(r=>t.tracks.includes(r.track))
  const bad=new Set(local.map(r=>r.w))
- if(bad.size>=2&&local.every(effortOnly)&&!e.failed&&!e.returning)return repeatStage(s,t,13,'Hard sets completed in multiple weeks. Repeat with reserve.')
+ if(bad.size>=2&&local.every(effortOrEasy)&&!e.failed&&!e.returning)return repeatStage(s,t,13,'Work completed with high effort or lighter days. Repeat with reserve.')
  if(bad.size>=2)return pick('Condition',3,'Training needed adjustment in '+bad.size+' different weeks. Use controlled, assisted work with extra reserve.')
  if(e.failed)return formReview(s,t,13,fresh,e)||pick('Reduce',5,'A missed target or form break calls for an easier return before rebuilding.')
  if(!e.good&&!e.returning&&!flags.some(safetyFlag)&&!needsReentry(s,13,0,recoveryGroup(t.name))&&!(t.weighted&&needsPullBridge(s,13,0))&&bad.size===1&&historyFor(s,t,9,12).some(({a,v})=>v==='Repeat'&&a.complete==='yes'&&!+a.discomfort&&!a.easy&&!a.resumed))
@@ -954,7 +954,11 @@ function facts(s,start,end=start+3){
 function safetyFlag(x){
  return x.pain>0||x.a.form==='no'||x.v==='Pause'
 }
-const effortOnly=x=>x.v==='Repeat'&&x.a.complete==='yes'&&!safetyFlag(x)
+function effortOrEasy(x){
+ const {a,v}=x
+ return a.complete==='yes'&&!safetyFlag(x)&&
+ (v==='Repeat'||v==='Progress'&&(a.easy||a.light||a.snapshot?.light)&&!a.resumed&&!a.snapshot?.returning&&!a.snapshot?.rehab)
+}
 function strain(s,start,end=start+3,blockRule=false){
  const rows=facts(s,start,end),patterns=[]
  const main=new Set(blockRule?movements(s,start).flatMap(t=>t.tracks):[])
@@ -968,7 +972,7 @@ function strain(s,start,end=start+3,blockRule=false){
  const count=arr=>new Set(arr).size
  for(const pat of ['Push','Pull']){
   const bad=flagged.filter(x=>x.pattern===pat)
-  if(blockRule&&bad.every(effortOnly))continue
+  if(blockRule&&bad.every(effortOrEasy))continue
   if((!blockRule||bad.some(safetyFlag)||count(bad.map(x=>x.w))>=2)&&count(bad.map(x=>x.day))>=2&&count(bad.map(x=>x.track+'-'+x.n))>=2)patterns.push(pat)
  }
  const areas=[]
@@ -976,7 +980,7 @@ function strain(s,start,end=start+3,blockRule=false){
   const related=rows.filter(x=>x.location===joint&&(x.pain>0||x.v==='Pause'))
   if(related.length)areas.push({joint,days:count(related.map(x=>x.day)),max:Math.max(...related.map(x=>x.pain)),movements:[...new Set(related.map(x=>x.n))]})
  }
- const widespread=(!blockRule||!flagged.every(effortOnly))&&(!blockRule||flagged.some(safetyFlag)||count(flagged.map(x=>x.w))>=2)&&count(flagged.map(x=>x.day))>=3&&['Push','Pull'].every(p=>flagged.some(x=>x.pattern===p))
+ const widespread=(!blockRule||!flagged.every(effortOrEasy))&&(!blockRule||flagged.some(safetyFlag)||count(flagged.map(x=>x.w))>=2)&&count(flagged.map(x=>x.day))>=3&&['Push','Pull'].every(p=>flagged.some(x=>x.pattern===p))
  return {rows,flagged,patterns,areas,widespread}
 }
 function repeatStage(s,t,start,reason){
@@ -1019,7 +1023,7 @@ function transitionRule(s,t,start,fresh,comparison=reviewComparison(s,t,start,fr
  const joint=f.areas.find(x=>x.days>=2&&classify(t.name)[2].includes(x.joint))
  if(f.widespread)return select('Condition',3,'Push and pull work needed adjustments on at least three days. Rebuild with assistance and extra reserve.')
  const hardWeeks=new Set(bad.map(r=>r.w)).size>=2
- if(hardWeeks&&bad.every(effortOnly)&&!e.failed&&!e.returning&&!joint&&!f.patterns.includes(pattern))return repeatStage(s,t,start,'Hard sets completed in multiple weeks. Repeat with reserve.')
+ if(hardWeeks&&bad.every(effortOrEasy)&&!e.failed&&!e.returning&&!joint&&!f.patterns.includes(pattern))return repeatStage(s,t,start,'Work completed with high effort or lighter days. Repeat with reserve.')
  if(hardWeeks)return select('Condition',3,'This movement needed adjustments in two loading weeks. Use controlled, easier work.')
  if(!e.failed&&effortMismatch(comparison.base,fresh))return select('Hold',5,'Different test RIR. Keep the last comfortable dose and compare tests at the same effort before changing load.')
  if(e.failed)return formReview(s,t,start,fresh,e)||select('Reduce',5,'A form break or missed work with symptoms calls for an easier return.')
