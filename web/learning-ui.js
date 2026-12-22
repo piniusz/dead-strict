@@ -1,5 +1,6 @@
 import { reviewHTML, reviewModel, settingsHTML, withPreferences } from './learning-review.js'
 import { resolveExerciseId } from './catalog.js'
+import { relationshipsHTML } from './learning-relationships.js'
 
 // The production script policy requires the mobile Progress hook in an external module.
 window.exerciseIdForProgress=resolveExerciseId
@@ -75,4 +76,5 @@ function openSettings(back=false) {
   }
 }
 $('#shadowReview').onclick=()=>openReview()
+$('#relationships').onclick=()=>show('Relationships',relationshipsHTML(weakMap,accessorySlots))
 $('#learningSettings').onclick=()=>openSettings()

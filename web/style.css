@@ -481,3 +481,48 @@ body[data-screen=baseline] main.wrap .hero h1{font-size:20px;margin:2px 0}
  [data-theme=dark] :is(.morning.checkDue button[data-ok],.weak .coachActions button[aria-pressed=true]){background:#dcf6ad;color:#143f33}
  [data-theme=dark] #toast:not(:empty){background:#dceee7;color:#11261f}
 }
+
+/* Read-only lift comparisons in Progress. */
+#relationships{display:flex;max-width:680px;margin:10px auto 16px}
+#stats:has(+ #relationships) #shadowReview{margin-bottom:0}
+#dialog:has(.relationships){
+ width:min(95%,550px);padding:0;background:var(--canvas,#f6f8f6);
+ overscroll-behavior:contain;scroll-padding-top:72px
+}
+#modal:has(.relationships)>.line{
+ position:sticky;top:0;z-index:1;padding:10px 16px;
+ background:var(--surface,white);border-bottom:1px solid var(--line)
+}
+.relationships{padding:0 16px 18px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.relationships p{margin:8px 0 12px;font-size:.89rem}
+.relationships .relIntro{margin:14px 0}
+.relationships section{margin-top:19px}
+.relationships section>h3{margin:0 0 8px;display:flex;align-items:center;gap:10px;color:var(--green);font-size:1rem}
+.relationships section>h3::after{content:"";flex:1;height:1px;background:var(--line)}
+.relRows{background:var(--surface,white);border:1px solid var(--line);border-radius:14px}
+.relRows details+details{border-top:1px solid var(--line)}
+.relRows summary{display:block;min-height:44px;padding:14px 15px;list-style:none;border-radius:13px}
+.relRows summary::-webkit-details-marker{display:none}
+.relRows summary:focus-visible,.relWhy a:focus-visible{outline:2px solid var(--green);outline-offset:-2px}
+.relName{display:flex;gap:12px;align-items:center;justify-content:space-between;font-size:1rem;font-weight:700;letter-spacing:-.02em}
+.relName::after{content:"";width:7px;height:7px;flex-shrink:0;margin:0 4px 4px 0;border:solid var(--green);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.relRows [open] .relName::after{transform:translateY(4px) rotate(225deg)}
+.relMeaning,.relOrder,.relNote,.relStatus,.relBasis{display:block;margin-top:3px;font-size:.865rem;color:var(--muted)}
+.relValues{display:flex;flex-wrap:wrap;gap:8px 14px;padding:9px 12px;margin:11px 0;background:var(--tint,#ecf6f0);border-radius:10px;color:var(--green)}
+.relValues span{font-size:.78rem}
+.relValues span:first-child{min-width:36%}
+.relValues b{display:block;font-size:1rem;letter-spacing:-.025em}
+.relStatus{font-size:.84rem;color:var(--ink);font-weight:bold}
+.relBasis{font-size:.8rem;margin-top:1px}
+.relWhy{margin:0 15px;padding:10px 0 6px;border-top:1px solid var(--line)}
+.relWhy p{color:var(--ink);margin:0}
+.relWhy a{display:inline-flex;align-items:center;min-height:44px;margin-right:14px;gap:4px;font-size:.84rem;color:var(--green);font-weight:bold;text-underline-offset:3px}
+.relWhy a:last-child{margin-right:0}
+.relNote{border-left:3px solid var(--green);padding-left:10px;margin-top:10px}
+.relNote b{display:block;color:var(--ink)}
+.relGaps h3{margin:4px 0;font-size:.94rem}
+@media(max-width:365px){
+ .relationships{padding-inline:10px}
+ .relRows summary{padding:12px}
+ .relValues{gap:6px 12px;padding:9px}
+}
