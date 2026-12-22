@@ -1140,7 +1140,6 @@ function observationReason(a,w){
  if(a.joints!=='ok'||+a.discomfort>0)return 'Joint feedback'
  if(a.form!=='yes'||((a.slow!=='no'||a.speed==='Slower')&&!a.cleanFirst))return 'Form or speed'
  if(!['yes','no'].includes(a.complete))return 'Missing outcome'
- if(missedWork(a))return 'Incomplete prescription'
  if(!a.standardSet)return 'Setup or assistance unconfirmed'
  if(!a.actual?.trim()||a.firstRir==null||a.firstRir===''||!Number.isInteger(+a.firstRir)||+a.firstRir<0||+a.firstRir>4)return 'Missing first set or RIR'
  if(a.modelValue==null||a.modelValue===''||!Number.isFinite(+a.modelValue)||+a.modelValue<0)return 'Missing load or depth'
