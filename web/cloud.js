@@ -52,19 +52,33 @@ function parseBackup(text){
  const invalid=()=>{throw Error('Invalid backup. Choose a complete Setform 1 JSON export.')}
  const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x)
  let doc
- try{
-  doc=JSON.parse(text,(key,value)=>{
-   if(['__proto__','constructor','prototype'].includes(key)||/<[a-z!/]/i.test(key)||
-    typeof value==='string'&&/<[a-z!/]/i.test(value)||typeof value==='number'&&!Number.isFinite(value))invalid()
-   return value
-  })
- }catch{invalid()}
+ try{doc=JSON.parse(text)}catch{invalid()}
  if(doc?.format!=='Setform 1'||doc.v!==1||!Array.isArray(doc.saved))invalid()
+ // Only plain-text notes and saved-plan titles have escaped text sinks.
+ const entries=new Set(doc.saved)
+ function validate(value,depth=0){
+  if(depth>80)invalid()
+  for(const [key,item] of Object.entries(value)){
+   if(['__proto__','constructor','prototype'].includes(key)||/<[a-z!/]/i.test(key))invalid()
+   const free=key==='note'||key==='notes'||key==='title'&&entries.has(value)
+   if(free&&item!=null&&typeof item!=='string')invalid()
+   if(typeof item==='string'&&!free&&/<[a-z!/]/i.test(item))invalid()
+   if(typeof item==='number'&&!Number.isFinite(item))invalid()
+   if(item&&typeof item==='object')validate(item,depth+1)
+  }
+ }
+ validate(doc)
  function check(a){
   if(!record(a)||!record(a.c)||!record(a.checks)||!Number.isInteger(a.week)||a.week<1||a.week>16||a.v!==1)invalid()
   const c=a.c
   if(![2,3,4].includes(c.days)||!Object.hasOwn(goals.push,c.push)||!Object.hasOwn(goals.pull,c.pull))invalid()
-  if(a.logs!==undefined&&(!record(a.logs)||!Object.values(a.logs).every(record)))invalid()
+  if(a.logs!==undefined&&(!record(a.logs)||!Object.values(a.logs).every(x=>record(x)&&
+   (['yes','no'].includes(x.complete)||typeof x.actual==='string'&&x.actual.trim()))))invalid()
+  if(a.weighIns!==undefined&&(!record(a.weighIns)||!Object.entries(a.weighIns).every(([w,kg])=>
+   /^(?:[1-9]|1[0-6])$/.test(w)&&Number.isFinite(kg)&&kg>=30&&kg<=250)))invalid()
+  if(a.benchmarks!==undefined&&(!record(a.benchmarks)||!Object.entries(a.benchmarks).every(([id,b])=>
+   /^(?:4|8|12|16)-\d+$/.test(id)&&record(b)&&b.week===parseInt(id)&&
+   (b.skip===true||Number.isFinite(b.max)&&b.max>0))))invalid()
   for(const key of ['tests','reviews']){
    if(a[key]!==undefined&&(!record(a[key])||!Object.values(a[key]).every(row=>record(row)&&Object.values(row).every(record))))invalid()
   }
@@ -80,18 +94,23 @@ function parseBackup(text){
 function bindRestore(local,msg){
  const input=$('#backupFile'),preview=$('#restorePreview')
  let selection=0
- input.onchange=async()=>{
-  const current=++selection,file=input.files[0]
+ const undo=$('#undoRestore')
+ undo.hidden=!read('pre-restore',null)
+ undo.onclick=()=>{input.value='';return choose(null,true)}
+ input.onchange=()=>choose(input.files[0],false)
+ async function choose(file,previous){
+  const current=++selection
   preview.innerHTML=''
   msg.textContent=''
-  if(!file)return
+  if(!file&&!previous)return
   try{
-   if(file.size>16*1024*1024)throw Error('Choose a JSON backup under 16 MB.')
-   const incoming=parseBackup(await file.text())
+   if(file?.size>16*1024*1024)throw Error('Choose a JSON backup under 16 MB.')
+   const incoming=previous?read('pre-restore',null):parseBackup(await file.text())
+   if(!incoming?.active)throw Error('Previous copy unavailable.')
    if(selection!==current||!preview.isConnected)return
    const summary=d=>describe(d)+(d.saved.length?'<ul>'+d.saved.map(x=>'<li>'+esc(x.title)+'</li>').join('')+'</ul>':'')
    preview.innerHTML='<div class="testitem"><b>Removing from this device</b><p>'+summary(local)+'</p><b>Restoring from file</b><p>'+summary(incoming)+'</p></div>'+
-    '<p class="caution">This replaces the entire active plan, logs, tests and saved plans, including unsynced changes. Sync will be off. Your cloud copy stays unchanged. Download the current backup first if you want to keep it.</p>'+
+    '<p class="caution">This replaces the entire active plan, logs, tests and saved plans, including unsynced changes. Sync will be off. Your cloud copy stays unchanged. One previous device copy is kept locally for undo. A new restore replaces that copy.</p>'+
     button('restoreDoc','Replace device plans',true)
    $('#restoreDoc').onclick=()=>{
     if(selection!==current||!preview.isConnected||busy||stale||JSON.stringify(local)!==JSON.stringify(localDoc())){
@@ -102,7 +121,7 @@ function bindRestore(local,msg){
     if(!confirm('Replace the active plan and all saved plans on this device with this backup and turn off sync?'))return
     clearTimeout(timer)
     try{
-     replace(incoming,null)
+     replace(incoming,null,local)
      $('#dialog').close()
      toast('Backup restored on this device · Sync is off')
     }catch{msg.textContent='Restore failed. Check device storage and reopen Private cloud.'}
@@ -110,12 +129,19 @@ function bindRestore(local,msg){
   }catch(e){if(selection===current)msg.textContent=e.message}
  }
 }
-function replace(doc,head){
+function replace(doc,head,backup){
  if(stale||!doc?.active)throw Error('Reload to continue.')
- const before=['active','saved','cloud'].map(k=>['setform2-'+k,localStorage.getItem('setform2-'+k)])
+ const keys=['active','saved','cloud']
+ if(backup)keys.unshift('pre-restore')
+ const before=keys.map(k=>['setform2-'+k,localStorage.getItem('setform2-'+k)])
  const old=meta,prior={state,saved,draft,openDays,conflict}
  doc=normalizeDoc(doc)
  try{
+  // Save the previous plan before touching the current one. Quota failure aborts.
+  if(backup){
+   if(backup.active)localStorage.setItem('setform2-pre-restore',JSON.stringify(backup))
+   else localStorage.removeItem('setform2-pre-restore')
+  }
   localStorage.setItem('setform2-active',JSON.stringify(doc.active))
   localStorage.setItem('setform2-saved',JSON.stringify(doc.saved))
   remember(head?{owner:head.owner,revision:head.revision,updated:head.updated,dirty:false}:{},true)
@@ -207,7 +233,7 @@ async function openCloud(){
  if(busy){toast('Sync in progress. Try again in a moment.');return}
  clearTimeout(timer)
  const local=localDoc()
- show('Private cloud','<div class="testitem"><div class="eyebrow">This device</div><p>'+describe(local)+'</p>'+button('downloadDoc','Download JSON backup')+'<details class="path"><summary>Restore from JSON backup</summary><label>Choose a Dead Strict backup<input type="file" id="backupFile" accept=".json,application/json"></label><div id="restorePreview" aria-live="polite"></div></details></div><div id="remoteInfo"><p>Checking your account…</p></div><p role="status" id="cloudMsg"></p>')
+ show('Private cloud','<div class="testitem"><div class="eyebrow">This device</div><p>'+describe(local)+'</p>'+button('downloadDoc','Download JSON backup')+'<details class="path"><summary>Restore from JSON backup</summary>'+button('undoRestore','Undo last restore on this device')+'<label>Choose a Dead Strict backup<input type="file" id="backupFile" accept=".json,application/json"></label><div id="restorePreview" aria-live="polite"></div></details></div><div id="remoteInfo"><p>Checking your account…</p></div><p role="status" id="cloudMsg"></p>')
  $('#downloadDoc').onclick=()=>exportDoc(local)
  const panel=$('#remoteInfo'),msg=$('#cloudMsg')
  bindRestore(local,msg)
