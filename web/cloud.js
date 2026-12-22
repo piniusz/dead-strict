@@ -48,15 +48,78 @@ function exportDoc(doc){
  const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify({format:'Setform 1',...doc},null,2)],{type:'application/json'}))
  a.href=url;a.download='setform-'+localDate()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)
 }
+function parseBackup(text){
+ const invalid=()=>{throw Error('Invalid backup. Choose a complete Setform 1 JSON export.')}
+ const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x)
+ let doc
+ try{
+  doc=JSON.parse(text,(key,value)=>{
+   if(['__proto__','constructor','prototype'].includes(key)||/<[a-z!/]/i.test(key)||
+    typeof value==='string'&&/<[a-z!/]/i.test(value)||typeof value==='number'&&!Number.isFinite(value))invalid()
+   return value
+  })
+ }catch{invalid()}
+ if(doc?.format!=='Setform 1'||doc.v!==1||!Array.isArray(doc.saved))invalid()
+ function check(a){
+  if(!record(a)||!record(a.c)||!record(a.checks)||!Number.isInteger(a.week)||a.week<1||a.week>16||a.v!==1)invalid()
+  const c=a.c
+  if(![2,3,4].includes(c.days)||!Object.hasOwn(goals.push,c.push)||!Object.hasOwn(goals.pull,c.pull))invalid()
+  if(a.logs!==undefined&&(!record(a.logs)||!Object.values(a.logs).every(record)))invalid()
+  for(const key of ['tests','reviews']){
+   if(a[key]!==undefined&&(!record(a[key])||!Object.values(a[key]).every(row=>record(row)&&Object.values(row).every(record))))invalid()
+  }
+  try{sessionWeek(structuredClone(a),a.week)}catch{invalid()}
+ }
+ check(doc.active)
+ for(const entry of doc.saved){
+  if(!record(entry)||typeof entry.title!=='string')invalid()
+  check(entry.state)
+ }
+ return normalizeDoc(doc)
+}
+function bindRestore(local,msg){
+ const input=$('#backupFile'),preview=$('#restorePreview')
+ let selection=0
+ input.onchange=async()=>{
+  const current=++selection,file=input.files[0]
+  preview.innerHTML=''
+  msg.textContent=''
+  if(!file)return
+  try{
+   if(file.size>16*1024*1024)throw Error('Choose a JSON backup under 16 MB.')
+   const incoming=parseBackup(await file.text())
+   if(selection!==current||!preview.isConnected)return
+   const summary=d=>describe(d)+(d.saved.length?'<ul>'+d.saved.map(x=>'<li>'+esc(x.title)+'</li>').join('')+'</ul>':'')
+   preview.innerHTML='<div class="testitem"><b>Removing from this device</b><p>'+summary(local)+'</p><b>Restoring from file</b><p>'+summary(incoming)+'</p></div>'+
+    '<p class="caution">This replaces the entire active plan, logs, tests and saved plans, including unsynced changes. Sync will be off. Your cloud copy stays unchanged. Download the current backup first if you want to keep it.</p>'+
+    button('restoreDoc','Replace device plans',true)
+   $('#restoreDoc').onclick=()=>{
+    if(selection!==current||!preview.isConnected||busy||stale||JSON.stringify(local)!==JSON.stringify(localDoc())){
+     msg.textContent='Device changed or syncing. Reopen Private cloud before restoring.'
+     return
+    }
+    if(read('live-workout',null)){msg.textContent='Finish or discard the current workout before restoring.';return}
+    if(!confirm('Replace the active plan and all saved plans on this device with this backup and turn off sync?'))return
+    clearTimeout(timer)
+    try{
+     replace(incoming,null)
+     $('#dialog').close()
+     toast('Backup restored on this device · Sync is off')
+    }catch{msg.textContent='Restore failed. Check device storage and reopen Private cloud.'}
+   }
+  }catch(e){if(selection===current)msg.textContent=e.message}
+ }
+}
 function replace(doc,head){
  if(stale||!doc?.active)throw Error('Reload to continue.')
- const before=['active','saved'].map(k=>['setform2-'+k,localStorage.getItem('setform2-'+k)])
- const old=meta
+ const before=['active','saved','cloud'].map(k=>['setform2-'+k,localStorage.getItem('setform2-'+k)])
+ const old=meta,prior={state,saved,draft,openDays,conflict}
  doc=normalizeDoc(doc)
  try{
   localStorage.setItem('setform2-active',JSON.stringify(doc.active))
   localStorage.setItem('setform2-saved',JSON.stringify(doc.saved))
-  remember({owner:head.owner,revision:head.revision,updated:head.updated,dirty:false},true)
+  remember(head?{owner:head.owner,revision:head.revision,updated:head.updated,dirty:false}:{},true)
+  state=doc.active;saved=doc.saved;draft={...state.c};openDays=[0];conflict=false;controls();render();paint()
  }catch(err){
   // Undo in reverse order so each intermediate pair also fits the quota.
   try{
@@ -69,9 +132,13 @@ function replace(doc,head){
    // DOMException.message may be read-only.
    Object.defineProperty(err,'message',{value:err.message+' · Undo failed: '+undo.message,configurable:true})
   }
-  meta=old;throw err
+  meta=old
+  if(state!==prior.state){
+   ;({state,saved,draft,openDays,conflict}=prior)
+   try{controls();render();paint()}catch{}
+  }
+  throw err
  }
- state=doc.active;saved=doc.saved;draft={...state.c};openDays=[0];conflict=false;controls();render();paint()
 }
 function canRefresh(){
  return !$('#track').open&&!$('#dialog').open&&!$('#review')&&!$('#assessment')&&JSON.stringify(draft)===JSON.stringify(state.c)&&!document.activeElement?.matches('input,textarea,select')
@@ -140,9 +207,10 @@ async function openCloud(){
  if(busy){toast('Sync in progress. Try again in a moment.');return}
  clearTimeout(timer)
  const local=localDoc()
- show('Private cloud','<div class="testitem"><div class="eyebrow">This device</div><p>'+describe(local)+'</p>'+button('downloadDoc','Download JSON backup')+'</div><div id="remoteInfo"><p>Checking your account…</p></div><p role="status" id="cloudMsg"></p>')
+ show('Private cloud','<div class="testitem"><div class="eyebrow">This device</div><p>'+describe(local)+'</p>'+button('downloadDoc','Download JSON backup')+'<details class="path"><summary>Restore from JSON backup</summary><label>Choose a Dead Strict backup<input type="file" id="backupFile" accept=".json,application/json"></label><div id="restorePreview" aria-live="polite"></div></details></div><div id="remoteInfo"><p>Checking your account…</p></div><p role="status" id="cloudMsg"></p>')
  $('#downloadDoc').onclick=()=>exportDoc(local)
  const panel=$('#remoteInfo'),msg=$('#cloudMsg')
+ bindRestore(local,msg)
  function fail(e){msg.textContent=e.name==='TypeError'?'Connection unavailable. Reopen online and sign in.':e.message}
  try{
   const remote=await request()
