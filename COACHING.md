@@ -14,7 +14,7 @@ Open **Why this target?** for the last session in that slot, the reason for the 
 
 Compare a fresh test with the benchmark used for programming at the same bodyweight. A blank test RIR is unknown. Every comparable gain or equal result replaces the benchmark. Keep the actual measurement in test history even when the previous benchmark still determines the dose.
 
-The first lower result retains the programming benchmark. A drop of up to one rep at the same load or 3% of estimated total strength can still advance. A second lower result against that benchmark confirms a decline, as does a larger drop with missed reps or slowing. Use the confirmed measurement for programming. Weighted retests can record four clean reps if the athlete falls short of the five-to-eight target. A new cycle starts from its recorded baseline.
+The first lower result retains the programming benchmark. A drop of up to one rep at the same load or 3% of estimated total strength can still advance. A second lower result against that benchmark confirms a decline, as does a larger drop with missed reps or slowing. Use the confirmed measurement for programming. Only remove an additional set when training also shows missed reps or slowing. Weighted retests can record four clean reps if the athlete falls short of the five-to-eight target. A new cycle starts from its recorded baseline.
 
 Performance-driven conditioning requires unresolved main-lift flags across multiple loading weeks. **Keep current test** can override this recommendation. Discomfort, form breaks and protected returns retain their safety rules, including accessory symptoms and single-week events.
 

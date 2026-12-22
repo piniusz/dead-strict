@@ -74,7 +74,7 @@ for(const signal of [{slow:'yes'},{complete:'no',actual:'3, 4, 4, 4'}]){
 assert.equal(review(s,5,{[t.key]:lower})[t.key].action,'Repeat')
 for(let w=5;w<=8;w++)log(s,w)
 assert.equal(review(s,9,{[t.key]:{...a,kg:5}})[t.key].action,'Reduce')
-assert.deepEqual(weighted(s,9).map(x=>[x.s,loadOn(x)]),[[3,0],[4,5]])
+assert.deepEqual(weighted(s,9).map(x=>[x.s,loadOn(x)]),[[4,0],[4,7.5]])
 for(const start of [5,13]){
  const state=fixture()
  for(let w=start-4;w<start;w++)log(state,w,w===start-2?'e':null)
@@ -120,8 +120,8 @@ for(const event of ['main pain','accessory pain','form','miss with discomfort'])
 for(const [name,first,second,w5,w9] of [
  ['load gains',{kg:22.5},{kg:25},[22.5,25],[27.5,32.5]],
  ['rep gains',{max:7},{max:8},[22.5,27.5],[30,32.5]],
- ['gradual decline',{max:5},{max:4},[20,22.5],[10,15]],
- ['repeated lower',{max:5},{max:5},[20,22.5],[15,17.5]]
+ ['gradual decline',{max:5},{max:4},[20,22.5],[12.5,17.5]],
+ ['repeated lower',{max:5},{max:5},[20,22.5],[17.5,20]]
 ]){
  const state=fixture()
  for(const [start,change] of [[5,first],[9,second]]){
@@ -136,6 +136,10 @@ for(const [name,first,second,w5,w9] of [
    assert.match(rule.reason,/Measured .*20 kg × 5.*earlier benchmark.*20 kg × 6/)
    assert.equal(rule.doseTest.max,6)
   }else assert.equal(rule.doseTest,undefined)
+  if(lower&&start===9){
+   assert.equal(rule.performanceCut,'benchmark')
+   assert.deepEqual(weighted(state,start).map(x=>x.s),[5,4])
+  }
   console.log(name,start,rule.action,loads)
  }
 }
@@ -169,3 +173,15 @@ for(const [name,first,second,w5,w9] of [
  assert.deepEqual(state.tests[9][t.key],equal)
 }
 console.log('Block review regression checks passed')
+
+{
+ const state=fixture(),wall=movements(state,1)[0]
+ for(const start of [5,9]){
+  for(let w=start-4;w<start;w++)log(state,w)
+  const rule=review(state,start,{[wall.key]:{...state.tests[1][wall.key],max:4}})[wall.key]
+  if(start===9){
+   assert.equal(rule.performanceCut,'benchmark')
+   assert.equal(main(state,9)[0].s,4)
+  }
+ }
+}

@@ -454,9 +454,9 @@ function reviewComparison(s,t,start,fresh){
  const lower=raw<0
  const previousLower=compareTest(base,measured,c,false)<0
  const outside=lower&&compareTest(base,fresh,c)<0
- const difficulty=outside&&historyFor(s,t,start-4,start).some(({n,a,v})=>!recovery(n)&&!a.aux&&v!=='Hold'&&
+ const difficulty=lower&&historyFor(s,t,start-4,start).some(({n,a,v})=>!recovery(n)&&!a.aux&&v!=='Hold'&&
   (a.complete==='no'||a.slow==='yes'||a.speed==='Slower'))
- const confirmed=lower&&(previousLower||difficulty)
+ const confirmed=lower&&(previousLower||(outside&&difficulty))
  return {base,measured,lower,confirmed,difficulty,outside,delta:lower&&!confirmed&&!outside?0:raw}
 }
 function decision(s,t,start,fresh,mode){
@@ -541,11 +541,8 @@ function skillWave(m,seconds,b){
 function reviewWork(s,t,w,i,test,rule,stage){
  const p=phaseWork(s,t,w,i,test,stage)
  if(!rule?.performanceCut)return p
- const step=s.c.increment||2.5
- if(rule.performanceCut==='load'&&p.added>step){
-  const added=+(p.added-step).toFixed(2),load='+'+added+' kg'
-  return {...p,added,load,note:p.role+' · '+load,basis:p.basis+' · One load step less after consecutive declines'}
- }
+ // Older reviews stored 'load' for a decline confirmed by tests alone.
+ if(rule.performanceCut!=='sets')return p
  return {...p,steps:p.steps.map(([sets,reps])=>[Math.max(1,sets-1),reps]),basis:p.basis+' · One set less after confirmed decline'}
 }
 function phaseWork(s,t,w,i,test,stage){
@@ -918,9 +915,8 @@ function transitionRule(s,t,start,fresh,comparison=reviewComparison(s,t,start,fr
   const previous=s.reviews?.[start-4]?.[t.key]?.stage
   const stage=previous<=2?previous:0
   if(comparison.confirmed){
-   const load=t.weighted&&!comparison.difficulty
-   const reason=load?'Two lower tests. Remove one load step, or one set if the load is already minimal.':'Decline confirmed. Remove one set per exposure.'
-   return {...select('Reduce',stage,reason),performanceCut:load?'load':'sets'}
+   const reason=comparison.difficulty?'Decline with missed reps or slowing. Remove one set per exposure.':'Two lower tests. Use the fresh benchmark with the usual sets and load steps.'
+   return {...select('Reduce',stage,reason),performanceCut:comparison.difficulty?'sets':'benchmark'}
   }
   return select('Repeat',stage,'One lower test without supporting training evidence. Repeat the previous prescription.')
  }
