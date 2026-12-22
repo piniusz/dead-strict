@@ -116,6 +116,8 @@ The pull reference is 160 kg total at capacity 7. To construct an observable pri
 
 Each cell gives **median numeric start · overshoot rate**. The first table uses **added kg** for five pull reps. The second uses **reps** for Box, capped at five. Overshoot means the proposal exceeds the synthetic capacity at the requested two RIR. For true ratio `k` the test is `100 + added > 160 × k`. For true offset `d` it is `reps + 2 > 10 + d`. This measures a reserve shortfall. It is neither an injury probability nor necessarily a missed rep.
 
+**One pair reduced overshoot at both low ratios.** At 0.65 and 0.70, every numeric start with zero pairs overshot (100%). With one pair, the rate fell to **54.95%** at 0.65 and **4.8%** at 0.70. The residual risk at 0.65 was still high.
+
 | True pull ratio | 0 pairs | 1 pair | 2 pairs | 3 pairs |
 |---|---:|---:|---:|---:|
 | 0.65 | +20 · 100% | +5 · 54.95% | 0 · 5.15% | 0 · 0.79% |
@@ -166,6 +168,8 @@ The main table contains **no** case at one pair where a previously acceptable nu
 | Pull 0.94 | 0% | 0% | 0.11% | 2.31% |
 | Box −4 | 1.16% | 7.11% | 20.92% | 18.48% |
 | Box −2 | 0% | 0.04% | 2.88% | 4.81% |
+
+**Open issue for future estimator work.** As pairs accumulate, the uncertainty buffer shrinks. Day-to-day variation remains. On the adverse day with a true Box offset of −4 reps, overshoot rose from **1.16%** at zero pairs to **20.92%** at two and remained at **18.48%** at three. Design and test a minimum buffer for day-to-day variation before letting personal relationship values drive prescriptions. This remains unresolved.
 
 At 0.65 the stressed ceiling falls below BW. Even zero ballast cannot achieve that target. More pairs can narrow model uncertainty while a new bad day remains unpredictable. A second seed (20261224) gave 55.26% after one pair at 0.65 and 46/5,458 after three. Changing the assumed entering spreads also matters. At 0.65 and one pair, 0.6 on both sides gave 275/9,505 overshoots, while two unknown spreads gave 2,033/9,995. Neither should be substituted for measured consistency.
 
