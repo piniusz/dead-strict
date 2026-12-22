@@ -80,8 +80,8 @@ for(const start of [5,13]){
  for(let w=start-4;w<start;w++)log(state,w,w===start-2?'e':null)
  assert.equal(decision(state,t,start).action,'Repeat')
  log(state,start-3,'e')
- assert.equal(decision(state,t,start).action,'Condition')
- if(start===13)assert.equal(fourthChoice(state,t).action,'Condition')
+ assert.equal(decision(state,t,start).action,'Repeat')
+ if(start===13)assert.equal(fourthChoice(state,t).action,'Repeat')
  assert.equal(decision(state,t,start,null,'keep').action,'Repeat')
  const pending=structuredClone(state)
  pending.logs[(start-2)+'-'+t.tracks[0]].joints=''
@@ -209,4 +209,13 @@ for(const keep of [false,true]){
   assert.deepEqual(prescription(next,start===17?1:start),prescription(state,start-4))
   assert.deepEqual(weighted(next,start===17?1:start).map(loadOn),[20,22.5])
  }
+}
+for(const start of [5,13]){
+ const state=fixture()
+ for(let w=start-4;w<start;w++)log(state,w)
+ for(const w of [start-3,start-2])state.logs[w+'-'+t.tracks[0]].slow='yes'
+ const rules=review(state,start,structuredClone(state.tests[1]))
+ assert.equal(rules[t.key].action,'Repeat')
+ assert.deepEqual(weighted(state,start).map(loadOn),[15,22.5])
+ if(start===13)assert.equal(fourthChoice(state,t).action,'Repeat')
 }

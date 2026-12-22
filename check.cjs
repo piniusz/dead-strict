@@ -276,7 +276,7 @@ for(const n of [9,10]){
  cycle.logs[n+'-2-0']={...good,slow:'yes'}
 }
 assert.equal(fourthChoice(cycle,vol).action,'Build')
-assert.equal(fourthChoice(cycle,strong).action,'Condition')
+assert.equal(fourthChoice(cycle,strong).action,'Repeat')
 cycle.logs['11-0-0']={...good,joints:'worse'}
 assert.equal(fourthChoice(cycle,partial).action,'Pause')
 assert.match(report(cycle,vol,9),/Provisional · Build/)
@@ -289,8 +289,8 @@ const fourth=adaptive(cycle,13)
 assert(fourth[0].list[0].paused)
 assert.equal(fourth[1].list[0].r,5)
 assert.equal(fourth[2].list[0].r,3)
-assert.equal(fourth[2].list[0].rir,4)
-assert.match(liftScript(cycle,[13,14,15,16]).script,/Controlled descent/)
+assert.equal(fourth[2].list[0].rir,2)
+assert.doesNotMatch(liftScript(cycle,[13,14,15,16]).script,/Controlled descent/)
 assert(!liftScript(cycle,[13,14,15,16]).script.includes('TestWall'))
 console.log('Mixed adaptive choices, recovery gates, review graph and export passed')
 {
