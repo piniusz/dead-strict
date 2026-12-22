@@ -231,7 +231,7 @@ function reviewBlock(start){
  decisionFor.action='Advance'
  decisionFor.reason='Two clean weeks confirmed in the block review. Keep the tested setup.'
  }
- if(finish&&!['Condition','Hold','Capacity','Transition','Reduce'].includes(decisionFor.action)){
+ if(finish&&!decisionFor.preserveStage&&!['Condition','Hold','Capacity','Transition','Reduce'].includes(decisionFor.action)){
  decisionFor.stage=0
  if(!decisionFor.action.match(/Pause|Skip|Reduce/)){decisionFor.action='Reset';decisionFor.reason='Rebuild clean volume with the latest benchmark.'}
  }

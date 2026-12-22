@@ -185,3 +185,28 @@ console.log('Block review regression checks passed')
   }
  }
 }
+
+// Compare like-for-like loading weeks, including the actual cycle rollover.
+function prescription(state,w){
+ return main(state,w).map(x=>[x.s,x.r,loadOn(x)])
+}
+function rollover(state,tests,reviews){
+ const items=movements(state,13)
+ const preview=weakReview(state,13,reviews,tests)
+ return prepareBlockReview(state,17,items,items.map(x=>tests[x.key]?'test':'keep'),
+  {bw:90,tests,reviews,preview},new Map()).next
+}
+for(const keep of [false,true]){
+ const state=fixture()
+ for(const start of [5,9,13,17]){
+  for(let w=start-4;w<start;w++)log(state,w)
+  const fresh=keep&&start>=13?{}:structuredClone(state.tests[1])
+  const rules=review(state,start,fresh)
+  if(start===5)continue
+  assert.equal(rules[t.key].action,'Repeat')
+  assert.equal(rules[t.key].preserveStage,true)
+  const next=start===17?rollover(state,fresh,rules):state
+  assert.deepEqual(prescription(next,start===17?1:start),prescription(state,start-4))
+  assert.deepEqual(weighted(next,start===17?1:start).map(loadOn),[20,22.5])
+ }
+}

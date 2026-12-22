@@ -511,8 +511,10 @@ function blockDecision(s,t,start,fresh,comparison){
  if(fresh?.wallSlot&&!bench(s,start-1,t)?.wallSlot&&fresh.wallSlot===boxDay(t)&&fresh.wallDeficit===parseFloat(t.setup)&&fresh.max>=(fresh.wallSlot==='volume'?7:3)&&canSwitch(s,t,start))return {action:'Transition',reason:'Confirmed wall benchmark at the same deficit. Start with the wall-specific dose.',stage:0,adaptive:true,delta:null}
  const route=transitionRule(s,t,start,fresh,comparison)
  if(route)return route
- if(start===13)return {...fourthChoice(s,t),adaptive:true}
+ if(start===13)return {...fourthChoice(s,t,fresh),adaptive:true}
  const e=reviewEvidence(s,t,start),old=bench(s,start-1,t)
+ const stable=plateauReview(s,t,start,fresh,e)
+ if(stable)return stable
  const {delta}=comparison
  const previous=s.reviews?.[start-4]?.[t.key]?.stage??phase(start)-1
  const prior=previous>2?0:previous
@@ -875,7 +877,7 @@ function boxDose(s,t,w,a,stage=boxStage(s,t,w)){
 }
 
 // Week 12 is a review, not a mandatory reset. Decide separately for each test.
-function fourthChoice(s,t){
+function fourthChoice(s,t,fresh){
  const e=reviewEvidence(s,t,13),test=bench(s,12,t)
  const pick=(action,stage,reason)=>({action,stage,reason,delta:null})
  if(!test||test.skip)return pick('Skip',0,'No active benchmark.')
@@ -888,8 +890,8 @@ function fourthChoice(s,t){
  if(!e.good&&!e.returning&&!flags.some(safetyFlag)&&!needsReentry(s,13,0,recoveryGroup(t.name))&&!(t.weighted&&needsPullBridge(s,13,0))&&bad.size===1&&historyFor(s,t,9,12).some(({a,v})=>v==='Repeat'&&a.complete==='yes'&&!+a.discomfort&&!a.easy&&!a.resumed))
   return pick('Repeat',0,'One hard week. Repeat the base prescription with reserve.')
  if(!e.good)return pick('Hold',5,e.slow?'A slower or modified session calls for a conservative start.':'Need two clean weeks and all required exposures. Start conservatively and earn increases with logged work.')
- if(testTrend(s,t,12).flat)
- return pick('Capacity',4,'Three comparable tests were flat despite clean recent work. Build repeatable sets with extra reserve.')
+ const stable=plateauReview(s,t,13,fresh,e)
+ if(stable)return stable
  return pick('Build',0,'At least two clean weeks with normal recovery. Rebuild volume from the latest test.')
 }
 function fourthRule(s,t){
@@ -973,11 +975,18 @@ function strain(s,start,end=start+3,blockRule=false){
  const widespread=(!blockRule||flagged.some(safetyFlag)||count(flagged.map(x=>x.w))>=2)&&count(flagged.map(x=>x.day))>=3&&['Push','Pull'].every(p=>flagged.some(x=>x.pattern===p))
  return {rows,flagged,patterns,areas,widespread}
 }
-function testTrend(s,t,w,fresh){
- const list=Object.entries(s.tests||{}).filter(([k])=>+k<=w).map(([,row])=>row[t.key]).filter(Boolean)
- if(fresh)list.push(fresh)
- const [a,b,c]=list.slice(-3),d=compareTest(a,b,s.c),e=compareTest(b,c,s.c)
- return {flat:d===0&&e===0&&a.max===b.max&&b.max===c.max&&a.kg===b.kg&&b.kg===c.kg,delta:compareTest(list.at(-2),list.at(-1),s.c),count:list.length}
+function repeatStage(s,t,start,reason){
+ const previous=s.reviews?.[start-4]?.[t.key]?.stage
+ const stage=previous<=2?previous:0
+ return {action:'Repeat',stage,reason,adaptive:true,preserveStage:true}
+}
+function plateauReview(s,t,start,fresh,e){
+ if(!e.good||start<9)return
+ const tests=Object.entries(s.tests||{}).filter(([w])=>+w<start).map(([,row])=>row[t.key]).filter(Boolean)
+ if(fresh)tests.push(fresh)
+ const last=tests.slice(-3)
+ if(last.length<3||!last.slice(1).every((a,i)=>a.max===last[i].max&&a.kg===last[i].kg&&compareTest(last[i],a,s.c,false)===0))return
+ return {...repeatStage(s,t,start,'Stable tests and clean work. Keep the previous workload.'),delta:fresh?0:null}
 }
 function transitionRule(s,t,start,fresh,comparison=reviewComparison(s,t,start,fresh)){
  const e=reviewEvidence(s,t,start),old=bench(s,start-1,t)
@@ -1001,7 +1010,6 @@ function transitionRule(s,t,start,fresh,comparison=reviewComparison(s,t,start,fr
   return select('Repeat',stage,'One lower test without supporting training evidence. Repeat the previous prescription.')
  }
  if(joint||f.patterns.includes(pattern))return select('Hold',5,joint?joint.joint+' symptoms on '+joint.days+' days. Check related exercises before adding stress.':pattern+' work slowed or needed adjustment across exercises. Hold progression and reassess.')
- if(e.good&&testTrend(s,t,start-1,fresh).flat)return select('Capacity',4,'Three unchanged comparable tests despite clean work. Build capacity before adding load.')
  return null
 }
 function asWall(t,a){

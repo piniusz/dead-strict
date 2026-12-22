@@ -283,7 +283,7 @@ assert.match(report(cycle,vol,9),/Provisional · Build/)
 assert.match(report(cycle,vol,9),/15 \/ 15/)
 cycle.tests[5]={[vol.key]:{max:8}}
 cycle.tests[9]={[vol.key]:{max:8}}
-assert.equal(fourthChoice(cycle,vol).action,'Capacity')
+assert.equal(fourthChoice(cycle,vol).action,'Repeat')
 launch(cycle,13)
 const fourth=adaptive(cycle,13)
 assert(fourth[0].list[0].paused)
