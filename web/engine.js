@@ -570,7 +570,61 @@ function phaseWork(s,t,w,i,test,stage){
 }
 function plan(s,w,forecast=false){
  if(!s.tests||!s.logs)return priorPlan(s,w)
- return applyActions(s,w,basePlan(s,w,forecast))
+ const days=applyActions(s,w,basePlan(s,w,forecast))
+ offerStepUps(s,w,days)
+ return days
+}
+// A weekly slot has two comparable exposures before its third loading day.
+// Recheck the evidence every time the plan is rebuilt, including after edits.
+function offerStepUps(s,w,days){
+ const start=blockStart(w)
+ if(w!==start+2||start!==activeStart(s)||inReturn(s,w)||elbowHold(s)||s.pullStart>=start||
+    returnStatus(s,'pull').mode||returnStatus(s,'push').mode||needsReentry(s,w,0,'pull')||needsPullBridge(s,w,0))return
+ const block=Object.entries(s.logs).filter(([id])=>blockStart(parseInt(id))===start)
+ if(block.some(([,a])=>highSymptoms(a)||+a.discomfort>0||a.joints!=='ok'||a.form==='no'||a.resumed||
+    a.snapshot?.returning||a.snapshot?.rehab||a.snapshot?.modification==='bridge'))return
+ for(const d of days)for(const x of d.list){
+  if(!x.testKey||!x.id||!x.track||!x.s||x.focus||!Number.isInteger(+x.r)||+x.r<=0||x.paused||x.light||x.untested||
+     x.projected||x.rehab||x.returning||x.modification||x.model?.applied||x.stage>2||s.logs[x.id]||
+     s.checks?.[x.id]||s.imported?.[x.id]||s.reviews?.[start]?.[x.testKey]?.action==='Reduce')continue
+  const logs=[s.logs[start+'-'+x.track],s.logs[(start+1)+'-'+x.track]]
+  if(!logs.every(a=>{
+   const z=a?.snapshot
+   if(!z||a.speed==='New setup'||a.supportUsed||a.slow==='yes'||!/^([0-5]|5\+)$/.test(a.lastRir))return false
+   if(z.model&&a.modelValue!=null&&a.modelValue!==''&&+a.modelValue!==Math.abs(z.model.next))return false
+   return z.testKey===x.testKey&&z.n===x.n&&z.grip===x.grip&&z.boxSetup===x.boxSetup&&
+    z.handHeight===x.handHeight&&!z.modified&&!z.modification&&!a.aux&&!a.easy&&a.form==='yes'&&
+    a.complete==='yes'&&verdict(a)==='Progress'&&assessmentSignals(a).gap>=2
+  }))continue
+  const kg=loadOn(x),next=+(kg+(s.c.increment||2.5)).toFixed(2)
+  const load=isWeightedPull(x)&&kg>0&&next>kg&&next<=200&&pullAllowed(s,w,next)?next:null
+  const evidence=logs.map(a=>[a.snapshot.rir,a.lastRir,a.snapshot.s,a.snapshot.r,a.snapshot.note,a.actualLoad,a.modelValue,a.workoutDate])
+  const key=JSON.stringify([x.testKey,x.s,x.r,x.rir,x.note,load,evidence])
+  const saved=s.stepUps?.[x.id]
+  const choice=saved?.key===key?saved.choice:null
+  if(choice==='keep')continue
+  const offer=x.stepUp={key,kg,load,reps:+x.r+1,base:dose(x),evidence:evidence.map(([target,last])=>last+' vs '+target)}
+  if(choice==='load'&&load){
+   x.note=x.note.replace(/\+[\d.]+ kg/,'+'+load+' kg')
+   x.loadKg=load
+   if(x.model){
+    const predicted=+(x.model.predicted-(load-x.model.next)/x.model.rate).toFixed(1)
+    x.model={...x.model,next:load,predicted,summary:'Confirmed one-step increase · +'+load+' kg'}
+   }
+  }else if(choice==='rep')x.r=offer.reps
+  else continue
+  offer.accepted=choice
+  x.basis='Confirmed step-up · This workout only · '+x.basis
+ }
+}
+function chooseStepUp(s,id,key,choice){
+ const [w,i,j]=id.split('-').map(Number)
+ const offer=plan(s,w)[i]?.list[j]?.stepUp
+ if(!offer||offer.key!==key||!['rep','load','keep','undo'].includes(choice)||choice==='load'&&!offer.load)return null
+ const stepUps={...s.stepUps}
+ if(choice==='undo')delete stepUps[id]
+ else stepUps[id]={key,choice}
+ return {...s,stepUps}
 }
 function basePlan(s,w,forecast=false){
  const first=blockStart(w),b=phase(w),deload=recovery(w),preview=first>activeStart(s)

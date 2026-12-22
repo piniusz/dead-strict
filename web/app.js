@@ -103,6 +103,33 @@ function sessionBasis(x,print){
  return !print&&!x.projected&&/^(Test · |Log reps per set, weight and RIR to progress\.$)/.test(x.basis)?
   '<details class="cue"><summary>'+(x.slot?'Progression':'Baseline')+'</summary>'+text+'</details>':text
 }
+function stepUpButton(x,w,i){
+ const offer=x.stepUp
+ if(!offer)return ''
+ const draft=read(liveKey,null)
+ if(draft?.w===w&&draft.i===i)return ''
+ return '<button class="log" data-step-up="'+x.id+'">'+(offer.accepted?'Step-up confirmed · Undo':'Extra reserve · Review step-up')+'</button>'
+}
+function reviewStepUp(id){
+ const [w,i,j]=id.split('-').map(Number)
+ const x=plan(state,w)[i]?.list[j],offer=x?.stepUp
+ if(!offer)return render()
+ const action=(choice,label)=>'<button class="btn wide" data-choice="'+choice+'">'+esc(label)+'</button>'
+ show(x.n+' · Optional step-up','<p>Week '+w+' · Day '+(i+1)+' only. Last-set RIR versus target in the last two sessions was '+esc(offer.evidence.join(' and '))+'.</p>'+
+  '<p>Planned · '+esc(offer.base)+(offer.kg?' at +'+offer.kg+' kg':'')+'</p>'+
+  (offer.accepted?action('undo','Undo and restore planned dose'):
+   (offer.load?action('load','Confirm +'+offer.load+' kg · same reps'):'')+
+   action('rep','Confirm '+x.s+' × '+offer.reps+' · one more rep per set')+
+   action('keep','Keep planned dose')))
+ $('#modal').querySelectorAll('[data-choice]').forEach(button=>button.onclick=()=>{
+  const draft=read(liveKey,null)
+  const next=draft?.w===w&&draft.i===i?null:chooseStepUp(state,id,offer.key,button.dataset.choice)
+  if(next&&!persist(next))return
+  $('#dialog').close()
+  render()
+  if(!next)toast('Workout changed. Review the current plan.')
+ })
+}
 function dayHTML(d,i,w,print=false){
  let rows=d.list.concat(d.practice||[]).map((x,j)=>{
  if(x.replaced||x.optionalOff)return ''
@@ -110,7 +137,7 @@ function dayHTML(d,i,w,print=false){
  let id=[w,i,j].join('-'),done=state.checks[id],entry=state.logs?.[id]
  let locked=practice||previewing(state,w)||x.untested||state.readiness?.[w+'-'+i]==='rest'
  let log=(x.id||x.auxId)&&!print&&!locked?'<button class="log" data-log="'+id+'">'+(entry?verdictLabel(entry,state,id)+' · Edit log':x.paused?'Review pause':state.imported?.[id]?'Review synced sets':(x.status?x.status+' · ':'')+(x.rehab?'Log return work':x.auxId?'Log accessory':'Log exercise'))+'</button>':''
- return '<div class="row '+(done&&!print?'done':'')+'"><div class="movement">'+(print||x.paused||locked?'':'<button class="tick" aria-label="Complete '+x.n+'" aria-pressed="'+!!done+'" data-tick="'+id+'">'+(done?ic('check',16):'')+'</button>')+'<div><b class="exname">'+x.n+'</b><span class="detail">'+esc(!print&&x.note===elbowCheck?'No pulls or curls. Follow clinician guidance. If comfortable, bend and straighten 3 times without weight. Stay pain-free. Stop for elbow or shoulder pain. If worse tomorrow, skip and seek advice.':x.note)+'</span>'+(x.n==='Box HSPU'&&x.boxSetup?'<span class="detail">'+esc(x.boxSetup)+'</span>':'')+sessionBasis(x,print)+(state.tests&&x.id&&x.steps&&x.s&&!print?'<button class="explain" data-explain="'+id+'">Why this target?</button>':'')+log+'</div></div><div class="dose">'+(x.s?(String(x.r).includes('/')?'':x.s+' × '):'')+x.r+'</div><div>'+x.rir+'</div><div>'+(x.rest?x.rest+' min':'–')+'</div></div>'
+ return '<div class="row '+(done&&!print?'done':'')+'"><div class="movement">'+(print||x.paused||locked?'':'<button class="tick" aria-label="Complete '+x.n+'" aria-pressed="'+!!done+'" data-tick="'+id+'">'+(done?ic('check',16):'')+'</button>')+'<div><b class="exname">'+x.n+'</b><span class="detail">'+esc(!print&&x.note===elbowCheck?'No pulls or curls. Follow clinician guidance. If comfortable, bend and straighten 3 times without weight. Stay pain-free. Stop for elbow or shoulder pain. If worse tomorrow, skip and seek advice.':x.note)+'</span>'+(x.n==='Box HSPU'&&x.boxSetup?'<span class="detail">'+esc(x.boxSetup)+'</span>':'')+sessionBasis(x,print)+(state.tests&&x.id&&x.steps&&x.s&&!print?'<button class="explain" data-explain="'+id+'">Why this target?</button>':'')+(print||locked?'':stepUpButton(x,w,i))+log+'</div></div><div class="dose">'+(x.s?(String(x.r).includes('/')?'':x.s+' × '):'')+x.r+'</div><div>'+x.rir+'</div><div>'+(x.rest?x.rest+' min':'–')+'</div></div>'
  }).join('')
  return '<details class="day" '+(openDays.includes(i)||print?'open':'')+'><summary><div class="date">'+d.day.toUpperCase()+'</div><div><h3>'+d.title+'</h3><div class="meta">'+(d.count??d.list.length)+' '+((d.count??d.list.length)===1?'exercise':'exercises')+'<b></b>'+ic('clock',14)+' ~'+d.time+' min</div></div>'+ic('down')+'</summary>'+(!print&&state.tests&&!previewing(state,w)?trackButton(d,w,i)+readinessBar(w,i):'')+(d.benchmarks||[]).map(b=>benchmarkCard(b,w,print)).join('')+(rows?'<div class="row heading"><div>Exercise</div><div>Sets × reps</div><div>RIR</div><div>Rest</div></div>':'')+rows+sessionCue(d,print)+'</details>'
 }
@@ -152,6 +179,7 @@ $('#program').addEventListener('click',e=>{
  if(el.dataset.map)return mapView()
  if(el.dataset.weight)return weigh(+el.dataset.weight)
  if(el.dataset.history)return testHistory()
+ if(el.dataset.stepUp)return reviewStepUp(el.dataset.stepUp)
  if(el.dataset.review)return reviewBlock(+el.dataset.review)
  if(el.dataset.explain)return explain(el.dataset.explain)
  if(el.dataset.assess!==undefined)return assessment(+el.dataset.assess)

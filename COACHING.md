@@ -76,6 +76,7 @@ node scripts/test-mobile.cjs
 node check.cjs
 node tests/graded.mjs
 node tests/block-review.cjs
+node tests/step-up.mjs
 node scripts/test-elbow.cjs
 node scripts/test-lab.mjs
 node scripts/test-memory.cjs
@@ -108,3 +109,9 @@ Open a day in the active block and select Start workout. Tap each checkmark afte
 On modeled lifts, tap first-set RIR during rest. First-set 5+ uses the existing unknown-or-5+ category, excluded from fitting. Last-set RIR is optional but accessory increases require it. Mixed loads are preserved in notes, with no automatic accessory increase. For a missed target, check the sets you did and save. Completely unchecked exercises stay open. Easy practice marked timer only has no progression record.
 
 Finish saves the session once. A pending benchmark needs next-day confirmation from its retest card. For ordinary workouts, use the next day's morning banner to clear all exercises or identify those with worse symptoms. The full log remains available on each Plan card. Drafts are local and do not sync across devices. Keep one workout tab open. Timers use the device clock and catch up after backgrounding. Audio, vibration and screen wake depend on browser support and permissions.
+
+## Optional in-block step-up
+
+On the third loading week, open **Review step-up** on a main lift after two clean sessions in the same weekly slot with at least two more reps in reserve than the top of the prescribed range. Confirm one extra rep per set or, on eligible weighted pulls, one load increment. Closing the dialog leaves the plan unchanged. Use **Keep planned dose** to dismiss the offer or undo an accepted change before starting Track. This choice applies to that exposure only.
+
+Offers are suppressed during protected returns, when recovery is unresolved, after pain or a form break in the block, on modified sessions and when the automatic model already adjusted the prescription. A saved workout draft keeps its existing targets.
