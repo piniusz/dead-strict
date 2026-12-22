@@ -2,7 +2,7 @@
 
 **Baseline** [main at cb01372](https://github.com/piniusz/dead-strict/tree/cb01372aad9fc0520cf3c22adc987f9fda7bdb8c) · 22 December 2026
 
-**Scope** One athlete, upper body and related support work. Repository inspection only. No studies searched, no personal logs fitted and no new values proposed.
+**Phase 1 scope** One athlete, upper body and related support work. The original inventory used repository inspection only. The [Phase 2 review](02-evidence.md) adds external evidence. No personal logs were fitted.
 
 ## What the app needs today
 
@@ -32,7 +32,7 @@ A correlation, a pair of similar exercises or a shared muscle group cannot suppl
 
 - **BW** means bodyweight supplies resistance. For stage, assistance, depth and timed work, no BW kg are entered as the exercise load. Support, leverage or assistance can change how much is borne. There is no measured effective-BW fraction or conversion from seconds to kg.
 - **+kg** means total external kg across the whole movement, excluding BW. Explicit zero means no added weight. Missing weight and assistance are distinct. Weighted pulling adds BW once for the total-system calculation. A vest value is the whole vest load.
-- **DB** means the dumbbell used on one side, assumed kg per hand from the cues. **Cable** means the setting on that exact machine and attachment, assumed as displayed. Both exclude BW. The ordinary load field stores a single number. Device identity, mechanical advantage and laterality have no structured fields. Avoid transferring a stack setting to another machine. Entries marked “side unknown” lack a unilateral/bilateral cue.
+- **DB** means the dumbbell used on one side, confirmed kg per hand. **Cable** means the setting on that exact machine and attachment, confirmed as displayed. Both exclude BW. The ordinary load field stores a single number. Device identity, mechanical advantage and laterality have no structured fields. Avoid transferring a stack setting to another machine. Entries marked “side unknown” lack a unilateral/bilateral cue.
 - **S/E/W** lists the exact provisional shoulder, elbow and wrist exposure multipliers per set, in that order. [How joint exposure is calculated](#joint-exposure) explains BW inclusion in that separate calculation. These are unitless coaching weights.
 
 ### Vertical presses and support
@@ -173,6 +173,18 @@ Unsafe setup produces a hold. No reliable reference, a weighted start below BW o
 
 **Persistence boundary.** [`state.learning`](../../web/learn.js#L7-L30) holds preferences and optional weekly context such as dose and caps. The [settings form](../../web/learning-review.js#L19-L54) writes preferences. Priors live in source and the posterior is recomputed from eligible observations for each request. There is no stored per-pair posterior, range, literature reference or automatically applied swap. The [shadow path](../../web/learning-shadow.js#L161-L241) rejects variation work in the two loading blocks under review. Ordinary use cannot be assumed to generate the regular/variant pairs demonstrated by the offline estimator.
 
+### Cold start reproduction
+
+Ran [`estimateStart`](../../web/learning-calibration.js#L139-L194) unchanged on the Phase 1 revision with one eligible regular observation one day earlier, zero personal pairs, entering spread 0, BW 100 kg, five requested reps, two in reserve and all safety checks clear. These are synthetic inputs. Reference variance is still 0.5. The mean adjustment and the uncertainty buffer both apply. HSPU starts lose an additional rep until a personal pair exists.
+
+| Case | Computation before rounding | Observed return |
+|---|---|---|
+| `pull-dead-stop`, `chin-mid-pause` and `dip-bottom-pause` | Reference +60 kg at seven capacity reps, so equivalent regular system load is 160 kg. The prior alone gives `160 × 0.88 − 100 = +40.8` kg. Subtract `160 × 1.5 × √(0.08² + 0.5/900) ≈ 20.016` kg. | Floor +20.784 kg to a 2.5 kg increment, with a nonbinding 200 kg total station limit. All three return `review` at **+20 kg**. This is 120/160 = **75% of total** after rounding, about 75.49% before rounding. |
+| `box-bottom-pause` at 22 cm and `box-slow-lowering` at 11 cm, unchanged foot support and zero vest | `floor(r − 2 − 2 − 1.5 × √(2² + 0.5) − 1)`. At `r = 10` the pre-floor result is 1.818. | Both return `review` for **1 rep at 10**. All positive integer capacities through 9 return `calibrate`. |
+| `wall-reduced-range`, floor to a 5 cm target at unchanged hand height | `floor(r + 0 − 2 − 1.5 × √(1.5² + 0.5) − 1)`. At `r = 7` the pre-floor result is 1.513. | Returns `review` for **1 rep at 7**. All positive integer capacities through 6 return `calibrate`. |
+
+Here `r` is the regular first-set reps plus first RIR. A calibration request leaves the starting prescription to manual confirmation. These results isolate the estimator, regardless of whether the current UI can select the slot. Neither the prior nor the buffer was changed.
+
 ## Live coefficients and related weights
 
 ### Single-exercise starting rates
@@ -252,21 +264,21 @@ The four groups below exhaust the current interchangeable [accessory slots](../.
 |---|---|---|
 | Chest | `push-up-floor`, `push-up-handles`, `push-up-rings` | Floor → handles → rings for wall lag. Handles → floor → rings for deep lag or push bottom. Support and ROM prevent treating added kg as total resistance. |
 | Triceps | `triceps-overhead-cable`, `pressdown`, `triceps-overhead-dumbbell` | Listed order for push lockout. No conversion between pulley setups, or from cable to DB. |
-| Biceps | `curl-hammer`, `curl-cable`, `curl-dumbbell` | Listed order for pull middle or lockout. Hammer versus supinated DB is the comparison with the clearest common load unit, once hand convention and execution are confirmed. |
+| Biceps | `curl-hammer`, `curl-cable`, `curl-dumbbell` | Listed order for pull middle or lockout. Hammer versus supinated DB is the comparison with the clearest common load unit, once execution is confirmed. |
 | Side delts | `raise-lateral`, `raise-lateral-cable`, `raise-lateral-seated` | Manual choice. Standing versus seated DB has a common potential unit. No current weak-point preference. |
 
-If broader cross-exercise ratios are wanted, weighted `pull-up` versus `chin-up` under documented grips is the most relevant additional total-mass comparison for the selected goals. The planner treats them as separate goals. [Strict singles](../../web/pathways.js#L153-L175) have a separate `singles` history with grip, date, kg and BW. A successful single can be submaximal. The current planner uses no pull/chin ratio, wall HSPU to dip ratio, universal grip multiplier or coefficient predicting a 90° push-up from a wall press. The [stage chains](../../web/catalog.js#L226-L231) describe order only. Keep planche, lever, balance, one-arm progression, assistance and all protected return work separate from kg conversions.
+Weighted `pull-up` versus `chin-up` under documented grips is the most relevant additional total-mass comparison for the selected goals. The planner treats them as separate goals. [Strict singles](../../web/pathways.js#L153-L175) have a separate `singles` history with grip, date, kg and BW. A successful single can be submaximal. The current planner uses no pull/chin ratio, wall HSPU to dip ratio, universal grip multiplier or coefficient predicting a 90° push-up from a wall press. The [stage chains](../../web/catalog.js#L226-L231) describe order only. Keep planche, lever, balance, one-arm progression, assistance and all protected return work separate from kg conversions.
 
 ### Source status
 
-All linked references are local source or documentation sections inspected at the baseline revision. Relative links resolve within this repository. The inspected files give no published attribution for these coefficients. Phase 1 used no external publications, so there are no study URLs, DOIs or abstract/full-text access classifications yet.
+The inspected source and documentation at the baseline revision give no published attribution for these coefficients. Phase 1 used no external publications. Phase 2 records study URLs, DOIs and full-text or abstract access separately in [evidence.csv](evidence.csv).
 
 [Calibration fixtures](../../scripts/simulator/calibration.mjs#L31-L37) generate synthetic ratios from `0.85 + uniform() × 0.13` or offsets from `−4 + uniform() × 4`. The [trial simulator](../../scripts/simulator/trial.mjs#L53-L62) uses day offsets `[0, 3, 1]`. As the [simulation notes](../../LEARNING.md#L836-L867) state, these tests do not validate transfer. They supply no athlete priors. This inventory covers exercise relationships, load conversions, fitting, exposure and related decision weights. Unrelated UI, motion analysis, scheduling and simulator-only response parameters are outside that scope.
 
-## Review gate
+## Approved scope for Phase 2
 
-- **Catalog boundary.** No deadlift, lower-body movement or barbell bench press appears in the exercise catalog. Foot-assisted upper-body work and trunk support are included. Should the evidence search stay within these 54 IDs and seven variants, or are there additional upper-body comparisons to include?
-- **Load meaning.** Are dumbbell entries kg per hand, and cable entries the displayed setting on that exact machine and attachment? For pressdowns, overhead cable extensions and cable curls, is the entry for one side or a shared two-hand effort? Until confirmed, avoid any conversion that relies on laterality or device equivalence.
-- **Evidence units.** The current Box and wall variant priors use rep offsets. The proposed evidence file allows only 1RM ratios and carryover. Should matched-setup rep-offset findings be kept separately, or simply recorded as gaps? Do not label such offsets as 1RM ratios.
+- Keep the 54 IDs and seven variants, including weighted dips under `dip`. Include pull-up versus chin-up by grip at total system mass. Other lifts are indirect proxies with confidence capped at low.
+- Use kg per dumbbell and the displayed setting of each specific cable setup. Cable curl, pressdown and overhead cable laterality remain unconfirmed. Keep machines, attachments and dumbbells separate.
+- Keep rep offsets separate from strength ratios, longitudinal carryover and hypertrophy. Exclude planche, levers, balance, one-arm work, assisted work and rehab from this research.
 
-Phase 1 ends here. No change to plan generation, saved data, sync or the learning layer.
+See [Phase 2 findings](02-evidence.md) and [the evidence table](evidence.csv).
