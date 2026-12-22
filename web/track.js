@@ -60,6 +60,7 @@ function trackFeedback(c,date){
  const mixed=rows.some(r=>r.value!==first.value)
  const complete=rows.length>=x.s&&rows.slice(0,x.s).every(r=>r.reps>=c.target)
  const a={workoutDate:date,actual:rows.map(r=>r.reps).join(', '),complete:complete?'yes':'no',joints:'',form:f.form?'no':'yes',speed:f.slow?'Slower':'Similar',slow:f.slow?'yes':'no',lastRir:f.last||'',location:f.pain?f.location:'',sticking:f.stick?f.point||'':'',notes:[f.changed&&f.note,mixed&&'Per set · '+rows.map(r=>r.value).join(', ')+' '+c.unit].filter(Boolean).join(' · ')}
+ if(['Weighted pull-up','Weighted dip'].includes(x.n))a.setLoads=rows.map(r=>r.value)
  if(x.originalTarget&&mixed&&!c.depth)a.stepUpLoads=rows.map(r=>r.value)
  if(rows.length<x.s&&f.stop)a.stopReason=f.stop
  if(c.depth)a.modelValue=String(first.value)
@@ -209,7 +210,7 @@ function previousSets(s,c,raw=false){
   if(!a.actual?.trim())return []
   const reps=a.actual.trim().split(/[, ]+/)
   const mixed=a.notes?.match(/Per set · ([\d., ]+) (kg|Target cm|Deficit cm)/)
-  const loads=mixed?.[1].split(/, */)
+  const loads=a.setLoads??mixed?.[1].split(/, */)
   return reps.map((n,j)=>{
    const rir=(j===0?a.firstRir:'')||(j===reps.length-1?a.lastRir:'')
    const value=loads?loads[j]:c.depth?a.modelValue:a.actualLoad

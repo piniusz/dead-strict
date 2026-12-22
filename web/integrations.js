@@ -1,7 +1,12 @@
 function feedbackRecord(x,fields,old={},resume=x.paused||old.resumed){
  const a={...fields,aux:!!x.auxId,loggedAt:old.loggedAt||new Date().toISOString(),updatedAt:new Date().toISOString(),easy:x.light||old.easy,resumed:resume,snapshot:old.snapshot||{focus:x.focus,testKey:x.testKey,boxSetup:x.boxSetup,rehab:x.rehab,step:x.step,returning:x.returning||resume,handHeight:x.handHeight,grip:x.grip,stage:x.stage,loadKg:x.loadKg,model:x.model,modification:x.modification,modified:!!(x.modification||x.light||resume),basis:x.basis||'',n:x.n,s:resume?1:x.s,r:resume?'easy set':x.r,rir:x.rir,note:resume?'Assisted return':x.note}}
+ if(!old.snapshot&&['Weighted pull-up','Weighted dip'].includes(x.n)){
+  a.snapshot.plannedKg=x.originalTarget?.kg??x.loadKg??loadOn(x)
+  a.snapshot.setup=x.setup??x.testKey
+ }
  if(!old.snapshot&&x.originalTarget)a.snapshot.originalTarget={...x.originalTarget}
- if(old.stepUpLoads&&a.actualLoad===old.actualLoad)a.stepUpLoads=old.stepUpLoads
+ if(a.setLoads&&a.snapshot?.originalTarget)a.stepUpLoads=a.setLoads
+ else if(old.stepUpLoads&&a.actualLoad===old.actualLoad)a.stepUpLoads=old.stepUpLoads
  if(old.lab)a.lab=old.lab
  if(old.labs)a.labs=old.labs
  if(!old.snapshot&&x.logSlot&&!resume)Object.assign(a.snapshot,x.logSlot)

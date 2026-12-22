@@ -207,3 +207,13 @@ assert.equal(verdict({...short,stepUpLoads:[0,0,0,0,5]}),'Repeat')
 assert.equal(verdict({...short,actual:'5,5,5,5'}),'Progress')
 console.log('Planned-load misses match declined offers across review, streak and card state')
 `)
+run(`
+for(const n of ['Weighted pull-up','Weighted dip']){
+ const card={x:{n,s:3,r:4},target:4,unit:'kg',f:{last:'4'},rows:[15,17.5,20].map(value=>({value,reps:4,done:true}))}
+ assert.deepEqual(trackFeedback(card,'2027-01-03').setLoads,[15,17.5,20])
+ card.rows[1].done=false
+ assert.deepEqual(trackFeedback(card,'2027-01-03').setLoads,[15,20])
+ card.rows[2].value=15
+ assert.deepEqual(trackFeedback(card,'2027-01-03').setLoads,[15,15])
+}
+`)

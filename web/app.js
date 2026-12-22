@@ -255,8 +255,22 @@ function feedback(id){
    fields.firstRir.closest('label').firstChild.textContent=single?'One set · first & last RIR':'First-set RIR'
    if(single)data.lastRir=data.firstRir
   }
+  if(fields.perSetKg){
+   const input=fields.perSetKg,raw=input.value.trim()
+   const loads=raw?raw.split(',').map(v=>v.trim()===''?NaN:Number(v)):null
+   const valid=!loads||loads.length===count&&loads.every(n=>Number.isFinite(n)&&n>=0&&n<=300)
+   input.setCustomValidity(valid?'':'Enter one weight from 0 to 300 kg for each logged set.')
+   if(valid&&loads){
+    data.setLoads=loads
+    data.actualLoad=String(loads[0])
+    if(base)data.stepUpLoads=loads
+    if(loads.some(n=>n!==loads[0]))delete data.standardSet
+   }else if(!raw&&data.actualLoad!=='')data.setLoads=Array(count).fill(+data.actualLoad)
+   delete data.perSetKg
+  }
   return feedbackRecord(x,{...data,notes:$('#actual').value},old,resume)
  }
+ if(fields.perSetKg)fields.perSetKg.oninput=preview
  form.querySelector('[name=actual]').oninput=preview
  function preview(){
  const a=collect(),v=verdict(a,state,id)
@@ -287,6 +301,7 @@ function feedback(id){
  function finish(){persist();$('#dialog').close();render()}
  form.onsubmit=e=>{e.preventDefault()
  const a=collect()
+ if(fields.perSetKg&&!fields.perSetKg.reportValidity())return
  const actual=a.actual.trim().split(/[, ]+/).map(Number)
  if(x.slot&&a.actual.trim()&&actual.some(n=>!Number.isInteger(n)||n<0)){$('#advice').textContent='Enter whole reps per set.';return}
  if(x.modification==='peak'&&a.complete==='yes'&&(!a.actual.trim()||a.actualLoad===''||!a.standardSet)){$('#advice').textContent='Enter each set and its load, and confirm the setup. If your work differed, mark the target incomplete.';return}
@@ -459,6 +474,7 @@ function extraFields(a,x,id){
  const stepField=step?'<details class="stepEdit"><summary>Step · '+esc(increment)+' kg · Edit</summary>'+stepInput+'</details>':stepInput
  const load=implementLoad(x)&&!(+(a.actualLoad??x.loadKg)>0)?'':a.actualLoad??(model?.kind!=='depth'?model?.next:undefined)??x.loadKg??(x.modification==='peak'?loadOn(x):'')
  return (x.rehab||x.returning||x.paused||a.resumed?'<label>Support used<input maxlength="100" name="supportUsed" placeholder="Foot position, assistance or cable setting" value="'+esc(a.supportUsed||'')+'"></label>':'')+dateField+calibrationFields(a,x)+(x.slot?'<p>Log all sets at the same weight. '+(implementLoad(x)?'Enter the weight used.':'Use 0 for bodyweight.')+' Reach the rep ceiling on every set with the prescribed reserve and normal recovery to add one step.</p>'+stepField:'')+'<div class="testfields"><label>Last set RIR<select name="lastRir"><option value="">Unknown</option>'+options(['0','1','2','3','4','5+'],a.lastRir)+'</select></label>'+(model?.kind==='depth'?'':'<label>Actual '+(x.slot?'load':model?'first-set added weight':'added weight')+' (kg)<input name="actualLoad" type="number" step=".01" '+(implementLoad(x)?'required min=".01" placeholder="Set weight"':'min="0"')+' max="300" value="'+esc(load)+'"></label>')+'</div>'+
+ (['Weighted pull-up','Weighted dip'].includes(x.n)?'<label>Different weights? Added kg per set<input name="perSetKg" maxlength="160" placeholder="15, 15, 17.5, 17.5" value="'+esc(a.setLoads?.some(n=>n!==a.setLoads[0])?a.setLoads.join(', '):'')+'"></label><small>Leave blank to use the same weight for every set. A list overrides the single weight above.</small>':'')+
  '<label>Where did it get difficult?<select name="sticking"><option value="">No sticking point</option>'+options(stickingOptions(x),a.sticking)+'</select></label>'+
  '<label>Joint discomfort during or after training<select name="location"><option value="">None reported</option>'+options(['Shoulder','Elbow','Wrist','Other'],a.location)+'</select></label><label class="field"><input type="checkbox" name="unusual" '+(a.unusual?'checked':'')+'>New sharp or unusual symptoms · pause related work</label>'+
  '<div id="painFields" class="testfields"><label>Side<select name="side">'+options(['Unspecified','Left','Right','Both'],a.side)+'</select></label><label>Discomfort 0–10<input name="discomfort" type="number" min="0" max="10" step="1" required value="'+esc(a.discomfort??'')+'"></label></div>'
