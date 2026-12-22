@@ -10,6 +10,12 @@ Use the day card for your live prescription. The four-week table, multi-week exp
 
 Open **Why this target?** for the last session in that slot, the reason for the dose, and what earns the next step. Open **Training review** for trends, interventions, volume, test history and optional changes to the performance model. Estimates start in advice mode. Model confidence and strength confidence describe different evidence.
 
+## Block review
+
+Keep the measured result in test history. For programming, retain the previous benchmark within one rep at the same load or 3% of estimated total strength on comparable weighted tests. Compare both at the same bodyweight. A blank test RIR is unknown.
+
+A single lower test with clean training repeats the prior work. A lower test with misses or slowing removes one set per exposure. Two consecutive meaningful declines on weighted pulls with otherwise clean work remove one load step instead, falling back to one set at minimal loads. Conditioning requires unresolved main-lift flags across multiple loading weeks. Choose **Keep current test** to repeat the previous workload instead of performance-driven conditioning. Symptoms, form and protected returns still take precedence.
+
 ## Shadow Review and filmed sets
 
 Compare the same loading weeks across two blocks. For example, 3 / 4 / 5
@@ -67,6 +73,7 @@ node scripts/test-track.cjs
 node scripts/test-mobile.cjs
 node check.cjs
 node tests/graded.mjs
+node tests/block-review.cjs
 node scripts/test-elbow.cjs
 node scripts/test-lab.mjs
 node scripts/test-memory.cjs

@@ -68,7 +68,7 @@ function milestone(s,t,w){
 }
 function explain(id){
  const [w,i,j]=id.split('-').map(Number),x=plan(state,w)[i].list[j]
- const t=movements(state,w).find(t=>t.key===x.key),a=bench(state,w,t)
+ const t=movements(state,w).find(t=>t.key===x.key),a=state.reviews?.[blockStart(w)]?.[t.key]?.doseTest||bench(state,w,t)
  let math=a.max+(t.seconds?' clean seconds':' clean reps')+' on '+esc(a.date)+'. '+(t.seconds?'Hold durations are fractions of a clean timed hold.':'Start with roughly half your clean reps. Sets and rep grouping vary by block.')
  if(boxDay(t)){const p=boxDose(state,t,w,a,x.stage);math=p.basis+'. Leave two reps in reserve. Build sets before raising reps. '+boxMath(p)}
  if(isWeightedPull(x)&&a.kg){
@@ -76,7 +76,7 @@ function explain(id){
  math='Estimated total max · ('+(a.bw||state.c.kg)+' + '+a.kg+') × (1 + '+a.max+'/30) ≈ '+estimated(a,state.c.kg).toFixed(1)+' kg. '+(recovery(w)||x.stage>=3||x.light?'No added weight for this session.':p.role+' day · '+p.pct+'% of that estimate minus '+bodyAt(state,w)+' kg bodyweight, rounded to '+(state.c.increment||2.5)+' kg increments. '+p.load+'. Use a lower load if needed.')
  }
  if(x.model)math=(x.model.applied&&!boxDay(t)?'':math+'<br>')+esc(x.model.summary)+'<br>Estimated first-set capacity at the prescribed difficulty · '+x.model.predicted+' reps. See Training review → Performance model.'
- if(x.modification==='peak')math=esc(x.basis)
+ if(x.modification==='peak'||state.reviews?.[blockStart(w)]?.[t.key]?.performanceCut)math=esc(x.basis)+' · '+esc(x.note)
  if(x.stage>=3)math=esc(x.basis)+(x.stage===5?'. One set below the base prescription. Log clean sessions to unlock the next step.':'. Use assistance as needed. Keep the prescribed reserve throughout.')
  const prev=historyFor(state,t,Math.max(1,w-4),w).filter(r=>r.tr===x.track&&!recovery(r.n)&&!r.a.easy&&!r.a.resumed&&r.a.snapshot?.n===x.n&&(!x.grip||r.a.snapshot?.grip===x.grip)).at(-1)
  const prior=prev?'W'+prev.n+' · '+(prev.a.actual||'Reps unrecorded')+' · '+prev.v+' · '+prev.a.snapshot.note:'No recent training log for this slot. Use the measured baseline.'
@@ -164,6 +164,7 @@ function reviewBlock(start){
  const formIntro=condition?'Each lift gets its own route from weeks 9–12. Check the recommendation below each movement. Keep your last benchmarks and retest in week 16.':'Results logged in week '+end+' are filled in below. Confirm recovery before using a new result. For any remaining tests, take one clean set while fresh. Use two warm-up sets, rest 3–5 minutes and stop before form or speed breaks down. If you trained offline, select that option under Next step. Spread tests over separate days. Carry forward a result if you are not ready.'
  const html=items.map((t,i)=>{
  const a=old[i],e=evidence[i],v=drafts[i]||{},pull=isWeightedPull({n:t.name})
+ const recommendCondition=decision(s,t,start).action==='Condition'
  const transition=canSwitch(s,t,start),locked=(pull&&s.peaks?.[start-4]?.key===t.key)||e.pause||e.pending||e.failed||e.slow||condition||!!transitionRule(s,t,start)&&transitionRule(s,t,start).action!=='Capacity'
  const depth=t.name==='Wall HSPU partials'?(a?.depth??c.block):null
  const vest=boxDay(t)?boxVest(c,t,a):null
@@ -171,7 +172,7 @@ function reviewBlock(start){
  const h=historyFor(s,t,start-4,start)
  return '<section class="testitem"><h3>'+t.name+'</h3><span class="detail">'+esc(setupLabel(t,a))+' · '+resultLabel(t,a)+'</span><p>'+e.clean+' clean of '+e.total+' logged work sessions. '+e.msg+'</p>'+
  (h.length?'<details class="path"><summary>Training log</summary>'+h.map(({n,a,v})=>'<p>W'+n+' · '+v+' · '+esc(a.actual||a.snapshot&&dose(a.snapshot)||'No reps recorded')+' '+esc(a.speed||'')+' '+esc(a.notes||'')+'</p>').join('')+'</details>':'')+
- (locked?'':focusChoices(t,v))+'<label>Next step<select name="mode">'+(e.pause?'<option value="keep">Pause until cleared</option>':(a&&!a.skip?'<option value="keep">Keep current test</option>':'')+((!locked||condition&&!e.pause&&!e.pending&&!e.failed&&!e.slow)&&!e.good&&a&&!a.skip&&!finish?'<option value="offline">Confirm training done offline</option>':'')+(!locked?'<option value="test">Enter a fresh test</option>':'')+(transition?'<option value="wall">Switch to tested wall deficit</option>':'')+'<option value="skip">Skip this movement</option>')+'</select></label>'+
+ (locked?'':focusChoices(t,v))+'<label>Next step<select name="mode">'+(recommendCondition?'<option value="condition">Use recommended conditioning</option>':'')+(e.pause?'<option value="keep">Pause until cleared</option>':(a&&!a.skip?'<option value="keep">Keep current test</option>':'')+((!locked||condition&&!e.pause&&!e.pending&&!e.failed&&!e.slow)&&!e.good&&a&&!a.skip&&!finish?'<option value="offline">Confirm training done offline</option>':'')+(!locked?'<option value="test">Enter a fresh test</option>':'')+(transition?'<option value="wall">Switch to tested wall deficit</option>':'')+'<option value="skip">Skip this movement</option>')+'</select></label>'+
  '<label class="field offline" hidden><input type="checkbox" name="offline" required>I completed two clean weeks with reserve, steady speed and normal recovery, including both volume and strength where scheduled.</label>'+
  (transition?transitionFields(t,today,a):'')+
  '<div class="fresh" hidden><p>'+testCue(t)+'</p>'+
@@ -221,7 +222,8 @@ function reviewBlock(start){
  store[i]={...r,mode,focus}
  const test=fresh?r:mode==='skip'?{skip:true}:a
  if(fresh||mode==='skip')tests[t.key]=test
- const decisionFor=decision(s,t,start,fresh||mode==='skip'?test:null)
+ const reviewState={...s,weighIns:{...s.weighIns,[start]:bw}}
+ const decisionFor=decision(reviewState,t,start,fresh||mode==='skip'?test:null,mode)
  if(condition&&mode==='skip'&&!evidence[i].pause)Object.assign(decisionFor,{action:'Skip',reason:'Excluded from this block.'})
  if(condition&&mode==='offline'&&decisionFor.action==='Hold'&&!transitionRule(s,t,start))Object.assign(decisionFor,{stage:0,action:'Build',reason:'Two clean weeks confirmed in this review. Rebuild from the latest test.'})
  if(mode==='offline'&&decisionFor.action==='Repeat'&&!evidence[i].pause&&!evidence[i].failed&&!evidence[i].slow&&!evidence[i].pending){
@@ -241,8 +243,9 @@ function reviewBlock(start){
  let sample=''
  if(test&&!test.skip&&action!=='Pause'){
  sample=t.tracks.map(tr=>{
- const i=+tr.split('-')[0],p=phaseWork(s,t,start,i,test,stage),x=p.steps[0]
- return '<br>'+bundle(s,1)[i].day+' · '+(action==='Reduce'?Math.ceil(x[0]/2):x[0])+' × '+x[1]+' · '+(action==='Reduce'?'Easier variation':esc(p.note))
+ const i=+tr.split('-')[0],p=reviewWork(reviewState,t,start,i,decisionFor.doseTest||test,decisionFor,stage),x=p.steps[0]
+ const easier=action==='Reduce'&&!decisionFor.performanceCut
+ return '<br>'+bundle(s,1)[i].day+' · '+(easier?Math.ceil(x[0]/2):x[0])+' × '+x[1]+' · '+(easier?'Easier variation':esc(p.note))
  }).join('')
  }
  out.innerHTML='<b>'+action+(delta!=null?' · '+(delta>0?'+':'')+delta+(t.weighted?' kg estimated total':t.seconds?'s':' reps'):'')+'</b><br>'+esc(reason)+sample

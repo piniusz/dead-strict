@@ -30,7 +30,7 @@ function movementReport(s,t,start){
  const a=bench(s,start,t)
  if(!a||a.skip)return ''
  const tests=Object.entries(s.tests).filter(([w,row])=>+w<=start&&row[t.key]&&!row[t.key].skip).map(([week,row])=>({...row[t.key],week:+week}))
- const b=tests.at(-2),delta=b?compareTest(b,a,s.c):null
+ const b=tests.at(-2),delta=b?compareTest(b,a,s.c,false):null
  const change=effortMismatch(b,a)?'Different RIR · compare again':delta==null?(b?'Setup changed':'Baseline'):(delta>0?'+':'')+delta+(a.kg!=null?' kg estimated total':t.seconds?' s':' reps')
  const history=historyFor(s,t,start,start+4)
  const e=reviewEvidence(s,t,start+4)

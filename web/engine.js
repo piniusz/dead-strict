@@ -422,19 +422,51 @@ function reviewEvidence(s,t,from,start=Math.max(1,from-4)){
  return {pause,pending,failed,slow,good,eligible,qualifying,verified,returning:path.mode==='return',msg,clean:clean.length,total:work.length}
 }
 function estimated(t,bw){return ((t.bw||bw)+t.kg)*(1+t.max/30)}
+const reviewTolerance={reps:1,weighted:0.03}
+function knownReserve(a){
+ return a?.testRir!=null&&String(a.testRir).trim()!==''&&Number.isFinite(+a.testRir)
+}
 function effortMismatch(old,a){
  return !!(old&&a&&!a.skip&&!old.skip&&(old.grip||'')===(a.grip||'')&&old.wallSlot===a.wallSlot&&old.wallDeficit===a.wallDeficit&&
-  (old.vest||0)===(a.vest||0)&&(old.depth??0)===(a.depth??0)&&(+old.testRir||0)!==(+a.testRir||0))
+  (old.vest||0)===(a.vest||0)&&(old.depth??0)===(a.depth??0)&&knownReserve(old)&&knownReserve(a)&&+old.testRir!==+a.testRir)
 }
-function compareTest(old,a,c){
+function compareTest(old,a,c,applyTolerance=true){
  if(!old||old.skip||!a||a.skip||(old.grip||'')!==(a.grip||'')||old.wallSlot!==a.wallSlot||old.wallDeficit!==a.wallDeficit)return null
  if(a.depth<0&&a.handHeight!==old.handHeight)return null
  if(a.depth!==undefined&&a.depth!==(old.depth??c.block)||a.vest!==undefined&&a.vest!==(old.vest??0))return null
  if(effortMismatch(old,a))return null
- if(a.kg!=null&&old.kg!=null)return +(estimated(a,c.kg)-estimated(old,c.kg)).toFixed(2)
- return a.max-old.max
+ const reps=a.max-old.max
+ if(applyTolerance&&(a.kg??0)===(old.kg??0)&&Math.abs(reps)<=reviewTolerance.reps)return 0
+ if(a.kg!=null&&old.kg!=null){
+  const bw=a.bw||old.bw||c.kg
+  const base=estimated({...old,bw},bw),delta=estimated({...a,bw},bw)-base
+  return applyTolerance&&Math.abs(delta)<=base*reviewTolerance.weighted?0:+delta.toFixed(2)
+ }
+ return reps
 }
-function decision(s,t,start,fresh){
+// Keep measurements in tests for trends. A review may retain a different
+// prescription when a retest is noisy or a decline needs confirmation.
+function decision(s,t,start,fresh,mode){
+ const rule=blockDecision(s,t,start,fresh)
+ const old=bench(s,start-1,t)
+ if(!old||old.skip||fresh?.skip||rule.action==='Pause')return rule
+ const previous=s.reviews?.[start-4]?.[t.key]
+ const prior=previous?.stage<=2?previous.stage:0
+ const delta=compareTest(old,fresh,s.c)
+ if(mode==='keep'&&rule.action==='Condition'){
+  const e=reviewEvidence(s,t,start)
+  const unsafe=historyFor(s,t,start-4,start).some(({a,v})=>v==='Pause'||a.form==='no'||+a.discomfort>0||a.resumed||a.snapshot?.returning||a.snapshot?.rehab)
+  if(!unsafe&&!e.failed&&!e.pending&&!e.returning&&!needsReentry(s,start,0,recoveryGroup(t.name))&&!(t.weighted&&needsPullBridge(s,start,0))){
+   Object.assign(rule,{action:'Repeat',stage:prior,reason:'Current test retained. Repeat the previous workload with reserve.'})
+  }
+ }
+ if(!fresh||(delta!=null&&delta<=0)||effortMismatch(old,fresh)){
+  const base=previous?.doseTest||old
+  rule.doseTest={...base,bw:fresh?.bw||bodyAt(s,start)}
+ }
+ return rule
+}
+function blockDecision(s,t,start,fresh){
  if(fresh?.wallSlot&&!bench(s,start-1,t)?.wallSlot&&fresh.wallSlot===boxDay(t)&&fresh.wallDeficit===parseFloat(t.setup)&&fresh.max>=(fresh.wallSlot==='volume'?7:3)&&canSwitch(s,t,start))return {action:'Transition',reason:'Confirmed wall benchmark at the same deficit. Start with the wall-specific dose.',stage:0,adaptive:true,delta:null}
  const route=transitionRule(s,t,start,fresh)
  if(route)return route
@@ -446,7 +478,7 @@ function decision(s,t,start,fresh){
  let stage=Math.min(phase(start),prior+1),action='Advance',reason=e.msg
  if(e.pause){action='Pause';stage=0}
  else if(fresh?.skip||(!fresh&&(!old||old.skip))){action='Skip';stage=0;reason='No active test. Leave this variation out.'}
- else if(e.failed||delta<0){stage=0;action='Reduce';reason=delta<0?'The retest declined. Reset volume using the lower result.':e.msg}
+ else if(e.failed){stage=5;action='Reduce';reason=e.msg}
  else if(e.slow||e.pending||(!e.good&&!fresh)){stage=prior;action='Repeat'}
  else if(fresh&&old&&boxDay(t)&&e.eligible&&fresh.vest>boxVest(s.c,t,old)&&fresh.max>=boxFloor(t,stage)){
   reason='Recovered work and a heavier test confirm the new working load. Keep the earned stage.'
@@ -489,6 +521,16 @@ function skillWave(m,seconds,b){
  if(m===3)return b===1?[[3,2],[4,2],[5,2]]:[[3,1],[4,1],[3,2]]
  const a=reps(.5),z=Math.min(m-1,Math.max(a+1,reps(.65)))
  return b===1?[[4,a],[3,z],[4,z]]:[[3,reps(.4)],[4,reps(.4)],[3,a]]
+}
+function reviewWork(s,t,w,i,test,rule,stage){
+ const p=phaseWork(s,t,w,i,test,stage)
+ if(!rule?.performanceCut)return p
+ const step=s.c.increment||2.5
+ if(rule.performanceCut==='load'&&p.added>step){
+  const added=+(p.added-step).toFixed(2),load='+'+added+' kg'
+  return {...p,added,load,note:p.role+' · '+load,basis:p.basis+' · One load step less after consecutive declines'}
+ }
+ return {...p,steps:p.steps.map(([sets,reps])=>[Math.max(1,sets-1),reps]),basis:p.basis+' · One set less after confirmed decline'}
 }
 function phaseWork(s,t,w,i,test,stage){
  const c=s.c
@@ -553,15 +595,16 @@ function basePlan(s,w,forecast=false){
  if(b===3&&items.some(t=>['Condition','Pause','Reduce','Hold'].includes(fourthRule(s,t).action))){x.s=2;x.rir=4}
  return x
  }
- const t=items.find(t=>t.key===x.key),test=bench(s,w,t)
+ const t=items.find(t=>t.key===x.key)
  const entry=s.logs[x.id],rule=b===3?fourthRule(s,t):s.reviews?.[first]?.[x.key]
+ const test=rule?.doseTest||bench(s,w,t)
  if(!test||test.skip||rule?.action==='Skip'){
  x.s=0;x.r='Skip';x.untested=true;x.note='No active benchmark · Reassess when ready';x.rest=0;x.rir='–';x.testKey=x.key;delete x.id;return x
  }
  const stage=rule?.stage??b
  if(test.wallSlot)x.n=t.name
- const p=phaseWork(s,t,w,i,test,stage)
- let missingWeek=0,level=0,completedLevel=0,held=false,reduce=rule?.action==='Reduce',paused=false,projected=preview,last=''
+ const p=reviewWork(s,t,w,i,test,rule,stage)
+ let missingWeek=0,level=0,completedLevel=0,held=false,reduce=rule?.action==='Reduce'&&!rule.performanceCut,paused=false,projected=preview,last=''
  // A pain report applies across every day using the same tested movement.
  for(const row of historyFor(s,t,1,w+1)){
  if(row.n===w&&+row.tr.split('-')[0]>=i)continue
@@ -632,7 +675,7 @@ function basePlan(s,w,forecast=false){
    x.s=2;x.r=2;x.rir=4;x.light=true;x.modification='bridge'
    x.note='Assisted or bodyweight · No added load'
    x.basis='Second re-entry session · Check recovery again before using added weight'
-  }else if(!applyPeak(s,t,test,x,w,i))recommendModel(s,t,test,x,w,i,reservation)
+  }else if(!rule?.performanceCut&&!applyPeak(s,t,test,x,w,i))recommendModel(s,t,test,x,w,i,reservation)
   if(x.s&&boxDay(t)&&!vestAllowed(s,loadOn(x)))holdExercise(x,'Vest exceeds the saved limit · Check Box loads or retest lighter')
   if(x.s&&isWeightedPull(x)){
    if(x.grip==='Grip unconfirmed')holdExercise(x,'Confirm the tested grip in Goal settings')
@@ -745,12 +788,13 @@ function fourthChoice(s,t){
  if(!test||test.skip)return pick('Skip',0,'No active benchmark.')
  if(e.pause)return pick('Pause',3,'Symptoms worsened. Leave this movement out until cleared to resume.')
  if(e.pending)return pick('Hold',5,'Finish recovery checks and review imported work before deciding.')
- const work=historyFor(s,t,9,12),bad=new Set(work.filter(r=>!repOnly(r.a)&&setback(r.a,r.v)).map(r=>r.n))
+ const bad=new Set(strain(s,9,12,true).flagged.filter(r=>t.tracks.includes(r.track)).map(r=>r.w))
  if(bad.size>=2)return pick('Condition',3,'Training needed adjustment in '+bad.size+' different weeks. Use controlled, assisted work with extra reserve.')
  if(e.failed)return pick('Reduce',5,'A missed target or form break calls for an easier return before rebuilding.')
+ if(!e.good&&!e.returning&&!needsReentry(s,13,0,recoveryGroup(t.name))&&!(t.weighted&&needsPullBridge(s,13,0))&&bad.size===1&&historyFor(s,t,9,12).some(({a,v})=>v==='Repeat'&&a.complete==='yes'&&!+a.discomfort&&!a.easy&&!a.resumed))
+  return pick('Repeat',0,'One hard week. Repeat the base prescription with reserve.')
  if(!e.good)return pick('Hold',5,e.slow?'A slower or modified session calls for a conservative start.':'Need two clean weeks and all required exposures. Start conservatively and earn increases with logged work.')
- const tests=[1,5,9].map(n=>s.tests?.[n]?.[t.key])
- if(tests.every(a=>a&&!a.skip)&&compareTest(tests[0],tests[1],s.c)===0&&compareTest(tests[1],tests[2],s.c)===0)
+ if(testTrend(s,t,12).flat)
  return pick('Capacity',4,'Three comparable tests were flat despite clean recent work. Build repeatable sets with extra reserve.')
  return pick('Build',0,'At least two clean weeks with normal recovery. Rebuild volume from the latest test.')
 }
@@ -810,25 +854,33 @@ function facts(s,start,end=start+3){
  }).sort((a,b)=>a.w-b.w||a.i-b.i||a.j-b.j)
 }
 function strain(s,start,end=start+3,blockRule=false){
- const rows=facts(s,start,end),flagged=rows.filter(x=>x.flag&&!recovery(x.w)&&!(blockRule&&x.v==='Reduce'&&repOnly(x.a))),patterns=[]
+ const rows=facts(s,start,end),patterns=[]
+ const main=new Set(blockRule?movements(s,start).flatMap(t=>t.tracks):[])
+ const flagged=rows.filter(x=>{
+  if(!x.flag||recovery(x.w))return false
+  if(!blockRule)return true
+  if(x.a.aux||!main.has(x.track)||x.v==='Reduce'&&repOnly(x.a))return false
+  // Retire resolved setbacks using the same evidence window as reviewEvidence.
+  return new Set(rows.filter(y=>y.track===x.track&&y.w>x.w&&!recovery(y.w)&&!y.a.aux&&y.v==='Progress'&&!y.a.easy&&!y.a.resumed&&!y.a.snapshot?.returning&&!wasReduced(y.a)).map(y=>y.w)).size<2
+ })
  const count=arr=>new Set(arr).size
  for(const pat of ['Push','Pull']){
   const bad=flagged.filter(x=>x.pattern===pat)
-  if(count(bad.map(x=>x.day))>=2&&count(bad.map(x=>x.track+'-'+x.n))>=2)patterns.push(pat)
+  if((!blockRule||count(bad.map(x=>x.w))>=2)&&count(bad.map(x=>x.day))>=2&&count(bad.map(x=>x.track+'-'+x.n))>=2)patterns.push(pat)
  }
  const areas=[]
  for(const joint of ['Shoulder','Elbow','Wrist','Other']){
   const related=rows.filter(x=>x.location===joint&&(x.pain>0||x.v==='Pause'))
   if(related.length)areas.push({joint,days:count(related.map(x=>x.day)),max:Math.max(...related.map(x=>x.pain)),movements:[...new Set(related.map(x=>x.n))]})
  }
- const widespread=count(flagged.map(x=>x.day))>=3&&['Push','Pull'].every(p=>flagged.some(x=>x.pattern===p))
+ const widespread=(!blockRule||count(flagged.map(x=>x.w))>=2)&&count(flagged.map(x=>x.day))>=3&&['Push','Pull'].every(p=>flagged.some(x=>x.pattern===p))
  return {rows,flagged,patterns,areas,widespread}
 }
 function testTrend(s,t,w,fresh){
  const list=Object.entries(s.tests||{}).filter(([k])=>+k<=w).map(([,row])=>row[t.key]).filter(Boolean)
  if(fresh)list.push(fresh)
  const [a,b,c]=list.slice(-3),d=compareTest(a,b,s.c),e=compareTest(b,c,s.c)
- return {flat:d===0&&e===0,delta:compareTest(list.at(-2),list.at(-1),s.c),count:list.length}
+ return {declining:d<0&&e<0,flat:d===0&&e===0&&a.max===b.max&&b.max===c.max&&a.kg===b.kg&&b.kg===c.kg,delta:compareTest(list.at(-2),list.at(-1),s.c),count:list.length}
 }
 function transitionRule(s,t,start,fresh){
  const e=reviewEvidence(s,t,start),old=bench(s,start-1,t)
@@ -841,7 +893,19 @@ function transitionRule(s,t,start,fresh){
  if(f.widespread)return select('Condition',3,'Push and pull work needed adjustments on at least three days. Rebuild with assistance and extra reserve.')
  if(new Set(bad.map(r=>r.w)).size>=2)return select('Condition',3,'This movement needed adjustments in two loading weeks. Use controlled, easier work.')
  if(!e.failed&&effortMismatch(old,fresh))return select('Hold',5,'Different test RIR. Keep the last comfortable dose and compare tests at the same effort before changing load.')
- if(e.failed||compareTest(old,fresh,s.c)<0)return select('Reduce',5,'A missed target, form break or lower comparable test calls for a lighter start.')
+ if(e.failed)return select('Reduce',5,'A form break or missed work with symptoms calls for an easier return.')
+ if(!e.returning&&!joint&&compareTest(old,fresh,s.c)<0){
+  const previous=s.reviews?.[start-4]?.[t.key]?.stage
+  const stage=previous<=2?previous:0
+  const difficulty=historyFor(s,t,start-4,start).some(({n,a,v})=>!recovery(n)&&!a.aux&&v!=='Hold'&&
+   (a.complete==='no'||a.slow==='yes'||a.speed==='Slower'))
+  if(difficulty||testTrend(s,t,start-1,fresh).declining){
+   const load=t.weighted&&!difficulty
+   const reason=load?'Two lower tests. Remove one load step, or one set if the load is already minimal.':'Decline confirmed. Remove one set per exposure.'
+   return {...select('Reduce',stage,reason),performanceCut:load?'load':'sets'}
+  }
+  return select('Repeat',stage,'One lower test without supporting training evidence. Repeat the previous prescription.')
+ }
  if(joint||f.patterns.includes(pattern))return select('Hold',5,joint?joint.joint+' symptoms on '+joint.days+' days. Check related exercises before adding stress.':pattern+' work slowed or needed adjustment across exercises. Hold progression and reassess.')
  if(e.good&&testTrend(s,t,start-1,fresh).flat)return select('Capacity',4,'Three unchanged comparable tests despite clean work. Build capacity before adding load.')
  return null
@@ -1600,8 +1664,9 @@ function weakBenchmark(s,t,start,index){
  const record=s.benchmarks?.[end+'-'+index]
  const fresh=record?record.confirmed&&!record.skip&&record.mode==='test'?record:null:s.tests?.[end+1]?.[t.key]
  if(!old||old.skip||!fresh||fresh.skip||fresh.confirmed===false||!(fresh.max>0&&old.max>0)||fresh.wallSlot!==old.wallSlot||
-    old.date&&fresh.date&&fresh.date<=old.date||(+old.testRir||0)!==(+fresh.testRir||0))return null
- const delta=testTrend(s,t,start,fresh).delta
+    old.date&&fresh.date&&fresh.date<=old.date||effortMismatch(old,fresh))return null
+ // Diagnostics still use measured gains, even inside the programming tolerance.
+ const delta=compareTest(old,fresh,s.c,false)
  if(boxDay(t)){
   const kg=boxVest(s.c,t,fresh)-boxVest(s.c,t,old)
   if(kg<0)return null

@@ -130,13 +130,13 @@ assert.equal(decision(wPlan,lift,5).action,'Repeat')
 wPlan.logs['1-0-0']=good
 wPlan.logs['2-2-0']=good
 assert.equal(decision(wPlan,lift,5).action,'Advance')
-assert.equal(decision(wPlan,lift,5,{max:5,kg:20,grip:'Overhand fixed bar'}).action,'Reduce')
+assert.equal(decision(wPlan,lift,5,{max:5,kg:20,grip:'Overhand fixed bar'}).action,'Advance')
 const oldDose=adaptive(wPlan,1)
 launch(wPlan,5,{[lift.key]:{max:7,kg:20,bw:100,grip:'Overhand fixed bar'}})
 assert.deepEqual(oldDose,adaptive(wPlan,1))
-assert.equal(adaptive(wPlan,5)[0].list[0].note,'Volume · +22.5 kg · Overhand fixed bar')
+assert.equal(adaptive(wPlan,5)[0].list[0].note,'Volume · +20 kg · Overhand fixed bar')
 wPlan.weighIns={6:102.5}
-assert.equal(adaptive(wPlan,6)[0].list[0].note,'Volume · +20 kg · Overhand fixed bar')
+assert.equal(adaptive(wPlan,6)[0].list[0].note,'Volume · +17.5 kg · Overhand fixed bar')
 wPlan.logs['5-0-0']={...good,joints:'worse'}
 assert(adaptive(wPlan,5)[2].list[0].paused)
 assert.equal(decision(wPlan,lift,9).action,'Pause')
