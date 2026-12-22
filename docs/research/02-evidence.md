@@ -17,7 +17,7 @@ This was a targeted search of indexed papers, PubMed, PMC, publisher and author 
 
 The CSV contains **57 findings from 25 papers**. Related sets, groups, outcomes and anatomical sites often share people. Use `study_id` to identify them. The 53 indirect findings name the proxy and have a low confidence ceiling. The four direct findings cover two cable exercises under the studied conditions. No confidence ratings or starting coefficients are assigned here.
 
-- **Ratio** is measured 1RM B divided by 1RM A at one point in time. The available summaries give ratios of group means. An average of personal ratios and its SD require additional information.
+- **Ratio** is measured 1RM B divided by 1RM A at one point in time. The available summaries give ratios of group means. Exact moments of individual ratios require additional information. For A12–A14 the paired correlations allow a first-order approximation to the SD.
 - **Rep offset** is B minus A in reps. `baseline_reps` gives A. For acute comparisons `percent_change` is `100 × (mean B / mean A − 1)`. A paper with only a direction has a blank numeric value. Reps are never converted into 1RM.
 - **Carryover** rows record longitudinal evidence. Read `metric` and `unit` for the actual outcome, usually change in B after training A. Where available, `reported_data` gives A's gain and comparator results. A program that also trains B cannot isolate A's contribution. No row estimates improvement in B per unit gained on A.
 - **Hypertrophy** describes tissue size only. A difference of growth percentages is in percentage points. For longitudinal rows the percent field gives a reported within-group change where applicable. A blank is unavailable or inapplicable.
@@ -40,6 +40,8 @@ The comparison is regular → variation. Rep tests need matching support, hand h
 
 In A03–A04 the condition-by-sex interaction persisted after log transformation. This cannot identify the cost at a fixed load. A15–A16 also show why tempo matters to interpretation. Bench 1RM was similar at volitional and 2 s lowering (121.4 vs 120.9 kg, p = .92), falling to 113.8 kg at 5 s. These are strength measurements only.
 
+### Paired spread and the delta method
+
 For A12–A14 it was possible to recover the approximate SD across people of **paired differences in bench kg** from published rounded inputs. The formula is `√(SD_A² + SD_B² − 2r × SD_A × SD_B)`. The correlation here reconstructs covariance within an acute paired test. It provides no evidence of transfer.
 
 | Finding | A → B, kg | SD A, SD B, r | Mean difference, kg | SD of difference, kg |
@@ -48,7 +50,21 @@ For A12–A14 it was possible to recover the approximate SD across people of **p
 | A13 | 32.3 → 30.0 | 6.7, 5.9, .96 | −2.3 | 1.950 |
 | A14 | 81.4 → 76.7 | 13.8, 12.7, .98 | −4.7 | 2.867 |
 
-The A12–A13 authors express the touch-and-go advantage in the reverse direction. The CSV divides the published paused mean by the touch-and-go mean. These kg SDs include measurement noise and cannot stand in for the spread of ratios. One further spread is recoverable for A03–A04 together. With two within-person conditions, the raw interaction test in the mixed ANOVA is the squared two-group t test on individual rep differences. From Table 2, `F(1,36) = 5.8`. The pooled within-sex SD of those differences is approximately `|−1.5 − 1.1| / √(5.8 × (1/19 + 1/19)) = 3.33 reps`. This uses rounded means and the common-variance model. It gives one pooled spread for bench at matched velocity, with no sex-specific SD. The CSV keeps each group's marginal SDs in `spread` and records this shared calculation in both rows.
+The A12–A13 authors express the touch-and-go advantage in the reverse direction. The CSV divides the published paused mean by the touch-and-go mean. The kg SD alone is insufficient. The underlying paired summaries also allow an **approximate SD of individual ratios** using the delta method. For `q = mean_B / mean_A`, linearize `B/A` at the two means. Its fluctuation is approximately `(ΔB − q × ΔA) / mean_A`, which gives
+
+`SD(B/A) ≈ √(SD_B² + q² × SD_A² − 2 × r × q × SD_A × SD_B) / mean_A`.
+
+For example, A12 uses `q = 61.3 / 66.1`, giving `√(17.6² + q² × 18.4² − 2 × .98 × q × 18.4 × 17.6) / 66.1 ≈ 0.05306`. Repeating the calculation at the limits of rounding a correlation to two decimal places gives the following sensitivity check.
+
+| Finding | q | Published r | SD at r − 0.005 | SD at published r | SD at r + 0.005 |
+|---|---:|---:|---:|---:|---:|
+| A12 | 0.92738 | 0.98 | 0.05918 | 0.05306 | 0.04613 |
+| A13 | 0.92879 | 0.96 | 0.05716 | 0.05399 | 0.05063 |
+| A14 | 0.94226 | 0.98 | 0.03550 | 0.03179 | 0.02760 |
+
+Only `r` varies here. Means and SDs are held at their printed values. These endpoints show rounding sensitivity only. They carry no confidence level. The ratio SDs are first-order approximations that include test noise. They concern **external bench load** in two chest-pause samples (A12–A13) and a static brake start (A14). All three are indirect. Weighted pull-ups, chin-ups and dips use total system mass. These results do not justify changing the app's 0.08 prior SD. The CSV retains the paired kg differences in `spread`.
+
+One further spread is recoverable for A03–A04 together. With two within-person conditions, the raw interaction test in the mixed ANOVA is the squared two-group t test on individual rep differences. From Table 2, `F(1,36) = 5.8`. The pooled within-sex SD of those differences is approximately `|−1.5 − 1.1| / √(5.8 × (1/19 + 1/19)) = 3.33 reps`. This uses rounded means and the common-variance model. It gives one pooled spread for bench at matched velocity, with no sex-specific SD. The CSV keeps each group's marginal SDs in `spread` and records this shared calculation in both rows.
 
 Three related sources explain why a close match can fail. The [pull-up and dip reliability study](https://www.researchgate.net/publication/308111270_RELIABILITY_OF_PULL_UP_DIP_MAXIMAL_STRENGTH_TESTS) (full text) used a 2 s still hang and a 4 s dip descent without matching alternative conditions. The [climber study](https://pmc.ncbi.nlm.nih.gov/articles/PMC10540777/) (full text) compared jump techniques but did not test two weighted 1RMs with and without a dead stop. The [HSPU work compendium](https://pmc.ncbi.nlm.nih.gov/articles/PMC13749379/) (full text) models mechanical work and supplies no paired strict capacity tests.
 
@@ -163,7 +179,7 @@ Finding IDs map to [evidence.csv](evidence.csv). Each row there records the open
 | Findings | Study | Access |
 |---|---|---|
 | A01–A02 | Pryor et al. 2011 | [Abstract](https://pubmed.ncbi.nlm.nih.gov/21881531/) |
-| A03–A06 | Deng et al. 2026 | [Full text](https://link.springer.com/content/pdf/10.1186/s13102-026-02311-6_reference.pdf) |
+| A03–A06 | Deng et al. 2026 | [Publisher page → Download PDF](https://link.springer.com/article/10.1186/s13102-026-02311-6) · [Full text](https://link.springer.com/content/pdf/10.1186/s13102-026-02311-6_reference.pdf) |
 | A07c1–5, A07w1–5 | Wilk et al. 2019 | [Full text](https://pmc.ncbi.nlm.nih.gov/articles/PMC6724586/) |
 | A08–A09 | Hsu et al. 2011 | [Full text](https://www.researchgate.net/publication/267995821_Effect_of_Push-up_Speed_on_Upper_Extremity_Training_until_Fatigue) |
 | A10b1, A10t1–3 | Tsoukos et al. 2024 | [Full text](https://pmc.ncbi.nlm.nih.gov/articles/PMC11057609/) |
