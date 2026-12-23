@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs'
 import { resolveExerciseId } from '../web/catalog.js'
 import { fixture } from './shadow-fixture.mjs'
 import { reviewModel, reviewHTML, withPreferences, settingsHTML } from '../web/learning-review.js'
+import { variationCatalog } from '../web/learning-variations.js'
+import { variationPrior } from '../web/learning-priors.js'
+import { relationshipsHTML } from '../web/learning-relationships.js'
 
 const source=file=>readFileSync('web/'+file,'utf8')
 const bindings=source('learning-ui.js').match(/const rules=({[^}]+})/)[1]
@@ -96,7 +99,8 @@ assert.deepEqual(active,original)
 assert.deepEqual(updated.logs,original.logs)
 assert.deepEqual(plan(updated,7),prescribed)
 assert.deepEqual(plan(active,7),prescribed)
-for(const file of ['learning-ui.js','learning-review.js','learning-shadow.js','learn.js','catalog.js'])
+for(const file of ['learning-ui.js','learning-review.js','learning-shadow.js','learn.js','catalog.js',
+  'learning-priors.js','learning-relationships.js'])
   assert.ok(source('sw.js').includes("'/"+file+"'"))
 console.log('Verified shadow rendering, eligibility, settings and unchanged prescriptions and logs.')
 
@@ -121,11 +125,43 @@ let repaints=0
 const document={body:{dataset:{screen:'progress'}},createElement:()=>({append(){},setAttribute(){}})}
 const ui=source('learning-ui.js').replace(/^import .*$/gm,'')
 const bootstrap=new Function('state','$','show','persist','localDate','document','FormData','toast',
-  'reviewModel','reviewHTML','settingsHTML','withPreferences','window','resolveExerciseId','paintScreen',source('engine.js')+'\n'+ui)
+  'reviewModel','reviewHTML','settingsHTML','withPreferences','window','resolveExerciseId','paintScreen',
+  'relationshipsHTML',source('engine.js')+'\n'+ui)
 bootstrap(active,query,show,value=>{writes.push(value);return true},()=>date,document,TestData,()=>{},
-  reviewModel,reviewHTML,settingsHTML,withPreferences,window,resolveExerciseId,()=>repaints++)
+  reviewModel,reviewHTML,settingsHTML,withPreferences,window,resolveExerciseId,()=>repaints++,relationshipsHTML)
 assert.equal(window.exerciseIdForProgress,resolveExerciseId)
 assert.equal(repaints,1)
+assert.match(source('index.html'),/id="relationships"[^>]*data-page="progress"/)
+controls['#relationships'].onclick()
+const expected={
+  'wall-reduced-range':[0,1.5,'0 reps','−1.5 to +1.5 reps'],
+  'box-bottom-pause':[-2,2,'−2 reps','−4 to 0 reps'],
+  'box-slow-lowering':[-2,2,'−2 reps','−4 to 0 reps'],
+  'pull-dead-stop':[0.88,0.08,'88% of total','80% to 96%'],
+  'chin-mid-pause':[0.88,0.08,'88% of total','80% to 96%'],
+  'dip-bottom-pause':[0.88,0.08,'88% of total','80% to 96%']
+}
+const rows=[...rendered.matchAll(/<details data-variation="([^"]+)">([\s\S]*?)<\/details>/g)]
+assert.deepEqual(rows.map(m=>m[1]),Object.keys(expected))
+for(const [,id,row] of rows){
+  const [mean,sd,value,range]=expected[id]
+  const item=variationCatalog.find(v=>v.id===id)
+  assert.deepEqual(variationPrior(item),{mean,sd})
+  assert.notEqual(variationPrior(item),variationPrior(item))
+  for(const label of [value,range,'No personal comparison yet','Coaching default, no direct evidence',
+    'https://doi.org/','Evidence review'])assert.ok(row.includes(label),id+' '+label)
+}
+assert.equal(variationPrior(variationCatalog.find(v=>v.id==='pressdown-pause')),null)
+assert.doesNotMatch(rendered,/<(?:input|button|form|select)|<details[^>]*\bopen\b|pressdown-pause/)
+assert.match(rendered,/Overhead cable triceps extension → Cable pressdown → Overhead dumbbell triceps extension/)
+assert.match(rendered,/Growth evidence only, not proven to improve your press/)
+const gaps=rendered.split('class="relRows relGaps"')[1].replace(/<[^>]+>/g,'')
+assert.match(gaps,/Carryover[\s\S]*No good evidence yet[\s\S]*Pull-up vs chin-up/)
+assert.doesNotMatch(gaps,/\d/)
+assert.equal(writes.length,0)
+assert.deepEqual(active,original)
+assert.deepEqual(plan(active,7),prescribed)
+console.log('Verified six read-only defaults, assumed ranges, sources, accessory order and evidence gaps.')
 const event={preventDefault(){}}
 controls['#shadowReview'].onclick()
 assert.match(rendered,/Keep current program/)
