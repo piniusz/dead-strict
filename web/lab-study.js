@@ -127,10 +127,18 @@ export function recommendation(calls,strict,settings){
   last.grinder?'Low-rep test. Keep the strict count and review the replay.':'Keep the strict count. No extra buffer.'}
 }
 
-export const sameSetup=(a,b)=>a.mode===b.mode&&a.depth===b.depth&&a.variation===b.variation
+export function wallMeasurement(s){
+ if(s.mode!=='wall')return true
+ if(!Number.isFinite(s.depth)||!Number.isFinite(s.hands)||s.hands<0||s.depth<0)return false
+ if(s.direction==='floor')return s.depth===0
+ if(s.direction==='deficit')return s.depth>0&&s.depth<=s.hands
+ return s.direction==='target'&&s.depth>0
+}
+export const sameSetup=(a,b)=>a.mode===b.mode&&a.depth===b.depth&&a.variation===b.variation&&
+ (a.mode!=='wall'||wallMeasurement(a)&&wallMeasurement(b)&&a.direction===b.direction&&a.hands===b.hands)
 export const match=(a,b)=>sameSetup(a,b)&&a.load===b.load&&
  (a.bw==null&&b.bw==null||a.bw!=null&&b.bw!=null&&Math.abs(a.bw-b.bw)<=3)
-const safe=s=>s.quality&&s.intent!=='tempo'&&!s.symptoms&&s.count>=3&&Number.isFinite(s.loss)
+const safe=s=>s.quality&&wallMeasurement(s)&&!s.missingFrames&&s.intent!=='tempo'&&!s.symptoms&&s.count>=3&&Number.isFinite(s.loss)
 export function eligible(s){
  return !!(safe(s)&&s.blind&&Number.isInteger(s.rating)&&s.rating>=0&&s.rating<=4&&s.count===s.total)
 }
@@ -160,7 +168,7 @@ export function report(history,current){
  const data=history.filter(s=>sameSetup(s,current))
  const clean=data.filter(eligible)
  const errors=clean.filter(s=>Number.isFinite(s.prediction?.point)).map(s=>Math.abs(s.prediction.point-s.rating))
- const tests=data.filter(s=>match(s,current)&&s.intent==='test'&&s.technical!=null&&!s.symptoms)
+ const tests=data.filter(s=>match(s,current)&&s.intent==='test'&&s.technical!=null&&!s.symptoms&&!s.missingFrames)
   .sort((a,b)=>a.date.localeCompare(b.date)||a.saved-b.saved)
  const latest=tests.at(-1)
  const block=latest?tests.filter(t=>Date.parse(latest.date)-Date.parse(t.date)<=112*86400000):[]
@@ -181,4 +189,12 @@ export function readDiary(){
 export function saveDiary(log){
  try{localStorage.setItem(diaryKey,JSON.stringify(log));return true}
  catch{return false}
+}
+
+export function labelAgreement(history,current){
+ const rows=history.filter(s=>s.blindLabel&&match(s,current))
+ const valid=rows.filter(s=>!s.missingFrames&&s.blindLabel.visibility==='clear'&&Number.isInteger(s.blindLabel.count)&&Number.isInteger(s.originalCount))
+ const disagreements=valid.filter(s=>s.blindLabel.count!==s.originalCount)
+ return {usable:valid.length,missing:rows.length-valid.length,disagree:disagreements.length,
+  meanDifference:valid.length?round(mean(valid.map(s=>Math.abs(s.blindLabel.count-s.originalCount)))):null}
 }

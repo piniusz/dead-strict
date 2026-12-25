@@ -9,7 +9,7 @@ const get=async(user='one',query='')=>(await call(user,null,query)).json()
 assert.equal((await call(null)).status,401)
 assert.equal((await get(null,'/health')).ready,true)
 const account=(await get()).owner
-const active={athleteMemory:{trials:[{start:5,outcome:'Improved'}],irritants:['Elbow']},c:{kg:99},checks:{},week:1,logs:{'1-0-0':{actual:'4,3,2',joints:'ok',complete:'yes',form:'yes',snapshot:{n:'Box HSPU'}}},tests:{1:{press:{max:7}}},links:{1:{id:'xyz',name:'Setform'}},weighIns:{3:81,4:82},measurements:{3:{arm:40},4:{kg:83}}}
+const active={athleteMemory:{trials:[{start:5,outcome:'Improved'}],irritants:['Elbow']},c:{kg:99},checks:{},week:1,logs:{'1-0-0':{actual:'4,3,2',during:{date:'2026-10-20',side:'Left',discomfort:'2'},morning:{date:'2026-10-21',response:'ok'},joints:'ok',complete:'yes',form:'yes',snapshot:{n:'Box HSPU'}}},tests:{1:{press:{max:7}}},links:{1:{id:'xyz',name:'Setform'}},weighIns:{3:81,4:82},weighDates:{4:'2026-10-22'},endedVisits:[{week:1,day:0,reason:'Time',date:'2026-10-20'}],measurements:{3:{arm:40},4:{kg:83}}}
 const doc={v:1,active,saved:[{title:'First',state:active}]}
 const save=(base,doc2=doc,user='one')=>call(user,{base,account,doc:doc2})
 assert.equal((await save(0,doc,'two')).status,403)
@@ -40,11 +40,11 @@ const expected={
  training_cycles:{active:{week:1},0:{title:'First',week:1}},
  training_blocks:{1:{start:1,review:{},decisions:[],interventions:[]}},
  strength_tests:{'1-press':{week:1,movement:'press',max:7}},
- workouts:{'1-0':{entries:{'1-0-0':{checked:false,movement:'Box HSPU'}}}},
+ workouts:{'1-0':{visits:active.endedVisits,entries:{'1-0-0':{checked:false,movement:'Box HSPU'}}}},
  exercise_logs:active.logs,
- recovery_logs:{'1-0-0':{movement:'Box HSPU',joints:'ok',form:'yes'}},
+ recovery_logs:{'1-0-0':{movement:'Box HSPU',joints:'ok',form:'yes',during:active.logs['1-0-0'].during,morning:active.logs['1-0-0'].morning}},
  liftosaur_links:active.links,
- body_measurements:{3:{kg:81,arm:40},4:{kg:83}}
+ body_measurements:{3:{kg:81,arm:40,programmingKg:81},4:{kg:83,programmingKg:82,effective:'2026-10-22'}}
 }
 for(const [table,rows] of Object.entries(expected)){
  const stored=DB.prepare('SELECT slot,details FROM '+table+' WHERE owner=?').bind(account).all().results

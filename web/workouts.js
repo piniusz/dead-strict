@@ -33,11 +33,11 @@ function sessionWeek(s,w,forecast=false){
  const peak=weighted&&s.peaks?.[w-3]?.key===t.key
  if(peak)continue
  const hold=elbowHold(s)
- const reason=hold==='all'||hold&&pull?'Elbow plan · Review in Recovery':weighted&&safeGrip(a.grip)==='Grip unconfirmed'?'Check grip in Goal settings':weighted&&!pullAllowed(s,w,a.kg)?'Review station rating':boxDay(t)&&!vestAllowed(s,boxVest(c,t,a))?'Review vest limit':wallLimitConflict(s,t,a)?'Review wall deficit limit':e.pause?'Paused after symptoms':e.pending?'Morning check pending':e.failed&&!formRetestAllowed(s,t,w+1,e)||e.slow?'Recovery or form needs attention':ready&&ready!=='normal'?'Recovery day':''
+ const reason=!record&&t.name==='Weighted dip'&&!dipAllowed(s,w,a.kg)?'Review dip supports and combined limit':!record&&returnStatus(s,recoveryGroup(t.name)).mode?'Paused · Review Recovery':hold==='all'||hold&&pull?'Elbow plan · Review in Recovery':weighted&&safeGrip(a.grip)==='Grip unconfirmed'?'Check grip in Goal settings':weighted&&!pullAllowed(s,w,a.kg)?'Review station rating':boxDay(t)&&!vestAllowed(s,boxVest(c,t,a))?'Review vest limit':wallLimitConflict(s,t,a)?'Review wall deficit limit':e.pause?'Paused after symptoms':e.pending?'Morning check pending':e.failed&&!formRetestAllowed(s,t,w+1,e)||e.slow?'Recovery or form needs attention':ready&&ready!=='normal'?'Recovery day':''
  let setup=t.setup
  if(primary&&t.name==='Wall HSPU partials')setup=wallGuide(s,a.depth??c.block)
- if(boxDay(t))setup=boxNote(t,boxVest(c,t,a))
- if(t.weighted)setup='+'+a.kg+' kg added · '+(weighted?safeGrip(a.grip):'Same equipment')
+ if(t.name==='Box HSPU')setup=boxDescription(s,t,a)
+ if(t.weighted)setup='+'+a.kg+' kg added · '+(weighted?safeGrip(a.grip):t.setup+' · '+(a.dipSetup||s.c.dipSetup||'Check dip equipment'))
  const target=t.seconds?'1 clean hold':weighted?'1 × 5–8 clean reps':'1 clean max set'
  const b={id,index,t,a,day,setup,target,record,weighted,primary,reason,eligible:e.eligible,deep}
  d.benchmarks.push(b)
@@ -63,7 +63,8 @@ function sessionWeek(s,w,forecast=false){
  const list=d.list.filter(x=>!x.replaced).concat(d.practice)
  d.count=list.length+slots[i]
  if(!d.count){d.title='Recovery';d.tips=['No extra work after retesting. Use the block review when recovered.']}
- if(d.count&&s.readiness?.[w+'-'+i]!=='rest')d.time=Math.ceil((6+slots[i]*10+list.reduce((a,x)=>a+(x.s?x.s*(x.rest+.6)-x.rest:x.paused||x.untested?0:6),0))/5)*5
+ const onDay=d.benchmarks.filter(b=>!b.reason&&!b.record?.skip&&!b.separate&&!s.visits?.[b.id]?.date).length
+ if(d.count&&s.readiness?.[w+'-'+i]!=='rest')d.time=list.length||onDay?sessionMinutes(list,onDay):0
  else d.time=0
  })
  return days
@@ -72,7 +73,7 @@ function testScheduleText(s,w){
  if(w===12)return 'Deload only · Review each movement before weeks 13–16.'
  const plans=sessionWeek(s,w).map(d=>{
  const tests=d.benchmarks.filter(b=>!b.reason&&!b.record?.skip)
- return tests.length?d.day+' · '+tests.map(b=>b.t.name+(b.separate?' (separate day)':'')).join(' + '):''
+ return tests.length?d.day+' · '+tests.map(b=>b.t.name+(b.separate?(s.visits?.[b.id]?.date?' (fresh day '+s.visits[b.id].date+')':' (choose a visit or carry)'):'')).join(' + '):''
  }).filter(Boolean)
  return plans.length?'Retests · '+plans.join('  /  '):'Easy work only. Carry forward any benchmark you cannot repeat safely.'
 }
@@ -117,23 +118,35 @@ function liftLine(x,tag,rest){
 function liftScript(s,weeks,forecast=weeks.length>1){
  let chunks=[],manifest=[],skipped=[],aliases=new Set(),total=0
  for(const w of weeks){
- const parts=[]
+ const parts=[],booked=new Map()
  for(const d of sessionWeek(s,w,forecast)){
  const lines=[],notes=[],extra=[]
  if(d.budget)notes.push(plain(budgetNote(d)))
- function emit(x,tag,rest,to=lines){
+ function emit(x,tag,rest,to=lines,dayName=''){
  if(/planche|front lever|90°|shrug|heel pulls|scapular|ring push|one-arm|assisted|close-grip|box hspu/i.test(x.n))aliases.add(x.n+' → '+liftName(x.n))
- if(x.id||x.auxId)manifest.push({week:chunks.length+1,w,day:to===extra?'Separate test '+(extra.length+1)+' after '+d.day:d.day+' '+plain(d.title),id:x.id||x.auxId,label:tag+liftLabel(x.n),name:liftName(x.n),n:x.n,test:!!x.test,time:String(x.r).endsWith('s'),note:x.note})
+ if(x.id||x.auxId)manifest.push({week:chunks.length+1,w,day:dayName||(to===extra?'Separate test '+(extra.length+1)+' after '+d.day:d.day+' '+plain(d.title)),id:x.id||x.auxId,label:tag+liftLabel(x.n),name:liftName(x.n),n:x.n,test:!!x.test,time:String(x.r).endsWith('s'),note:x.note})
  to.push(liftLine(x,tag,rest))
  total++
  }
- const tests=d.benchmarks.filter(b=>!b.reason&&!b.record?.skip)
+ const tests=d.benchmarks.filter(b=>{
+  if(b.reason||b.record?.skip)return false
+  if(s.evidenceVersion===2&&b.separate&&!s.visits?.[b.id]?.date){
+   skipped.push('W'+w+' '+b.t.name+' · choose a visit or carry in Dead Strict')
+   notes.push(plain(b.t.name)+' · choose a fresh visit or carry the previous test in Dead Strict.')
+   return false
+  }
+  return true
+ })
  for(const [k,b] of tests.entries()){
- const x={id:b.id,n:b.t.name,note:b.setup,test:true,weighted:b.weighted,s:1,r:b.t.seconds?b.a.max+'s':1,rest:5}
- emit(x,'Test'+(b.t.wallSlot?b.t.wallSlot==='strength'?'Deep':'Volume':b.t.name==='Box HSPU'?(b.deep||b.t.setup==='Comfortable depth'?'Deep':'Volume'):b.t.name==='Weighted dip'?(b.t.setup.startsWith('Lighter')?'Light':'Heavy'):''),k<tests.length-1?540:300,b.separate?extra:lines)
+ const selected=s.visits?.[b.id]?.date
+ if(selected&&!booked.has(selected))booked.set(selected,[])
+ const x={id:b.id,n:b.t.name,note:b.setup+(s.visits?.[b.id]?.date?' · Planned '+s.visits[b.id].date:''),test:true,weighted:b.weighted,s:1,r:b.t.seconds?b.a.max+'s':1,rest:5}
+ emit(x,'Test'+(b.t.wallSlot?b.t.wallSlot==='strength'?'Deep':'Volume':b.t.name==='Box HSPU'?(b.deep||b.t.setup==='Comfortable depth'?'Deep':'Volume'):b.t.name==='Weighted dip'?(b.t.setup.startsWith('Lighter')?'Light':'Heavy'):''),selected?540:k<tests.length-1?540:300,selected?booked.get(selected):b.separate?extra:lines,selected?'Fresh tests '+selected:'')
  }
  if(tests.length)notes.push('Two easy warm-up sets, then 3-5 min rest. Test only when recovered. Allow 8-10 min between tests or split across fresh days.')
- for(const x of d.list.concat(d.practice)){
+ const exercises=d.list.concat(d.practice)
+ if(typeof studio!=='undefined')studio.order(exercises,x=>x,s.c)
+ for(const x of exercises){
  if(x.replaced)continue
  if(!x.s)continue
  emit(x,'')
@@ -144,6 +157,7 @@ function liftScript(s,weeks,forecast=weeks.length>1){
  }else skipped.push('W'+w+' '+d.day)
  extra.forEach((line,i)=>parts.push('// On another fresh day, warm up before the test.\n## Separate test '+(i+1)+' after '+d.day+'\n\n'+line))
  }
+ for(const [date,tests] of booked)parts.push('// Confirm timing and recovery before testing. Warm up and rest fully.\n## Fresh tests '+date+'\n\n'+tests.join('\n\n'))
  if(parts.length)chunks.push('// Dead Strict week '+w+(forecast||previewing(s,w)?' - projection only. Review in Dead Strict before training.':'')+' Warm up before work sets.\n# Week '+w+' '+(w>=13?fourthName(s):phaseNames[phase(w)])+(recovery(w)?' Deload':'')+'\n\n'+parts.join('\n\n'))
  }
  return {manifest,script:chunks.join('\n\n'),skipped,aliases:[...aliases],total}

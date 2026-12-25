@@ -669,7 +669,7 @@ console.log('Mixed adaptive choices, recovery gates, review graph and export pas
  const source=[engine,workouts,syncSource,...['coach','integrations'].map(n=>require('fs').readFileSync('web/'+n+'.js','utf8'))].join('\n')
  const api=new Function('state','ui',source+`
  const esc=String,opt=String,localDate=()=>'2026-12-30',testCue=()=>'',gripField=()=>''
- const show=(_,html)=>ui.html=html,persist=()=>{},render=()=>{},toast=()=>{}
+ const show=(_,html)=>ui.html=html,persist=next=>{Object.assign(state,next);return true},render=()=>{},toast=()=>{}
  const $=id=>id==='#dialog'?ui.dialog:id==='#benchform'?ui.form:ui.skip
  class FormData{get(k){return ui.fields[k]??null}has(k){return k in ui.fields}}
  return {plan,reviewEvidence,trainingPoints,boxTrial,boxField,logTest,reconcileBenchmark,carryModels}`)(s,ui)

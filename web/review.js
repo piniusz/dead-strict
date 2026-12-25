@@ -22,8 +22,12 @@ function trainingReview(start=blockStart(state.week)){
  const notes=[]
  if(sum('pause'))notes.push('Symptoms triggered a pause. Check the affected exercise and its latest recovery feedback before adding load.')
  if(sum('pending'))notes.push('Finish the outstanding morning checks before progressing.')
- if(sum('hold'))notes.push(sum('hold')+' held. Incomplete work or an optional attempt can keep a target steady.')
- if(sum('reduce')||sum('repeat'))notes.push(sum('reduce')+' reduced and '+sum('repeat')+' repeat decisions. Review the sets that slowed down or lost range.')
+ if(sum('hold')){
+  const reasons=new Set(Object.entries(s.logs||{}).filter(([id,a])=>parseInt(id)>=start&&parseInt(id)<start+4&&verdict(a,s,id)==='Hold').map(([,a])=>a.stopReason))
+  const labels=[['Time','Time ran out'],['Interrupted','Session interrupted'],['Equipment','Equipment unavailable'],['Pain','Stopped for pain']].filter(([key])=>reasons.has(key)).map(([,label])=>label)
+  notes.push('Hold · '+sum('hold')+'. '+(labels.length?labels.join('. ')+'. ':'')+'Keep the same target and review the log before increasing.')
+ }
+ if(sum('reduce')||sum('repeat'))notes.push('Reduce · '+sum('reduce')+' / Repeat · '+sum('repeat')+'. Review missed sets, technique and effort.')
  if(!sum('count'))notes.push('Log your main exercises to compare weeks. Planned sets and unreviewed imports are excluded.')
  else if(!notes.length&&sum('progress')===sum('count'))notes.push('Logged work met the targets with normal recovery. Follow the next planned step when ready.')
  const report=s.tests?movements(s,start).map(t=>movementReport(s,t,start)).join(''):''
@@ -36,12 +40,17 @@ function trainingReview(start=blockStart(state.week)){
  const timeline='<div class="trend">'+rows.map(r=>'<div><b>W'+r.w+'</b><span><i style="width:'+100*r.progress/Math.max(1,r.count)+'%"></i></span><small>'+(r.count?r.progress+' / '+r.count:'No logs')+'</small></div>').join('')+'</div>'
  const measure=s.measurements?.[s.week]||{}
  show('Training review','<div class="reviewPane"><label>Four-week block<select id="reviewRange">'+[1,5,9,13].map(w=>opt(w,'Weeks '+w+'–'+(w+3),start)).join('')+'</select></label>'+banner+'<div class="metrics">'+stats.map(([k,v])=>'<div><b>'+v+'</b>'+k+'</div>').join('')+'</div><div class="tip">'+notes.map(esc).join('<br>')+'</div>'+next+effortReview(s,start)+'<h3>Clean work by week</h3>'+timeline+'<p class="detail">Clean means the target, technique, speed and recovery checks passed. Pending checks are included in the total.</p>'+coachPanel(s,start)+'<h3>Movement breakdown</h3>'+(report||'<p>Add your baseline tests for a movement review.</p>')+'<details class="path"><summary>How block decisions work</summary><p>Two clean weeks allow a volume build. Three unchanged comparable tests with clean work shift the focus to capacity. Adjustments in two loading weeks lead to easier conditioning. A form break or missed target reduces the dose. Missing evidence holds progression. Unresolved symptoms pause the movement. The block review applies these decisions.</p></details></div>'+
- '<h3>Measurements</h3>'+Object.entries(s.measurements||{}).map(([w,m])=>'<p>W'+esc(w)+' · '+esc(m.kg)+' kg'+(m.arm?' · Arm '+esc(m.arm)+' cm':'')+(m.waist?' · Waist '+esc(m.waist)+' cm':'')+'</p>').join('')+
- '<form id="measure"><p>Record week '+s.week+' without changing your training loads. Use the planner’s weigh-in to adjust loads.</p><div class="testfields">'+[['kg','Weight (kg)',30,250],['arm','Arm (cm)',10,80],['waist','Waist (cm)',30,220]].map(([k,l,min,max])=>'<label>'+l+'<input type="number" step=".1" min="'+min+'" max="'+max+'" name="'+k+'" '+(k==='kg'?'required':'')+' value="'+esc(measure[k]??(k==='kg'?bodyAt(s,s.week):''))+'"></label>').join('')+'</div><button class="btn wide">Save measurements</button></form>')
+ '<h3>Measurements · History only</h3>'+Object.entries(s.measurements||{}).map(([w,m])=>'<p>W'+esc(w)+' · '+esc(m.kg)+' kg'+(m.arm?' · Arm '+esc(m.arm)+' cm':'')+(m.waist?' · Waist '+esc(m.waist)+' cm':'')+'</p>').join('')+
+ '<form id="measure"><p>Record week '+s.week+' without changing your training loads. Use Plan → Bodyweight for future loads. Your current programming weight is '+bodyAt(s,s.week)+' kg.</p><div class="testfields">'+[['kg','Weight (kg)',30,250],['arm','Arm (cm)',10,80],['waist','Waist (cm)',30,220]].map(([k,l,min,max])=>'<label>'+l+'<input type="number" step=".1" min="'+min+'" max="'+max+'" name="'+k+'" '+(k==='kg'?'required':'')+' value="'+esc(measure[k]??(k==='kg'?bodyAt(s,s.week):''))+'"></label>').join('')+'</div><button class="btn wide">Save measurements</button></form>')
  bindCoach(start)
  if(firstPending)$('#reviewPending').onclick=()=>{$('#dialog').close();feedback(firstPending)}
  $('#reviewRange').onchange=e=>trainingReview(+e.target.value)
- $('#measure').onsubmit=e=>{e.preventDefault();(s.measurements??={})[s.week]=Object.fromEntries([...new FormData(e.target)].filter(([,v])=>v).map(([k,v])=>[k,+v]));persist();trainingReview(start);toast('Measurements saved')}
+ $('#measure').onsubmit=e=>{
+  e.preventDefault()
+  const record=Object.fromEntries([...new FormData(e.target)].filter(([,v])=>v).map(([k,v])=>[k,+v]))
+  if(!persist({...s,measurements:{...s.measurements,[s.week]:{...record,date:localDate()}}}))return
+  trainingReview(start);toast('Measurements saved')
+ }
 }
 $('#insights').onclick=()=>trainingReview()
 
@@ -165,8 +174,9 @@ function bindCoach(start){
  }
  const cards=proposalList(state,start)
  document.querySelectorAll('[data-choice]').forEach(b=>b.onclick=()=>{
-  const ok=chooseProposal(state,start,cards[b.dataset.idx],b.dataset.choice)
-  if(ok){persist();render()}
+  const next=structuredClone(state)
+  const ok=chooseProposal(next,start,cards[b.dataset.idx],b.dataset.choice)
+  if(ok){if(!persist(next))return;render()}
   trainingReview(start)
   toast(ok?({apply:'Upcoming sessions updated',keep:'Plan unchanged',later:'Deferred for 24 hours'})[b.dataset.choice]:'Review refreshed. Check the latest targets.')
  })
@@ -211,10 +221,11 @@ function bindModels(start){
  document.querySelectorAll('[data-fit]').forEach(form=>{
   const t=movements(state,start)[+form.dataset.fit],spec=modelSpec(state,t,bench(state,start,t))
   function update(reset){
-   const store=state.modelSettings??={}
+   const store={...state.modelSettings}
    const f=new FormData(form)
    store[spec.key]=reset?{since:new Date().toISOString(),limit:store[spec.key]?.limit}:{...store[spec.key],enabled:f.has('enabled'),override:+f.get('override')||null,limit:f.has('limit')?+f.get('limit'):undefined,from:blockStart(state.week)===start?state.week:start}
-   persist();render();trainingReview(start)
+   if(!persist({...state,modelSettings:store}))return
+   render();trainingReview(start)
    const heading=[...document.querySelectorAll('.reviewPane h3')].find(h=>h.textContent==='Performance model')
    heading?.scrollIntoView()
    toast(reset?'Learning reset · Logs preserved':'Model settings saved')

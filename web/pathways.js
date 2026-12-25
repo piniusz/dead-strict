@@ -1,9 +1,9 @@
 // Actions on the open plan. None of these dialogs sends a Liftosaur update.
-function savePath(message){
- const saved=persist()
+function savePath(next,message){
+ if(!persist(next))return
  $('#dialog').close()
  render()
- toast(saved?message:'Could not save this change. Check storage before training.')
+ toast(message)
 }
 function pathNumber(key,title,value,max=300,min=0,step=.25){
  return '<label>'+title+'<input required type="number" inputmode="decimal" name="'+key+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+esc(value??'')+'"></label>'
@@ -59,6 +59,7 @@ function goalSettings(){
  const adjustable=effortGoals(c,s.pullStart)
  const tracking=adjustable&&!!read(liveKey,null)
  show('Goal settings','<form id="goalSettings">'+
+ (typeof studio!=='undefined'?studio.priorityPicker(s):'')+
  (adjustable?'<section class="brief effortSettings"><label class="field"><input type="checkbox" name="effortAdjustments" '+(s.effortAdjustments===true?'checked ':'')+(tracking?'disabled ':'')+'>Effort adjustments</label>'+
   '<p>Use your recent sets to adjust open HSPU and weighted pull-up sessions. Repeat an unconfirmed setup, make the last set optional after two late fades, or lower a heavy start by one step.</p>'+
   '<p>Log first and last reps in reserve (RIR) and confirm recovery. Effort changes need two comparable workouts at least seven days apart. Your completed workouts stay intact.</p>'+
@@ -66,8 +67,11 @@ function goalSettings(){
  (wall?'<h3>Wall depth</h3><p>Measure from your hand surface to the head target. After the floor, use a stable elevated hand position. Enter only a height with full lockout clearance and a safe exit. Leave both at 0 to stop at the floor.</p><div class="testfields">'+num('handHeight','Hand surface above floor (cm)',60)+num('wallLimit','Maximum usable deficit (cm)',60)+'</div><p>Example · On 10 cm handles a 9 cm head target gives a 1 cm deficit. Progress at most 1 cm per review. Shoulder level must be verified separately.</p>'+
  '<h3>Box setup</h3><p>Keep foot position, hand spacing and the bottom target consistent. Editing these notes changes which logged box sessions count for progression. Leave setup confirmation unchecked when they differ.</p><label>Repeatable setup notes<input name="boxSetup" maxlength="160" placeholder="Foot height and position, hand spacing, scale reference" value="'+esc(s.boxSetup||'')+'"></label>':'')+
  (pull?'<h3>Pulling station</h3>'+(confirmGrip?'<p>Identify the setup actually used for your current test. Leave blank if unsure.</p>'+gripField(wt,''):'')+num('stationKg','Verified combined working limit (kg)',600)+'<p>Use a limit confirmed for weighted pulling on this installed setup. This includes bodyweight. Set 0 if unverified. Weighted work stays on hold until confirmed.</p>':'')+
+ (wall?'<h3>Vest</h3>'+num('vestLimit','Active vest limit in kg · Enter 0 for bodyweight only',40):'')+
+ (c.push==='dip'?'<h3>Dip station</h3><label>Bar type and width<input maxlength="80" name="dipSetup" placeholder="Parallel bars, 55 cm" value="'+esc(c.dipSetup||'')+'"></label>'+num('dipLimit','Verified dip limit, bodyweight plus load (kg)',600)+'<p>This limit is independent of the pull-up station. Leave 0 to pause weighted dips.</p>':'')+
  '<h3>Accessory volume</h3><label>Weekly approach<select name="accessoryVolume">'+[['smart','Adaptive · Start lower, earn extra sets'],['low','Lower · Keep the starting volume'],['full','Full · Use the original allocation']].map(([k,v])=>opt(k,v,c.accessoryVolume||'smart')).join('')+'</select></label><p>'+(c.days>=3?'Days 1 and 3 each start with up to 2 lateral sets, 2 triceps sets and 1 curl set when enabled. Curls stay off during pulling rehab. ':'')+'Two recovered weeks of each slot and its main work unlock extra volume in Adaptive. Recovery overrides still apply.</p>'+
  '<p role="alert" id="goalError"></p><button class="primary wide">Save settings</button></form>')
+ if(typeof studio!=='undefined')studio.previewPriority(s)
  $('#goalSettings').onsubmit=e=>{
   e.preventDefault()
   const z=Object.fromEntries(new FormData(e.target))
@@ -77,15 +81,21 @@ function goalSettings(){
    if(read(liveKey,null)){$('#goalError').textContent='Finish your saved workout before changing settings.';return}
    if(s.effortAdjustments!=null||'effortAdjustments' in z)s.effortAdjustments='effortAdjustments' in z
   }
-  for(const key of ['handHeight','wallLimit','stationKg'])if(key in z)c[key]=+z[key]
+  if('vestLimit' in z&&+z.vestLimit!==c.vestLimit)c.vestCapSet=true
+  if('dipSetup' in z)c.dipSetup=z.dipSetup.trim()
+  for(const key of ['handHeight','wallLimit','stationKg','vestLimit','dipLimit'])if(key in z)c[key]=+z[key]
   if(confirmGrip&&z.grip){
    const log=s.tests[current.week],key=log[wt.key]?wt.key:wt.name+' • '+wt.setup
    if(log[key])log[key].grip=z.grip
   }
+  if(['pull','push','balanced'].includes(z.priority)){
+   if(read(liveKey,null)&&z.priority!==(c.priority||'balanced')){$('#goalError').textContent='Finish your open workout before reordering.';return}
+   c.priority=z.priority
+  }
   c.accessoryVolume=z.accessoryVolume
   if('boxSetup' in z)s.boxSetup=z.boxSetup.trim()
   if(!persist(s)){$('#goalError').textContent='Could not save. Check device storage before trying again.';return}
-  for(const key of ['handHeight','wallLimit','stationKg','accessoryVolume'])if(key in z)draft[key]=c[key]
+  for(const key of ['priority','handHeight','wallLimit','stationKg','accessoryVolume','dipSetup','dipLimit','vestLimit','vestCapSet'])if(key in z)draft[key]=c[key]
   $('#dialog').close();render();toast('Updated open sessions')
  }
 }
@@ -98,13 +108,13 @@ function returnEvidence(s,next){
  const rows=history.slice(pause+1).filter(r=>r.a.snapshot?.rehab&&r.a.snapshot.step===stage)
  const days=new Set()
  for(const r of rows){
-  if(r.v!=='Progress'||r.a.easy||r.a.resumed)days.clear()
+  if(r.v!=='Progress'||r.a.easy||r.a.resumed||s.evidenceVersion===2&&(!recoveryConfirmed(r.a)||!r.a.actual?.trim()))days.clear()
   else days.add(r.a.workoutDate||r.day)
  }
  return {stage,days:days.size,pending:rows.some(r=>!r.a.joints)}
 }
 function recoveryDialog(){
- const s=state,c=s.c,next=nextOpenWeek(s),end=activeStart(s)+3
+ const s=structuredClone(state),c=s.c,next=nextOpenWeek(s),end=activeStart(s)+3
  const {stage,days,pending}=returnEvidence(s,next)
  const paths=['pull','push'].map(g=>({g,...returnStatus(s,g)})).filter(p=>p.mode)
  const affected=paths.map(p=>{
@@ -118,11 +128,12 @@ function recoveryDialog(){
  const regular=['pullup','chin'].includes(c.pull)
  const canStep=!elbowHold(s)&&!pending&&!paths.some(p=>p.g==='pull')&&(stage===0||days>=2)
  const canJoin=stage===4&&canStep&&regular&&next<end&&c.stationKg>0&&activeStart(s)<13
+ const joinLift=canJoin?movements({...s,pullStart:next},next).find(t=>isWeightedPull({n:t.name})):null
  show('Recovery',elbowBanner(s,true)+'<p>High discomfort (5/10 or more), unusual symptoms or a worse next morning pause the affected group. This is a conservative planning rule. Stop provoking work and get clinical advice for persistent or worsening symptoms.</p>'+affected+
  (rehab?'<h3>Return to pulling</h3><p>'+returnLabels[stage]+'</p><p>'+(stage===0?elbowCheck+' This optional check does not clear you for loaded pulling. Seek urgent medical advice for new numbness, tingling or sudden weakness.':days+' comfortable days logged. Stop if symptoms return.')+'</p><p>Changes affect open weeks and leave pressing history intact.</p>'+
  (next>end?'<p>Review the current block first.</p>':'<form id="stageForm"><label>Stage from W'+next+'<select name="step">'+returnLabels.map((t,j)=>'<option value="'+j+'" '+(stage===j?'selected':'')+(j>stage&&(!canStep||j>stage+1)?' disabled':'')+'>'+t+'</option>').join('')+'</select></label>'+
  '<p>Choose an easier stage at any time. '+(stage===0?'Only start light cable pulls when cleared for loading.':'Advance after two comfortable days with normal next-morning checks.')+'</p>'+consent('ready','This stage is within my return plan.')+'<button class="btn wide">Save pulling stage</button></form>')+
- (canJoin?'<form id="joinForm"><h3>Resume regular weighted pulling</h3><p>Use one recent 5–8 rep test on '+targetGrip(c)+'. Keep the two return-day slots until the next cycle. No automatic curls.</p><div class="testfields">'+pathNumber('max','Clean reps',null,8,5,1)+pathNumber('kg','Added kg',null,200,.25,.25)+'</div><label>Test date<input type="date" name="date" required max="'+localDate()+'"></label>'+consent('ok','Cleared for loading, strict test with this grip, station verified and comfortable the next morning.')+'<p id="joinError" role="alert"></p><button class="primary wide">Use this test from W'+next+'</button></form>':
+ (canJoin?'<form id="joinForm"><h3>Resume regular weighted pulling</h3><p>Use one recent 5–8 rep test on '+targetGrip(c)+'. Keep the two return-day slots until the next cycle. No automatic curls.</p><div class="testfields">'+pathNumber('max','Clean reps',null,8,5,1)+pathNumber('kg','Added kg',null,200,.25,.25)+'</div><label>Test date<input type="date" name="date" required max="'+localDate()+'"></label>'+(joinLift&&typeof measureUI!=='undefined'?measureUI.testFields(s,joinLift,next,{grip:targetGrip(c)}):'')+consent('ok','Cleared for loading, strict test with this grip, station verified and comfortable the next morning.')+'<p id="joinError" role="alert"></p><button class="primary wide">Use this test from W'+next+'</button></form>':
  (stage===4&&regular?'<p>Regular pulling needs two comfortable days, a verified station in Goal settings and an open loading week in blocks 1–3.</p>':'')):'')+
  (!paths.length&&!rehab?'<p>No symptom-related pauses. Use Light or Rest on each day for temporary changes.</p>':''))
  $('#openElbow').onclick=()=>elbowDialog()
@@ -130,8 +141,8 @@ function recoveryDialog(){
   e.preventDefault()
   const g=form.dataset.release,p=returnStatus(s,g)
   if(p.mode!=='return'||p.days<2||p.pending)return
-  ;(s.releases??={})[g]={event:p.event,after:p.latest}
-  savePath('Re-entry scheduled · Keep a comfortable reserve')
+  ;(s.releases??={})[g]={event:p.event,after:p.latest,token:p.token}
+  savePath(s,'Re-entry scheduled · Keep a comfortable reserve')
  })
  if($('#stageForm'))$('#stageForm').onsubmit=e=>{
   e.preventDefault()
@@ -142,49 +153,65 @@ function recoveryDialog(){
    for(const w of Object.keys(stages))if(+w>=next)delete stages[w]
    stages[next]=step
   }
-  savePath('Return stage saved')
+  savePath(s,'Return stage saved')
  }
  if($('#joinForm'))$('#joinForm').onsubmit=e=>{
   e.preventDefault()
   const f=new FormData(e.target),kg=+f.get('kg')
+  if(!f.get('date')||f.get('date')>=localDate()){$('#joinError').textContent='Confirm recovery on a later day.';return}
   if(!canJoin||!pullAllowed(s,next,kg)){$('#joinError').textContent='Check your combined station limit.';return}
+  if(!joinLift)return
+  const t=joinLift,result={max:+f.get('max'),kg,bw:bodyAt(s,next),date:f.get('date'),grip:targetGrip(c)}
+  if(testDensity(s,result.date).past>=2){$('#joinError').textContent='Two tests already share this date. Use a fresh test on a separate day.';return}
+  if(typeof measureUI!=='undefined'){
+   measureUI.readTest(e.target,t,result)
+   const issue=measureUI.issue(s,t,result)||testEvidenceIssue(t,result)
+   if(issue){e.target.querySelector('.testMeasure').open=true;$('#joinError').textContent=issue;return}
+  }
   s.pullStart=next
-  const t=movements(s,next).find(t=>isWeightedPull({n:t.name}))
-  if(!t){delete s.pullStart;return}
-  ;(s.tests[next]??={})[t.key]={max:+f.get('max'),kg,bw:bodyAt(s,next),date:f.get('date'),grip:targetGrip(c)}
+  ;(s.tests[next]??={})[t.key]=result
   ;(s.reviews??={})[blockStart(next)]??={}
   s.reviews[blockStart(next)][t.key]={stage:0,action:'Build',reason:'Re-enter from a verified benchmark with a lighter first session.'}
   s.week=next
-  savePath('Verified pulling benchmark saved')
+  savePath(s,'Verified pulling benchmark saved')
  }
 }
 function singleDialog(){
- const s=state,c=s.c,start=activeStart(s),end=start+3,offer=peakOffer(s,start)
+ const s=structuredClone(state),c=s.c,start=activeStart(s),end=start+3,offer=peakOffer(s,start)
  const goal=+(bodyAt(s,s.week)*c.target/100).toFixed(2)
  const peak=s.peaks?.[start],t=offer.t
  const canTest=peak&&t&&singleGate(s,t,end)&&pullAllowed(s,end,+(bodyAt(s,end)*c.target/100).toFixed(2))
  const history=(s.singles||[]).filter(a=>a.grip===targetGrip(c))
- const best=history.slice().sort((a,b)=>b.kg/b.bw-a.kg/a.bw)[0]
+ const days=testDays(s),crowded=a=>a.cluster||days.get(a.date)?.size>2
+ const best=history.filter(a=>!crowded(a)).sort((a,b)=>b.kg/b.bw-a.kg/a.bw)[0]
+ const booked=days.get(localDate())?.size||0
  show('Pull-up goal','<section class="brief"><div class="eyebrow">'+targetGrip(c)+'</div><b>+'+goal+' kg × 1 · '+c.target+'% of '+bodyAt(s,s.week)+' kg</b><p>'+(best?'Best verified single · +'+best.kg+' kg at '+best.bw+' kg'+(best.kg*100>=best.bw*c.target?' · Goal reached':''):'No verified single recorded.')+'</p></section>'+
  '<p>A goal single is separate from the 5–8 rep benchmark. It never replaces your working test.</p>'+
+ (booked?'<p class="caution">'+booked+' tests recorded today. Plan a goal single for a fresh day.</p>':'')+
  '<h3>Single preparation</h3><p>Optional four weeks · Reduced volume, submaximal singles on the strength day, a taper and a recovery check. This replaces the regular pulling retest. No automatic maximum attempt.</p>'+
  (peak?'<section class="brief"><b>Active · W'+start+'–'+end+'</b><p>'+(canTest?'All preparation sessions confirmed. Only consider a single on a separate fresh day after recovery, with the verified station and same grip.':'Goal attempt deferred. Confirm all three training weeks, load, setup and recovery. No missed singles to make up.')+'</p></section><button id="cancelPeak" class="btn wide">End preparation</button>':
  '<p>'+offer.reason+'</p>'+(offer.eligible?'<form id="startPeak">'+consent('ready','Same setup, comfortable pulling and ready for submaximal singles.')+'<button class="primary wide">Prepare for a single</button></form>':''))+
  '<h3>Log a completed strict single</h3><form id="singleRecord"><div class="testfields">'+pathNumber('bw','Bodyweight (kg)',bodyAt(s,s.week),250,30,.1)+pathNumber('kg','Added kg',null,300,.25)+'</div><label>Test date<input type="date" name="date" max="'+localDate()+'" required></label>'+
  consent('strict','Completed on a verified station using the target grip, full hang to chin above the bar, no kick or swing and normal next-morning recovery.')+'<button class="btn wide">Save completed single</button></form>'+
- history.slice(-5).reverse().map(a=>'<p>'+esc(a.date)+' · +'+a.kg+' kg at '+a.bw+' kg · '+ +(100*a.kg/a.bw).toFixed(1)+'%</p>').join(''))
+ history.slice(-5).reverse().map(a=>'<p>'+esc(a.date)+' · +'+a.kg+' kg at '+a.bw+' kg · '+ +(100*a.kg/a.bw).toFixed(1)+'%'+(crowded(a)?' · Review test spacing · Excluded from best single':'')+'</p>').join(''))
  if($('#startPeak'))$('#startPeak').onsubmit=e=>{
   e.preventDefault()
   if(!peakOffer(s,start).eligible)return
   ;(s.peaks??={})[start]={key:t.key,target:offer.target}
-  savePath('Single preparation enabled')
+  savePath(s,'Single preparation enabled')
  }
- if($('#cancelPeak'))$('#cancelPeak').onclick=()=>{delete s.peaks[start];savePath('Single preparation ended')}
+ if($('#cancelPeak'))$('#cancelPeak').onclick=()=>{delete s.peaks[start];savePath(s,'Single preparation ended')}
  $('#singleRecord').onsubmit=e=>{
   e.preventDefault()
   const f=new FormData(e.target),date=f.get('date'),grip=targetGrip(c)
-  s.singles=[...(s.singles||[]).filter(a=>a.date!==date||a.grip!==grip),{date,grip,kg:+f.get('kg'),bw:+f.get('bw')}]
-  savePath('Verified single recorded')
+  if(!date||date>=localDate())return saveProblem('Confirm recovery on a later day.')
+  if(returnStatus(s,'pull').mode||elbowHold(s)||+f.get('bw') + +f.get('kg')>+s.c.stationKg)return saveProblem('Check the recovery pause and the combined station limit before recording a verified single.')
+  const cluster=testDensity(s,date,['single-'+grip]).excess
+  if(cluster&&!confirm('More than two tests share this date. Keep the attempt in history for review without credit toward the goal?'))return
+  const row={date,grip,kg:+f.get('kg'),bw:+f.get('bw')}
+  if(cluster)row.cluster=true
+  s.singles=[...(s.singles||[]).filter(a=>a.date!==date||a.grip!==grip),row]
+  savePath(s,cluster?'Single saved for review':'Verified single recorded')
  }
 }
 

@@ -1,0 +1,450 @@
+/* Shared training surfaces */
+body {
+ --paper:var(--surface,#fff);--soft:var(--field,#f3f7f4);--mint:var(--tint,#e0f2e8);
+ --brand:#095c46;--forest:#103c32;--lime:#c0ef71;--active:#fff;
+ --danger:#ac2c20;--danger-bg:#fff0eb;--notice:#92470c;--notice-bg:#fff2df;
+ --main-bg:var(--canvas,#f6f8f6);--trackWidth:44rem;
+}
+html:not([data-theme=dark]) body {--ink:#122f29;--green:#066049;--line:#d5e2db;--muted:#4e685f}
+[data-theme=dark] body{
+ --brand:#86e2bf;--active:#0c3329;--danger:#ffad9e;--danger-bg:#48251f;
+ --notice:#ffd4a2;--notice-bg:#423324;
+}
+:where(main,aside,dialog,summary,.line,.actions,.meta) {overflow-wrap:anywhere}
+:where(section,dialog,fieldset,form,.line,.actions,.meta,.coachActions,details,.group,.card) {min-width:0}
+:where(button,select,input,textarea,img,svg) {max-width:100%}
+button {white-space:normal;overflow-wrap:anywhere;line-height:1.26}
+button:focus-visible,summary:focus-visible,[tabindex]:focus-visible,input:focus-visible,select:focus-visible{
+ outline:3px solid var(--green);outline-offset:2px
+}
+[hidden]{display:none!important}
+.srOnly{position:absolute!important;width:1px!important;height:1px!important;clip-path:inset(50%);white-space:nowrap;overflow:hidden}
+.measureGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10em),1fr));gap:.75rem;align-items:end}
+.measureGrid :is(label,input,select){min-width:0;width:100%;margin:0}
+.measureGrid label{display:grid;gap:.32rem;font-size:.88rem}
+.measureGrid :is(input,select){font-size:1rem}
+.testMeasure,.setSummary{margin:.85rem 0;border-radius:.9rem;border:1px solid var(--line);padding:.75rem .9rem;background:var(--soft)}
+.testMeasure[open],.setSummary[open]{background:var(--paper)}
+.testMeasure summary,.setSummary summary,.setMore summary{font-weight:700;color:var(--green);font-size:.91rem;min-height:1.7rem}
+.testMeasure[open] summary,.setSummary[open] summary{margin-bottom:.65rem}
+.testMeasure fieldset{margin:.8rem 0 0;padding:.8rem;border:1px solid var(--line);border-radius:.7rem}
+.testMeasure .field{font-size:.9rem}
+.measureError,.saveError{color:var(--danger);font-weight:700}
+.setSummary p{border-top:1px solid var(--line);padding-top:.6rem;font-size:.86rem}
+.saveError:empty,#trackError:empty{display:none}
+/* A separate scroll region reserves real layout space for rest and pain.
+   The footer can grow with text or the phone safe area without covering a row. */
+#track.sessionUI[open]{
+ position:fixed;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;
+ width:100%;height:100dvh;max-height:100dvh;margin:0;padding:0;overflow:hidden;
+ box-shadow:none;background:var(--main-bg);color:var(--ink);scroll-padding:0;
+}
+#workContent{overflow-y:auto;overscroll-behavior:contain;scroll-padding:.8rem;min-height:0}
+#track.sessionUI .trackWrap{padding:1.1rem 1rem 1.8rem;max-width:var(--trackWidth);width:100%;margin:auto}
+#track.sessionUI button{min-width:0;min-height:44px;padding:.52rem .7rem;line-height:1.24;border-radius:.82rem;
+ background:var(--paper);color:var(--ink);border:1px solid var(--line);font-size:.89rem}
+#track.sessionUI :is(.primary,button.selected){background:var(--brand);color:var(--active);border-color:transparent}
+#track.sessionUI .primary{font-size:1rem;min-height:3.1rem;margin:0}
+#track.sessionUI .sessionBar{
+ position:static;display:block;padding:max(.35rem,env(safe-area-inset-top)) 1rem .5rem;
+ min-width:0;width:100%;max-width:none;box-shadow:none;background:var(--paper);border-bottom:1px solid var(--line);z-index:1
+}
+.sessionBar>div{max-width:calc(var(--trackWidth) - 2rem);margin:auto;min-width:0;display:flex;align-items:center;gap:.4rem}
+#track.sessionUI .sessionBar button{background:transparent;color:var(--green);border:0;padding:.27rem .5rem;flex-shrink:1}
+#track.sessionUI .sessionBar button:first-child{padding-left:0}
+#track.sessionUI .sessionBar button:last-child{padding-right:0}
+#track.sessionUI .sessionBar b{background:var(--mint);color:var(--green);border-radius:.6rem;
+ padding:.35rem .7rem;font-size:.82rem;text-align:center;margin:auto;font-variant-numeric:tabular-nums}
+#track.sessionUI .sessionBar .jumpLine select{flex:1;min-width:0;width:auto;font-size:.9rem;margin:0;min-height:44px;border-radius:.75rem;background:var(--soft);border:1px solid var(--line);color:var(--ink);font-weight:700}
+#track.sessionUI .sessionBar .wakeToggle{flex:0 0 44px}
+#track.sessionUI .sessionBar .wakeToggle.selected{background:var(--mint)}
+#track.sessionUI .sessionBar .wakeToggle.unavailable{background:var(--notice-bg);color:var(--notice)}
+#track.sessionUI .focusSet{display:grid;gap:.78rem}
+#track.sessionUI .focusSet :is(p,h1){margin:0}
+.movementTitle,.rateLabel{display:flex;align-items:center;justify-content:space-between;gap:.7rem;flex-wrap:wrap}
+.movementTitle h1{font-size:clamp(1.7rem,5vw,2.4rem);line-height:1.14;letter-spacing:-.043em}
+.movementTitle .eyebrow{font-size:.76rem;letter-spacing:.1em;margin-bottom:.3rem}
+#track.sessionUI .focusSet .focusNote{font-size:1.02rem;line-height:1.35}
+#track.sessionUI .focusTarget{font-size:.94rem;color:var(--muted);margin-top:-.43rem}
+#track.sessionUI .setSegments{display:flex;gap:.32rem;margin:-.65rem 0;flex-wrap:wrap}
+#track.sessionUI .setSegments button{flex:1 1 1.5rem;background:transparent;border:0;padding:0;min-height:2rem}
+.setSegments i{display:block;width:100%;border-radius:1rem;background:var(--line);height:.38rem}
+.setSegments .logged i{background:var(--green)}
+.setSegments .now i{background:var(--lime);border:1px solid var(--forest)}
+.setPanel{padding:1rem;background:var(--paper);border:1px solid var(--line);border-radius:1.15rem;display:grid;gap:.65rem}
+.setPair,.focusFlags{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}
+.setPair>div{display:grid;align-content:space-between;gap:.34rem}
+#track.sessionUI small{color:var(--muted);font-size:.83rem;line-height:1.4}
+#track.sessionUI .stepper{display:flex;align-items:center;background:var(--paper);border-radius:.9rem;max-width:100%;border:1px solid var(--line);overflow:visible}
+#track.sessionUI .stepper button{background:var(--soft);font-size:1.25rem;color:var(--green);border:0;border-radius:.8rem;padding:.1rem;min-width:2.1rem}
+#track.sessionUI .stepper input{font-size:1.12rem;min-width:0;color:var(--ink);background:transparent;flex:1 1 3rem;height:46px}
+#track.sessionUI .rateLabel{margin-top:.25rem;font-size:.95rem}
+#track.sessionUI .rateOptions{display:grid;grid-template-columns:repeat(6,minmax(0,1fr)) minmax(4.5rem,1.55fr);gap:.32rem}
+#track.sessionUI .rateOptions button{padding:.15rem;min-width:0;font-size:.95rem}
+#track.sessionUI .rateOptions button:last-child{font-size:.82rem}
+#track.sessionUI button.editSet{border:0;background:var(--soft);width:100%;text-align:left;justify-content:space-between;
+ font-size:.84rem;font-weight:700;color:var(--green)}
+#track.sessionUI button.editSet span{font-size:1.5rem;line-height:1}
+#track.sessionUI .focusFlags button,#track.sessionUI .undoSet{font-size:.88rem}
+.setMore{padding:.85rem 1rem;background:var(--paper);border-radius:1rem;border:1px solid var(--line)}
+#track.sessionUI .setMore button{margin:.5rem .3rem 0 0}
+#track.sessionUI .sessionDate,#track.sessionUI .sessionFoot{font-size:.84rem;margin:.75rem 0;color:var(--muted)}
+#track.sessionUI .sessionDate summary{font-size:.88rem;color:var(--green);padding:.5rem 0}
+#track.sessionUI .trackCard {padding:1rem;border-radius:1.1rem;background:var(--paper);margin:0 0 1rem}
+#track.sessionUI .trackCard .editSet{margin:.15rem 0 .45rem}
+#track.sessionUI .trackCard .trow{grid-template-columns:1.25rem 2.8rem repeat(2,minmax(0,1fr)) minmax(3rem,auto)}
+#track.sessionUI .trackCard .trow>button{padding:.25rem}
+#track.sessionUI .trackCard .stepper button{min-width:1.8rem}
+#track.sessionUI .measureStatus{display:grid;gap:.4rem;margin:.5rem 0}
+#track.sessionUI .workDock{padding:.58rem 1rem max(.7rem,env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--paper)}
+.workButtons,#track.sessionUI #restPill:not([hidden]){display:flex;gap:.55rem;align-items:stretch;max-width:calc(var(--trackWidth) - 2rem);margin:auto}
+.workButtons>*{flex:1;min-width:0}
+.workButtons .saveSet button,.workButtons .saveSet>div{width:100%;height:100%}
+#track.sessionUI .workButtons .painNow{border-color:color-mix(in srgb,var(--danger),transparent 72%);color:var(--danger);background:var(--danger-bg);font-size:1rem}
+#track.sessionUI #restPill:not([hidden]){position:static;transform:none;width:auto;left:auto;bottom:auto;
+ align-items:center;background:var(--mint);border:0;border-radius:.85rem;box-shadow:none;color:var(--ink);
+ padding:.26rem .35rem .26rem .7rem;margin:0 auto .5rem;flex-wrap:wrap;gap:.27rem;font-size:.97rem}
+#track.sessionUI #restPill b{flex:1;white-space:normal;font-variant-numeric:tabular-nums;min-width:0;text-align:left;color:var(--ink);font-size:1.02rem}
+#track.sessionUI #restPill button{padding:.25rem .6rem;color:var(--green);background:var(--paper);font-size:.85rem}
+#track.sessionUI #restPill.late{background:var(--notice-bg)}
+@media(max-width:35rem){
+ #track.sessionUI .trackWrap{padding:.9rem .8rem 1.5rem}
+ #track.sessionUI .sessionBar,#track.sessionUI .workDock{padding-inline:.8rem}
+ #track.sessionUI .sessionBar button,#track.sessionUI .sessionBar b{font-size:.8rem;padding-inline:.35rem}
+ #track.sessionUI .trackCard .trow:not(.thead){grid-template-columns:1.5rem 1fr 1fr auto;grid-template-areas:"num goal goal action" "num count value value";padding:.35rem 0;row-gap:.3rem}
+ #track.sessionUI .trackCard .trow:not(.thead)>:first-child{grid-area:num}
+ #track.sessionUI .trackCard .trow:not(.thead)>:nth-child(2){grid-area:goal}
+ #track.sessionUI .trackCard .trow:not(.thead)>:nth-child(3){grid-area:count}
+ #track.sessionUI .trackCard .trow:not(.thead)>:nth-child(4){grid-area:value}
+ #track.sessionUI .trackCard .trow:not(.thead)>:nth-child(5){grid-area:action;min-width:44px}
+ #track.sessionUI .trackCard .thead{display:none}
+}
+@media(max-width:28rem){
+ .setPair{grid-template-columns:minmax(0,1fr);gap:.5rem}
+ .setPanel{padding:.8rem}
+ #track.sessionUI .rateOptions{grid-template-columns:repeat(6,minmax(0,1fr))}
+ #track.sessionUI .rateOptions button:last-child{grid-column:1/-1;min-height:2.1rem}
+ #track.sessionUI .sessionBar>div{gap:.22rem}
+ #track.sessionUI #restPill button{padding:.25rem .4rem}
+}
+@media(max-width:20rem){
+ #track.sessionUI .rateOptions{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #track.sessionUI .sessionBar b{display:none}
+ #track.sessionUI .sessionBar button{flex:1}
+ #track.sessionUI .focusFlags{grid-template-columns:minmax(0,1fr)}
+ #track.sessionUI .trackCard .trow:not(.thead){grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"num goal action" "count count count" "value value value"}
+ #track.sessionUI .stepper button{font-size:1rem;flex:0 0 24%;min-width:1.4rem}
+ #track.sessionUI .workDock,#track.sessionUI .sessionBar{padding-inline:.4rem}
+ #track.sessionUI #restPill b{flex-basis:100%}
+ #track.sessionUI #restPill button{flex:1;font-size:.8rem}
+ #track.sessionUI .workButtons button{padding-inline:.28rem;font-size:.88rem}
+}
+@media(max-height:32rem){
+ #track.sessionUI .sessionBar>div:first-child{display:none}
+ #track.sessionUI .sessionBar{padding-block:.15rem}
+ #track.sessionUI .workDock{padding-block:.25rem}
+ #track.sessionUI #restPill:not([hidden]){margin-bottom:.2rem}
+ #track.sessionUI .workButtons button{min-height:44px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+/* Training, planning and review */
+@media screen{
+ body>header{border-bottom:1px solid var(--line);box-shadow:none;background:var(--paper)}
+ body>header nav.wrap{height:auto;min-height:4.25rem;gap:.8rem}
+ .brand{color:var(--ink)}
+ #dock button{border-radius:.85rem;min-height:44px;margin:0;font-size:.95rem;min-width:0}
+ #dock button[aria-current=page]{color:var(--green);background:var(--mint);border-color:transparent}
+ #dock button svg{flex-shrink:0}
+ #cloud.btn{border:1px solid var(--line);border-radius:1.55rem;background:var(--soft);font-size:.82rem;padding:.45rem .75rem;min-height:44px}
+ main.wrap{margin-inline:auto}
+ main.wrap .primary,dialog:not(#track) .primary{border-radius:.9rem;min-height:3.1rem;background:var(--brand);color:var(--active);line-height:1.26;padding-block:.75rem;height:auto}
+ body[data-screen=baseline] main.wrap .hero,body main.wrap #sessionHead .hero{
+  position:relative;display:flex;background:var(--forest);color:#fff;padding:1.55rem 1.65rem;min-height:10.4rem;margin:1rem 0;
+  border-radius:1.45rem;border:1px solid #285044;isolation:isolate
+ }
+ main.wrap #sessionHead .hero>div,body[data-screen=baseline] main .hero>div{width:63%;max-width:100%}
+ main.wrap #sessionHead .hero img,body[data-screen=baseline] main.wrap .hero img{width:46%;max-width:46%;height:100%;right:-2%;object-fit:contain;opacity:.97}
+ body main.wrap #sessionHead .hero h1,body[data-screen=baseline] main.wrap .hero h1{font-size:clamp(1.7rem,4vw,2.4rem);line-height:1.12;letter-spacing:-.043em;margin:.4rem 0 .7rem;text-wrap:pretty;color:#fff}
+ .hero .eyebrow,.decisionCard .eyebrow{color:var(--lime);font-size:.77rem;letter-spacing:.11em}
+ .hero .duration{font-size:.94rem;color:#edf9ef;gap:.4rem;line-height:1.45}
+ .hero .duration svg{flex-shrink:0}
+ body .hero .btn{min-height:44px;background:#ffffff16;border:1px solid #ffffff46;color:#fff}
+ .weekline{gap:.4rem}
+ .weekline button[aria-label]{background:var(--paper);border:1px solid var(--line);width:44px;border-radius:50%;flex:none;color:var(--green)}
+ .weekline button:disabled{opacity:.42}
+ .daypicker,.timeButtons,.weeks{background:var(--mint);padding:.28rem;gap:.22rem;border-radius:.9rem}
+ .daypicker button,.timeButtons button,.weeks button{color:var(--ink);height:auto;min-height:44px;min-width:0;flex:1;padding:.42rem;border-radius:.68rem}
+ .daypicker button[aria-pressed=true],.timeButtons button[aria-pressed=true],.weeks button.on{background:var(--paper);color:var(--green);box-shadow:0 1px 5px #06342312}
+ .timeChoice .line{margin:0 0 .65rem;align-items:baseline;gap:.4rem;flex-wrap:wrap}
+ .timeChoice small,.frequencyRow small,.noteLink small{font-size:.83rem;color:var(--muted);font-weight:400}
+ .timeButtons,.profileStrip,.sampleChoice{display:flex;align-items:stretch;gap:.38rem}
+ .timeButtons button,.daypicker button{font-size:.93rem}
+ .criteria,.demoLink{color:var(--green);background:transparent;min-height:44px;font-size:.88rem}
+ .criteria{display:flex;justify-content:space-between;width:100%;padding:.46rem .2rem;margin-top:.2rem}
+ .profileStrip,.sampleChoice{flex-wrap:wrap;gap:.65rem}
+ .profileStrip button,.sampleChoice button{flex:1 1 9rem}
+ .profileStrip button:first-child,.sampleChoice button[aria-pressed=true]{color:var(--green);background:var(--mint);border-color:transparent}
+ .demoLink{margin-right:1rem}
+ #baselineActions{margin:1rem 0 .3rem}
+ #baselineActions #example{margin-inline-end:1rem}
+ #setup .subtle+.subtle{margin-top:.55rem}
+ .decisionCard,.sampleCard{background:var(--forest);color:#fff;border-radius:1.2rem;padding:1.25rem 1.4rem;margin:1rem 0}
+ .decisionCard h2,.sampleCard h2{color:#fff;border:0;padding:0;line-height:1.12;margin:.4rem 0 .6rem;font-size:clamp(1.42rem,4vw,2rem)}
+ .decisionCard p,.sampleCard p{color:#e2f5ee;margin:.25rem 0 .55rem;font-size:.98rem}
+ .decisionCard button.btn{color:var(--forest);background:var(--lime);border-color:transparent;min-height:44px;margin-top:.4rem}
+ .proofCounts,.weeklyCard,.proofList,.weekPreviewDay,.viewing,.frequencyRow{
+  background:var(--paper);border:1px solid var(--line);border-radius:1rem;padding:1.05rem 1.15rem;margin:.75rem 0 1rem
+ }
+ .weeklyCard,.proofList{margin-bottom:1.4rem}
+ .proofList{padding-block:.15rem}
+ .proofCounts p{display:flex;justify-content:space-between;align-items:center;margin:0;padding:.58rem 0;gap:1rem;border-bottom:1px solid var(--line)}
+ .proofCounts p:last-child{border-bottom:0}
+ .noteLink,.planLine{display:flex;gap:.7rem;align-items:center;justify-content:space-between;width:100%;text-align:left;
+  line-height:1.36;min-height:44px;padding:.82rem 0;color:var(--ink);background:transparent;border-radius:0;font-size:.94rem;font-weight:400}
+ .noteLink:not(:last-child),.planLine{border-bottom:1px solid var(--line)}
+ .noteLink>span,.planLine>span{display:grid;gap:.2rem;min-width:0}
+ .noteLink span>span,.planLine small{font-size:.89rem;font-weight:400;color:var(--muted)}
+ .noteLink svg{flex:none;color:var(--green)}
+ .deeper{display:grid;gap:.6rem;margin-top:.8rem}
+ .deeper summary,.weekPreviewDay summary,.sessionNote summary{font-weight:700;color:var(--green);min-height:44px}
+ #stats #deeper button{min-height:3rem;margin:.3rem 0}
+ .frequencyRow{display:flex;align-items:center;gap:.9rem;cursor:pointer;margin:.65rem 0;padding:.85rem}
+ .frequencyRow input[type=radio]{flex:none;width:1.19rem;height:1.19rem;margin:0;accent-color:var(--green)}
+ .frequencyRow:has(:checked){background:var(--mint);border-color:var(--green)}
+ .frequencyRow:has(:disabled){background:var(--soft)}
+ .frequencyRow>span{flex:1;min-width:0}
+ .timeBand{overflow:hidden;display:flex;height:.56rem;margin:.65rem 0 .45rem;border-radius:1rem;background:#e39a4a}
+ .timeBand i{background:#16775b}
+ .timeBand i+i{background:#98d16c}
+ .viewing{border-color:transparent;background:var(--mint);margin:.7rem 0}
+ .viewing p{margin:.2rem 0 0;font-size:.91rem}
+ .weekPreviewDay{padding:.5rem 1rem;margin:.35rem 0}
+ .weekPreviewDay summary{display:flex;align-items:center;justify-content:space-between;gap:.65rem;list-style:none}
+ .weekPreviewDay summary::after{content:"＋";color:var(--green);font-size:1.16rem}
+ .weekPreviewDay[open] summary::after{content:"−"}
+ .weekPreviewDay summary span{font-size:.9rem;font-weight:400;margin-left:auto;color:var(--muted);flex-shrink:0}
+ .planLine b{font-variant-numeric:tabular-nums;flex-shrink:0;max-width:38%}
+ [data-use-week]{margin:.75rem 0}
+ #days>.day{background:var(--paper);border-radius:1.18rem;overflow:clip}
+ #days .launch{background:var(--brand);color:var(--active);font-size:1.02rem;letter-spacing:-.01em;margin:.95rem auto;width:calc(100% - 2rem);display:flex}
+ #days .launch::after{content:"→";font-size:1.2rem;line-height:1}
+ #days .liftRow{padding:.95rem 1.05rem .8rem .7rem;gap:.55rem}
+ #days .liftRow .mark{width:2.08rem;height:2.08rem;border-radius:.8rem;color:var(--green);background:var(--mint);border:0}
+ #days .liftRow.done .mark{background:var(--brand);color:var(--active)}
+ #days .liftBody .exname{letter-spacing:-.022em;line-height:1.3}
+ #days .prescription{margin:.3rem 0}
+ #days .liftRow .dose{font-size:1rem;font-variant-numeric:tabular-nums}
+ #days .loadTarget{background:var(--mint);color:var(--green)}
+ .setInfo{font-variant-numeric:tabular-nums}
+ #days .readyChoice .readiness{margin:.65rem 0}
+ #days .readyChoice .readiness:has([data-budget]){display:none}
+ #days .readyChoice .detail{display:none}
+ #sessionHead .gapCheck{background:var(--notice-bg);color:var(--notice);text-align:left;justify-content:flex-start;border:0;margin-bottom:1rem}
+ #days .readyChoice summary{font-size:.9rem}
+ #track.sessionUI[open]:has(#restPill:not([hidden])){height:100dvh;box-shadow:none}
+ #track.sessionUI:has(#restPill:not([hidden])) .trackWrap{padding-bottom:1rem}
+ #track.sessionUI .workDock .workButtons button{margin:0}
+ #track.sessionUI .tbar{box-shadow:none}
+ #track.sessionUI .sessionBar button[hidden]{display:none}
+ #track.sessionUI .sessionBar #jumpLift{min-height:44px}
+ #dialog{width:min(94%,36rem);max-height:92dvh;overscroll-behavior:contain}
+ #dialog :is(label,.line,.actions,.meta,.coachActions){min-width:0;flex-wrap:wrap}
+ #modal>.line:first-child{align-items:flex-start;display:grid;grid-template-columns:minmax(0,1fr) 44px}
+ #modal h2{line-height:1.15}
+ #modal :is(input:not([type=checkbox],[type=radio]),select,textarea){min-width:0;max-width:100%;font-size:1rem}
+ dialog :is(.field,.ask label){line-height:1.4}
+ dialog input[type=checkbox]{flex-shrink:0}
+ .appearance{gap:.6rem;flex-wrap:wrap}
+ .appearance select{min-width:0;max-width:100%}
+}
+@media screen and (min-width:60rem){
+ body[data-screen=train] main.wrap{max-width:54rem}
+ body[data-screen=train] #program>[data-page=train]{display:grid;grid-template-columns:minmax(0, .94fr) minmax(0,1.08fr);align-content:start;gap:0 1.3rem}
+ #sessionHead{grid-column:1;grid-row:1}
+ body[data-screen=train] #days{grid-column:2;grid-row:1/span 12}
+ #sessionHead+.nextStep,.help{grid-column:1}
+ main.wrap #sessionHead .hero img{max-width:43%;width:43%}
+ body main.wrap #sessionHead .hero{padding:1.35rem}
+ body main.wrap #sessionHead .hero h1{font-size:1.8rem}
+ .daypicker button,.timeButtons button{font-size:.87rem}
+ #days .liftRow{padding-inline:.5rem .85rem}
+ body[data-screen=baseline] main.wrap,body[data-screen=form] main.wrap{max-width:45rem}
+}
+@media screen and (max-width:59.99rem){
+ body>header nav.wrap{min-height:3.85rem}
+ #dock{position:fixed;inset:auto 0 0;z-index:10;background:var(--paper);border-top:1px solid var(--line);margin:0;height:auto;padding:.45rem .45rem calc(.5rem + env(safe-area-inset-bottom));display:grid;gap:.22rem;grid-template-columns:repeat(5,minmax(0,1fr))}
+ #dock button{height:auto;min-height:3.5rem;flex-direction:column;gap:.24rem;border:0;padding:.28rem .1rem;font-size:.81rem;line-height:1.18}
+ #dock button[aria-current=page]{background:var(--mint)}
+ main.wrap{padding-bottom:calc(7.5rem + env(safe-area-inset-bottom));width:min(94%,46rem)}
+ header nav.wrap{width:min(94%,46rem)}
+ .brand svg{flex-shrink:0}
+ #cloud.btn{margin-left:auto;max-width:38%;font-size:.77rem}
+}
+@media screen and (max-width:34rem){
+ body main.wrap #sessionHead .hero,body[data-screen=baseline] main.wrap .hero{padding:1.1rem;min-height:8.7rem;margin:.75rem 0 1rem}
+ main.wrap #sessionHead .hero>div,body[data-screen=baseline] main .hero>div{width:63%}
+ main.wrap #sessionHead .hero img,body[data-screen=baseline] main.wrap .hero img{width:46%;max-width:46%}
+ .timeButtons button,.daypicker button{padding:.32rem .15rem;font-size:.86rem}
+ .hero .duration{font-size:.84rem}
+ .line,.meta,.coachActions,.actions,.tools,.smallactions{flex-wrap:wrap}
+ .timeChoice .line{display:grid;gap:.1rem}
+ .weekline button,.daypicker button{min-width:0}
+ .weekline button[aria-label]{min-width:44px}
+ #cloud.btn{border:0;border-radius:.72rem}
+ body>header nav.wrap{gap:.47rem;padding-block:.38rem}
+ .road button,.weeks button{font-size:.85rem;padding-inline:.15rem}
+ .weekPreviewDay summary{flex-wrap:wrap;gap:.38rem}
+ #dialog{width:min(96%,34rem);max-height:95dvh;padding:1rem}
+ .testfields,.learnPair,.learnTriple{grid-template-columns:repeat(auto-fit,minmax(min(100%,8.6rem),1fr))}
+ .testfields label,.measureGrid>label,.ask>label{min-width:0}
+ #days .liftRow{gap:.4rem;padding-inline:.36rem .7rem}
+ #days .liftActions button{white-space:normal;height:auto;padding:.38rem .5rem}
+ .statline,.score div{min-width:0}
+ .statline span{min-width:1.5rem}
+}
+@media screen and (max-width:24rem){
+ body>header nav.wrap{flex-wrap:wrap;gap:.35rem}
+ header .brand{font-size:1.03rem}
+ #cloud.btn{padding:.3rem;max-width:32%}
+ #dock button{font-size:.76rem}
+ .score{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+ .weekline button{font-size:.89rem}
+ #days .liftRow{grid-template-columns:44px minmax(0,1fr)}
+ #days .liftRow .setInfo{grid-column:2;grid-row:auto;display:flex;gap:.8rem;justify-content:flex-start;align-items:baseline}
+ #days .liftRow .setInfo span{display:flex;gap:.28rem;align-items:baseline;flex-wrap:wrap}
+ #days .liftBody .detail{font-size:.88rem}
+ .hero .duration{flex-wrap:wrap}
+ body main.wrap #sessionHead .hero h1,body[data-screen=baseline] main.wrap .hero h1{font-size:1.5rem}
+ .timeButtons,.daypicker,.weeks,.road,.switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .road button,.weeks button,.daypicker button{min-width:0;white-space:normal}
+ .weekPreviewDay summary span{flex-shrink:1}
+ .score div{font-size:.93rem}
+ .noteLink,.statline{gap:.3rem;flex-wrap:wrap}
+}
+@media screen and (max-width:20rem){
+ main.wrap{padding-bottom:calc(9rem + env(safe-area-inset-bottom))}
+ body>header nav.wrap{display:grid;grid-template-columns:minmax(0,1fr) 44px}
+ body>header .brand{white-space:normal;font-size:1rem;line-height:1.2}
+ #profile{grid-area:1/2}
+ #cloud.btn{grid-column:1/-1;width:100%;margin:0;max-width:none;min-height:44px}
+ #dock{gap:.1rem;padding-inline:.1rem}
+ #dock button{font-size:.72rem}
+ main.wrap #sessionHead .hero>div,body[data-screen=baseline] main.wrap .hero>div{width:100%}
+ main.wrap .hero img{display:none}
+ #days .liftRow .setInfo,.measureGrid,.ask,.testfields,.learnPair,.learnTriple,.coachActions,.tools,.sampleChoice,.profileStrip,.road,.weeks,.switch{display:grid;grid-template-columns:minmax(0,1fr)}
+ .score,.daypicker,.timeButtons{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .testitem,.assessment,.card,.nextStep,.brief,.weeklyCard,.decisionCard,.proofCounts,.proofList,.viewing,.weekPreviewDay,.testMeasure{padding:.65rem}
+ #dialog{padding:.65rem}
+ .stats,.metrics{flex-wrap:wrap}
+ #formLab :is(.labTitle,.labBanner,.labLine,.labActions){flex-wrap:wrap}
+}
+@media screen and (max-height:32rem){
+ body>header{position:relative}
+ #dock{position:static;grid-column:1/-1;width:100%}
+ body>header nav.wrap{display:flex;flex-wrap:wrap}
+ #cloud.btn{margin-left:auto}
+ #dock{order:10}
+}
+@media print{.sessionUI,.workDock,.deeper,.demoLink,.timeChoice,.criteria,#weekPreview,#baselineActions{display:none!important}}
+
+.deviceTools{padding:1rem 0;border-block:1px solid var(--line);margin-block:1rem}
+.deviceTools h2{font-size:1.04rem;margin-bottom:.75rem}
+.toolGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10.5rem),1fr));gap:.6rem;align-items:stretch}
+.toolGrid button{min-width:0;margin:0;min-height:44px}
+#coachText {width:100%;margin-top:.5rem;resize:vertical;font:inherit;line-height:1.5;color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:.7rem;padding:.7rem}
+#modal fieldset .field{display:flex;align-items:center;gap:.55rem;min-height:2.4em}
+#modal fieldset .field input[type=checkbox]{width:1.3em;flex:none}
+
+
+.shortTools{display:none}
+#labWorkout>div:not([hidden]):not(.srOnly){flex-wrap:wrap}
+#labWorkout small{min-width:0;flex:1 1 5rem;overflow-wrap:anywhere}
+#labWorkout [data-do=labPain]{color:var(--danger);background:var(--danger-bg);min-height:44px}
+#labWorkout button{white-space:normal;min-width:0}
+#labRest b{white-space:normal}
+#track .focusSet,#track .setPanel,#track .stepper,.setPair>div,#track .trackWrap{min-width:0}
+#track.sessionUI .trackCard .trow .stepper{min-width:0}
+#track.sessionUI .sessionBar button{white-space:normal;overflow-wrap:anywhere}
+@media (max-height:32rem){
+ #track.sessionUI .shortTools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem;margin-bottom:.6rem}
+}
+@media(max-width:25rem){
+ #track.sessionUI .trackCard .trow:not(.thead){
+  grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"num goal action" "count count count" "value value value"
+ }
+ #track.sessionUI .trackCard{padding:.75rem}
+ #track.sessionUI .trackCard .stepper{width:100%}
+ #track.sessionUI .sessionBar .jumpLine select{flex-basis:0}
+ #track.sessionUI .stepper button{min-width:2.5rem}
+}
+@media (max-height:21rem){
+ #track.sessionUI .sessionBar{padding-top:0}
+ #track.sessionUI .workDock{padding-top:0}
+ #track.sessionUI #restPill:not([hidden]){padding-block:.12rem}
+ #track.sessionUI #restPill b{flex-basis:auto}
+}
+
+/* The rest controls and stop belong to the same reserved grid row. */
+#track.sessionUI[open],#track.sessionUI[open]:has(#restPill:not([hidden])){
+ grid-template-columns:minmax(0,1fr);
+ top:var(--work-top,0px);bottom:auto;
+ height:var(--work-height,100dvh);max-height:var(--work-height,100dvh)
+}
+#track.sessionUI.lowKeyboard .sessionBar>div:first-child{display:none}
+#track.sessionUI.lowKeyboard .shortTools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem}
+#track.sessionUI.lowKeyboard .sessionBar,#track.sessionUI.lowKeyboard .workDock{padding-block:.15rem}
+#track.sessionUI.lowKeyboard .workButtons button{min-height:44px;padding-block:.22rem}
+#track.sessionUI.lowKeyboard #restPill:not([hidden]){margin-bottom:.2rem;padding-block:.15rem}
+#track.sessionUI .trackCard .trow .stepper button{flex:0 1 28%;min-width:min(2.4rem,30%)}
+#track.sessionUI .trackCard .trow .stepper input{flex:1 1 44%;width:44%}
+#track.sessionUI .trackCard .trow .stepper{min-width:0}
+#track.sessionUI .stepper input{font-variant-numeric:tabular-nums}
+#track.sessionUI .stepper input::-webkit-inner-spin-button,#track.sessionUI .stepper input::-webkit-outer-spin-button{appearance:none;margin:0}
+#track.sessionUI :is(.shortTools,.focusFlags,.rateOptions,.sessionBar,.workDock)>*{min-width:0}
+#track.sessionUI .workDock button{overflow-wrap:normal;word-break:normal;hyphens:auto}
+#track.sessionUI button[data-do=done]:focus-visible{outline-offset:1px}
+#labWorkout #labRest b{white-space:normal;overflow-wrap:anywhere}
+#labWorkout #labRest button,#labWorkout [data-do=back]{min-height:44px}
+#dialog #modal fieldset{margin-inline:0;min-inline-size:0}
+#dialog #modal :is(legend,.path,.range,.bench,details,.testitem){max-inline-size:100%;overflow-wrap:anywhere}
+#dialog #modal :is(button,input,select){max-inline-size:100%}
+#dialog #modal .field>input[type=checkbox]{flex-shrink:0}
+@media (max-width:28rem){
+ #track.sessionUI .focusSet .movementTitle{flex-wrap:wrap}
+ #track.sessionUI .focusSet .movementTitle h1{font-size:1.55rem}
+ #track.sessionUI .workButtons button{padding-inline:.25rem}
+ #labWorkout div:not([hidden]){flex-wrap:wrap}
+ #labWorkout #labRest button{flex:1}
+ #labWorkout #labRest b{flex-basis:100%}
+ #dialog .bench,.weekPreviewDay .bench{flex-wrap:wrap;gap:.45rem}
+ #dialog :is(.toolGrid,.choiceGrid){grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr))}
+}
+@media (max-height:21rem),(max-width:20rem){
+ #track.sessionUI .workDock button{overflow-wrap:anywhere;padding-block:.2rem}
+ #track.sessionUI .workDock .workButtons button{line-height:1.12}
+ #track.sessionUI .workDock{padding-inline:.35rem}
+ #track.sessionUI #restPill b{padding:0}
+ #labWorkout small{display:none}
+}
+@media (max-height:16rem){
+ #track.sessionUI .sessionBar{display:none}
+ #track.sessionUI .workDock .workButtons button{min-height:44px}
+ #track.sessionUI .workDock{padding-block:.1rem}
+ #track.sessionUI #restPill:not([hidden]){padding:.1rem .25rem}
+}
+.shortJump{display:none}
+@media (max-height:16rem){
+ .shortJump{display:flex;align-items:center;gap:.45rem;margin-bottom:.6rem}
+ .shortJump select{min-width:0;flex:1}
+}
+.baselineReview .noteLink{width:100%;margin-block:.4rem}
+.baselineReview .reviewWarning{color:var(--notice);font-weight:700}
+.baselineReview .noteLink>span:last-child{display:flex;align-items:center;color:var(--green)}
+.priorityResult .caution{display:block;margin-top:.3rem}
+@media (max-width:23rem){.baselineReview .noteLink{display:grid;grid-template-columns:minmax(0,1fr)}}
+
+#track.sessionUI .rateGroup{display:grid;gap:.45rem;min-width:0;padding-top:.7rem;border-top:1px solid var(--line)}
+#track.sessionUI .rateGroup.ratedSet>small:first-child{color:var(--green);font-weight:700}
+#track.sessionUI .rateGroup .rateLabel{margin:0;gap:.35rem}
+#track.sessionUI .rateOptions button{min-height:44px}
+#track.sessionUI .rateGroup small{line-height:1.45}

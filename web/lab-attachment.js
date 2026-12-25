@@ -1,3 +1,4 @@
+import {wallMeasurement} from './lab-study.js'
 // Only this allowlist crosses from the private scan into a workout.
 const modes={box:'press',wall:'press',chin:'pull',pull:'pull'}
 const exercises={
@@ -64,12 +65,32 @@ export function studyDefaults(card,date,bw) {
   const mode=filmMode(card)
   if(!mode)return null
   const {x}=card
-  const value=card.rows.findLast(r=>r.done)?.value??card.val
+  const row=card.rows.findLast(r=>r.done)||card.rows[0]
+  const value=row?.value??card.val
   const box=x.model?.key?.match(/^box-(?:volume|strength)-([\d.]+)/)?.[1] ??
     x.testKey?.match(/([\d.]+) cm deficit/)?.[1]
-  return {mode,date,bw:bw>0?bw:'',load:card.depth?0:value??0,
-    depth:card.depth?value:mode==='box'?box??'':mode==='wall'?0:'',
-    variation:String(x.boxSetup||x.grip||'').slice(0,45),symptoms:!!card.f.pain}
+  const wall=mode==='wall'
+  const full=x.n==='Full-ROM wall HSPU'
+  const recorded=({'Deficit':'deficit','Raised target':'target','Floor':'floor'})[row?.setup?.direction]
+  const direction=recorded||(full?'':value===0?'floor':card.unit==='Deficit cm'||x.model?.partial===false||x.n==='Deficit wall HSPU'?'deficit':
+   card.unit==='Target cm'||x.model?.partial?'target':'')
+  const hands=row?.setup?.handHeight??x.handHeight??(direction==='floor'?0:'')
+  return {mode,date,bw:row?.setup?.bw??(bw>0?bw:''),load:card.depth?0:value??0,
+    ...(wall?{direction,hands}:{}),
+    depth:full?row?.setup?.fullDepth??'':card.depth?value:mode==='box'?row?.setup?.boxDepth??box??'':mode==='wall'?'':'',
+    variation:String([row?.setup?.grip||x.grip,row?.setup?.implement,row?.setup?.feet,row?.setup?.hands,x.boxSetup].filter(Boolean).join(' · ')).slice(0,45),symptoms:!!card.f.pain}
+}
+
+export function attachmentMatches(scan,row) {
+  if(scan.missingFrames||scan.symptoms)return false
+  if(scan.mode!=='wall')return true
+  const setup=row?.setup
+  if(!setup||!wallMeasurement(scan)||setup.handHeight==null||setup.handHeight===''||
+      row.value==null||row.value==='')return false
+  const direction=({'Deficit':'deficit','Raised target':'target','Floor':'floor'})[setup.direction]
+  if(row.unit==='kg'&&setup.fullDepth!=null&&setup.fullDepth!=='')return direction===scan.direction&&+setup.handHeight===scan.hands&&+setup.fullDepth===scan.depth&&+row.value===(scan.load??0)
+  return direction===scan.direction&&+setup.handHeight===scan.hands&&+row.value===scan.depth&&
+    (direction==='deficit'?row.unit==='Deficit cm':row.unit==='Target cm')
 }
 
 function targets(plan,scan) {
@@ -80,7 +101,7 @@ function targets(plan,scan) {
     const counts=/^\d+(?:(?:,\s*|\s+)\d+)*$/.test(actual)?actual.split(/[,\s]+/).map(Number):[]
     const sets=counts.length?counts.length:!actual&&log.complete==='yes'?log.snapshot.s:0
     if(!Number.isSafeInteger(sets)||sets<1||sets>100)continue
-    const indices=Array.from({length:sets},(_,i)=>i+1).filter(i=>counts[i-1]!==0)
+    const indices=Array.from({length:sets},(_,i)=>i+1).filter(i=>counts[i-1]!==0&&attachmentMatches(scan,log.sets?.[i-1]))
     if(indices.length)choices.push({id,log,indices})
   }
   return choices
@@ -120,13 +141,21 @@ function activeChoices(host,scan,active,onAttach,nudge,selection) {
       button(body,'Back to Track',()=>active.back(card))
       return
     }
+    const matches=row=>!!row&&attachmentMatches(scan,{...row,unit:typeof measuredUnit==='function'?measuredUnit(card.unit,row.setup):card.unit})
+    const allowed=rows.map(matches)
+    if(!allowed.some(Boolean)){
+      nudge(false)
+      add(body,'p','Check the set details. Direction, distance and hand support height must match a usable clip.')
+      button(body,'Back to Track',()=>active.back(card))
+      return
+    }
     const chips=add(body,'div','')
     chips.className='labVotes'
     let selected
     const cta=button(body,'',()=>{
       const i=card.rows.filter(r=>r.done).indexOf(selected)
       const lab=compactLab(scan,i+1)
-      if(!lab || !active.attach(card,selected,lab)){
+      if(!lab || !matches(selected) || !active.attach(card,selected,lab)){
         status.textContent='Could not save. Reopen Track and check the draft.'
         return
       }
@@ -139,15 +168,17 @@ function activeChoices(host,scan,active,onAttach,nudge,selection) {
     function select(row,i){
       selected=row
       selection.set(active.cards,{card,row})
-      for(const [j,b] of [...chips.children].entries())b.setAttribute('aria-pressed',String(j===i))
+      for(const b of chips.children)b.setAttribute('aria-pressed',String(+b.dataset.index===i))
       cta.textContent=(validLab(row.lab)?'Replace':'Attach to')+' Set '+(i+1)+' & back to Track'
       const single=card.x.model&&rows.length===1&&(card.rows.length===1||card.f.early||card.rows.at(-1).done)
       const hasLast=!single&&(card.rows.at(-1).done||!!card.f.early)
       nudge((i===0&&!!card.x.model&&!card.f.first)||(i===rows.length-1&&hasLast&&!card.f.last))
     }
-    rows.forEach((row,i)=>button(chips,'Set '+(i+1)+(validLab(row.lab)?' ✓':''),()=>select(row,i)))
+    rows.forEach((row,i)=>{
+      if(allowed[i])button(chips,'Set '+(i+1)+(validLab(row.lab)?' ✓':''),()=>select(row,i)).dataset.index=String(i)
+    })
     const index=rows.indexOf(previous?.row)
-    const target=index<0?rows.length-1:index
+    const target=allowed[index]?index:allowed.lastIndexOf(true)
     select(rows[target],target)
   }
   if(cards.length>1)cards.forEach(c=>button(picker,c.x.n+' · '+(active.cards.indexOf(c)+1),()=>choose(c)))

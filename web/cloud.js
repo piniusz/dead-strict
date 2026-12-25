@@ -74,6 +74,9 @@ function parseBackup(text){
   if(![2,3,4].includes(c.days)||!Object.hasOwn(goals.push,c.push)||!Object.hasOwn(goals.pull,c.pull))invalid()
   if(a.logs!==undefined&&(!record(a.logs)||!Object.values(a.logs).every(x=>record(x)&&
    (['yes','no'].includes(x.complete)||typeof x.actual==='string'&&x.actual.trim()))))invalid()
+  if(Object.values(a.logs||{}).some(r=>r.sets!==undefined&&(!Array.isArray(r.sets)||r.sets.length>100||r.sets.some(row=>!record(row)||row.setup!=null&&!record(row.setup)))))invalid()
+  if(a.testAttempts!==undefined&&(!Array.isArray(a.testAttempts)||a.testAttempts.some(r=>!record(r)||!record(r.result))))invalid()
+  if(a.endedVisits!==undefined&&(!Array.isArray(a.endedVisits)||a.endedVisits.some(r=>!record(r))))invalid()
   if(a.weighIns!==undefined&&(!record(a.weighIns)||!Object.entries(a.weighIns).every(([w,kg])=>
    /^(?:[1-9]|1[0-6])$/.test(w)&&Number.isFinite(kg)&&kg>=30&&kg<=250)))invalid()
   if(a.benchmarks!==undefined&&(!record(a.benchmarks)||!Object.entries(a.benchmarks).every(([id,b])=>
@@ -91,6 +94,30 @@ function parseBackup(text){
  }
  return normalizeDoc(doc)
 }
+function documentCounts(d){
+ const a=d?.active
+ if(!a)return 'No active plan'
+ const logs=Object.values(a.logs||{})
+ const retests=Object.values(a.benchmarks||{}).filter(b=>b&&!b.skip).length+(a.testAttempts?.length||0)
+ const tests=Object.values(a.tests||{}).reduce((n,batch)=>n+Object.values(batch).filter(r=>!r.skip).length,0)
+ const pending=logs.filter(v=>!v.joints).length,sets=logs.reduce((n,a)=>n+(a.sets?.length||String(a.actual||'').trim().split(/[, ]+/).filter(Boolean).length),0)
+ return logs.length+' records · '+sets+' sets · '+tests+' baseline or review tests · '+retests+' retest attempts · '+pending+' recovery checks pending · '+(d.saved?.length||0)+' saved plans'
+}
+function backupScope(){
+ return '<p class="scopeNotice"><b>What follows you</b> · Active and saved plans, finished sets, test results, measurements, recovery, notes and explicitly attached Lab summaries. Backups and private sync include sensitive training data.</p>'+
+  '<p class="detail">Only on this device · Unfinished workouts, baseline drafts, unsaved forms, Form Lab diary, timing samples, studies, reminders, display settings and the previous restore. Clips stay local. Keep a separate Lab export if needed.</p>'
+}
+function localRecovery(){
+ const local=localDoc()
+ show('Check a backup',backupScope()+'<section class="brief"><b>Current device</b><p>'+esc(documentCounts(local))+'</p>'+
+   button('downloadDoc','Download device backup')+button('undoRestore','Undo last restore')+
+   '<label>Check a JSON file<input type="file" id="backupFile" accept=".json,application/json"></label><p>Preview and validate on this device. Nothing uploads or changes until you confirm replacement.</p><div id="restorePreview" aria-live="polite"></div><p role="status" id="cloudMsg"></p></section>')
+ $('#downloadDoc').disabled=!local.active
+ $('#downloadDoc').onclick=()=>exportDoc(local)
+ bindRestore(local,$('#cloudMsg'))
+}
+window.backupRecovery=localRecovery
+window.deviceStatus=()=>({busy,conflict,stale,storageFull,meta:{...meta},counts:documentCounts(localDoc())})
 function bindRestore(local,msg){
  const input=$('#backupFile'),preview=$('#restorePreview')
  let selection=0
@@ -108,8 +135,8 @@ function bindRestore(local,msg){
    const incoming=previous?read('pre-restore',null):parseBackup(await file.text())
    if(!incoming?.active)throw Error('Previous copy unavailable.')
    if(selection!==current||!preview.isConnected)return
-   const summary=d=>describe(d)+(d.saved.length?'<ul>'+d.saved.map(x=>'<li>'+esc(x.title)+'</li>').join('')+'</ul>':'')
-   preview.innerHTML='<div class="testitem"><b>Removing from this device</b><p>'+summary(local)+'</p><b>Restoring from file</b><p>'+summary(incoming)+'</p></div>'+
+   const summary=d=>describe(d)+'<br>'+esc(documentCounts(d))+(d.saved.length?'<ul>'+d.saved.map(x=>'<li>'+esc(x.title)+'</li>').join('')+'</ul>':'')
+   preview.innerHTML='<div class="testitem"><b>Backup validated · Current device</b><p>'+summary(local)+'</p><b>Incoming preview</b><p>'+summary(incoming)+'</p></div>'+
     '<p class="caution">This replaces the entire active plan, logs, tests and saved plans, including unsynced changes. Sync will be off. Your cloud copy stays unchanged. One previous device copy is kept locally for undo. A new restore replaces that copy.</p>'+
     button('restoreDoc','Replace device plans',true)
    $('#restoreDoc').onclick=()=>{
@@ -136,16 +163,25 @@ function replace(doc,head,backup){
  const before=keys.map(k=>['setform2-'+k,localStorage.getItem('setform2-'+k)])
  const old=meta,prior={state,saved,draft,openDays,conflict}
  doc=normalizeDoc(doc)
+ let retained=false
+ if(typeof sessionStore!=='undefined'){
+  const protectedPlan=sessionStore.protect(state,doc.active)
+  retained=JSON.stringify(protectedPlan)!==JSON.stringify(doc.active)
+  if(retained)doc.active=sessionStore.prepare(protectedPlan,doc.active)
+ }
  try{
   // Save the previous plan before touching the current one. Quota failure aborts.
   if(backup){
    if(backup.active)localStorage.setItem('setform2-pre-restore',JSON.stringify(backup))
    else localStorage.removeItem('setform2-pre-restore')
+   if(backup.active&&localStorage.getItem('setform2-pre-restore')!==JSON.stringify(backup))throw Error('Could not retain the current device copy.')
   }
   localStorage.setItem('setform2-active',JSON.stringify(doc.active))
   localStorage.setItem('setform2-saved',JSON.stringify(doc.saved))
-  remember(head?{owner:head.owner,revision:head.revision,updated:head.updated,dirty:false}:{},true)
+  if(localStorage.getItem('setform2-active')!==JSON.stringify(doc.active)||localStorage.getItem('setform2-saved')!==JSON.stringify(doc.saved))throw Error('The saved documents did not match.')
+  remember(head?{owner:head.owner,revision:head.revision,updated:head.updated,dirty:retained}:{},true)
   state=doc.active;saved=doc.saved;draft={...state.c};openDays=[0];conflict=false;controls();render();paint()
+  if(retained)toast('Kept your local recovery restrictions and equipment limits. Review before syncing.')
  }catch(err){
   // Undo in reverse order so each intermediate pair also fits the quota.
   try{
@@ -167,7 +203,7 @@ function replace(doc,head,backup){
  }
 }
 function canRefresh(){
- return !$('#track').open&&!$('#dialog').open&&!$('#review')&&!$('#assessment')&&JSON.stringify(draft)===JSON.stringify(state.c)&&!document.activeElement?.matches('input,textarea,select')
+ return !read('live-workout',null)&&!$('#track').open&&!$('#dialog').open&&!$('#review')&&!$('#assessment')&&JSON.stringify(draft)===JSON.stringify(state.c)&&!document.activeElement?.matches('input,textarea,select')
 }
 async function sync(){
  if(stale||busy||conflict||meta.invalid||!meta.owner||!navigator.onLine)return paint()
@@ -233,7 +269,7 @@ async function openCloud(){
  if(busy){toast('Sync in progress. Try again in a moment.');return}
  clearTimeout(timer)
  const local=localDoc()
- show('Private cloud','<div class="testitem"><div class="eyebrow">This device</div><p>'+describe(local)+'</p>'+button('downloadDoc','Download JSON backup')+'<details class="path"><summary>Restore from JSON backup</summary>'+button('undoRestore','Undo last restore on this device')+'<label>Choose a Dead Strict backup<input type="file" id="backupFile" accept=".json,application/json"></label><div id="restorePreview" aria-live="polite"></div></details></div><div id="remoteInfo"><p>Checking your account…</p></div><p role="status" id="cloudMsg"></p>')
+ show('Private cloud',backupScope()+'<div class="testitem"><div class="eyebrow">This device</div><p>'+describe(local)+'</p>'+button('downloadDoc','Download JSON backup')+'<details class="path"><summary>Restore from JSON backup</summary>'+button('undoRestore','Undo last restore on this device')+'<label>Choose a Dead Strict backup<input type="file" id="backupFile" accept=".json,application/json"></label><div id="restorePreview" aria-live="polite"></div></details></div><div id="remoteInfo"><p>Checking your account…</p></div><p role="status" id="cloudMsg"></p>')
  $('#downloadDoc').onclick=()=>exportDoc(local)
  const panel=$('#remoteInfo'),msg=$('#cloudMsg')
  bindRestore(local,msg)
@@ -245,6 +281,7 @@ async function openCloud(){
   const mismatch=(different||!local.active&&local.saved.length&&other)&&(first||meta.revision!==remote.revision&&meta.dirty)
   const info=other?describe(other)+'<br>Version '+remote.revision+' · '+date(remote.updated):'No backup yet'
   panel.innerHTML='<div class="testitem"><div class="eyebrow">Private cloud</div><p>'+info+'</p></div>'+
+   (other?'<p>'+esc(documentCounts(other))+'</p>':'')+
    (first?'<p>Enable automatic sync of your plan, tests, saved copies, measurements, training notes and recovery feedback to your private account. Unsubmitted forms stay here. Use only a personal device. Offline records remain accessible on this device.</p>':'<p>Changes sync automatically while open. Your latest 20 cloud versions are available for recovery.</p>')+
    (mismatch?'<p class="caution">Choose the active plan. The other plan goes to Saved plans. Both sets of saved copies are kept.</p>'+button('keepLocal','Keep both · Use this device',true)+button('keepCloud','Keep both · Use cloud'):
    !other?(local.active?button('uploadDoc','Enable sync and back up this device',true):'<p>Generate a plan here first, or back up your existing plan from your phone.</p>'):
@@ -257,6 +294,7 @@ async function openCloud(){
    const el=$('#'+id);if(!el)return
    el.onclick=async()=>{
     if(busy||stale||JSON.stringify(local)!==JSON.stringify(localDoc())){msg.textContent='Plan changed. Reopen Private cloud.';return}
+    if(read('live-workout',null)){msg.textContent='Finish the draft before changing cloud plans or account settings.';return}
     busy=true;paint();msg.textContent='Saving…'
     try{await fn();if(panel.isConnected)$('#dialog').close();toast('Storage updated')}
     catch(e){fail(e)}finally{busy=false;paint()}
@@ -264,6 +302,10 @@ async function openCloud(){
   }
   async function send(doc){
    doc=normalizeDoc(doc)
+   if(typeof sessionStore!=='undefined'){
+    const merged=sessionStore.protect(other?.active,sessionStore.protect(state,doc.active))
+    if(JSON.stringify(merged)!==JSON.stringify(doc.active))doc.active=sessionStore.prepare(merged,doc.active)
+   }
    const head=await request('',{base:remote.revision,account:remote.owner,doc})
    if(JSON.stringify(local)!==JSON.stringify(localDoc())){conflict=true;throw Error('Device changed. Review copies again.')}
    replace(doc,head)

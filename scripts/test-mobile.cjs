@@ -54,6 +54,11 @@ assert.equal(JSON.stringify(ok),before)
 ok.logs[c.id].modelValue='11'
 assert.equal(liftSeries(ok,t,trainingPoints(ok)).length,2)
 ok.logs[c.id].notes='Per set · 11, 12, 13 Target cm'
+// Structured rows take precedence. Check the original free-text format, too.
+assert.match(previousSets(ok,next)[2],/@ 12 cm target/)
+ok.logs[c.id].sets[2].value=13
+assert.match(previousSets(ok,next)[2],/@ 13 cm target/)
+delete ok.logs[c.id].sets
 assert.match(previousSets(ok,next)[2],/@ 13 cm target/)
 ok.logs[c.id].snapshot.n='Other'
 assert.deepEqual(previousSets(ok,next),[])

@@ -1,4 +1,4 @@
-import {diagnose,pressJoints,recommendation,predict,report,eligible,match,readDiary,saveDiary} from './lab-study.js'
+import {diagnose,pressJoints,recommendation,predict,report,eligible,match,readDiary,saveDiary,wallMeasurement,labelAgreement} from './lab-study.js'
 import {step,detect,assess,strictSet} from './lab-motion.js'
 import {offerAttachment,filmMode,completedLabs,labEntries,studyDefaults} from './lab-attachment.js'
 
@@ -12,8 +12,8 @@ const playIcon=icon('M6 4v16l13-8z')
 const lock=icon('M5 10h14v11H5z M8 10V7a4 4 0 1 1 8 0v3 M12 14v3')
 root.innerHTML=`
  <div id="labWorkout" hidden>
-  <div><button type="button" class="btn" data-do="back">← Back to Track</button><small></small></div>
-  <div id="labRest" hidden></div>
+  <div><button type="button" class="btn" data-do="back">← Back to Track</button><small></small><button type="button" data-do="labPain">Stop for pain</button></div>
+  <div id="labRest" hidden></div><div class="srOnly" id="labTimerStatus" role="status"></div>
  </div>
  <div class="labTitle"><h1>Form Lab</h1><span>Beta</span><button id="labClear" class="btn" hidden>Clear clip</button></div>
  <div id="labIntro">
@@ -140,7 +140,8 @@ function setupLine(){
  const value=id=>q(id).value
  const depth=value('#studyDepth'),load=value('#studyLoad'),bw=value('#studyBw')
  const parts=['Imported from workout',mode.selectedOptions[0].textContent,
-  !pull()&&depth!==''&&depth+' cm '+(mode.value==='box'?'deficit':'target'),
+  !pull()&&depth!==''&&depth+' cm '+(mode.value==='box'?'deficit':value('#wallDirection')||'direction needed'),
+  mode.value==='wall'&&value('#wallHands')!==''&&'hands '+value('#wallHands')+' cm',
   load!==''&&'+'+load+' kg',bw!==''&&'BW '+bw+' kg',value('#studyVariation').trim(),
   q('#studySymptoms').checked&&'Symptoms',q('#studyIntent').selectedOptions[0].textContent,value('#studyDate')]
  q('#labSetupLine').textContent=parts.filter(Boolean).join(' · ')
@@ -191,6 +192,11 @@ function launchFromTrack(card,date,bw,cards=[card],select,manual=false){
  q('#studyBw').value=defaults.bw
  q('#studyLoad').value=defaults.load
  q('#studyDepth').value=defaults.depth
+ if(defaults.mode==='wall'){
+  q('#wallDirection').value=defaults.direction
+  q('#wallHands').value=defaults.hands
+  if(!defaults.direction||defaults.hands==='')q('#labDetails').open=true
+ }
  q('#studyVariation').value=defaults.variation
  q('#studySymptoms').checked=defaults.symptoms
  historyLab()
@@ -397,6 +403,10 @@ q('#labAnalyze').onclick=async()=>{
   return warn('Enter added load, including 0 for bodyweight.')
  }
  freshStudy()
+ if(!wallMeasurement(setupLab())){
+  details.open=true;q('#wallDirection').focus()
+  return warn('Check the wall direction, distance and hand support height. A deficit must fit below the hands.')
+ }
  if(to-from<.7||to-from>120)return warn('Choose a window between 0.7 and 120 seconds. Set the start before the end.')
  release()
  const canvas=document.createElement('canvas')
@@ -494,7 +504,20 @@ function replay(i){
 q('#labPrev').onclick=()=>replay(selected-1)
 q('#labCurrent').onclick=()=>replay(selected)
 q('#labNext').onclick=()=>replay(selected+1)
+let blindLabel=null
+function blindCheck(){
+ const replayed=labSeen||revealedClips.has(labKey)||!!readDiary()?.some(s=>s.id===labKey)
+ q('#labResults').innerHTML='<section class="labRate" id="blindCheck"><div class="eyebrow">Before results</div><h2>How did that set feel?</h2>'+
+  '<p>How many more strict reps could you have done? Zero means no clean reps left. Your answer stays separate from the video estimate.</p>'+
+  (replayed?'<p>You have reviewed this clip. Another rating will be kept as history only.</p>':
+   '<details class="labExplain"><summary>Optional blind clip check</summary><p>Replay the clip first, then count the clean reps before any form break. Mark missing or obscured frames so this stays out of comparisons.</p>'+
+   '<label>My strict count<input id="blindCount" type="number" min="0" max="100" step="1"></label>'+
+   '<label>View<select id="blindView"><option value="">Choose visibility</option><option value="clear">Clear throughout</option><option value="missing">Missing frames</option><option value="unclear">Obstructed or unsure</option></select></label></details>')+
+  '<div class="labVotes">'+['0','1','2','3','4','5+'].map(r=>'<button data-rir-lab="'+r+'" aria-label="'+r+' reps in reserve">'+r+'</button>').join('')+'</div>'+
+  '<button class="btn wide" id="labReveal">Skip effort and review clip</button></section>'
+}
 function renderResults(){
+ if(rating===null&&!reveal){blindCheck();return}
  q('#labCurrent').textContent='Replay rep '+(selected+1)
  q('#labPrev').disabled=selected===0
  q('#labNext').disabled=selected===reps.length-1
@@ -522,7 +545,7 @@ function renderResults(){
  <p>${!estimate?'No reliable estimate for these settings and strict reps.':showRir?'Experimental estimate · '+estimate.join('–')+' RIR (low confidence).':'Estimate hidden until you rate or reveal.'}</p>
  ${learning}<strong>Your strict RIR${count?' after rep '+count:''}</strong>
  <div class="labVotes">${['0','1','2','3','4','5+'].map(r=>`<button data-rir-lab="${r}" aria-pressed="${rating===r}">${r}</button>`).join('')}</div>
- ${estimate&&!showRir?'<button class="btn wide" id="labReveal">Reveal estimate</button>':''}
+ ${estimate&&!showRir?'<button class="btn wide" id="labReveal">Skip effort and review clip</button>':''}
  <p>${rating==null?'Optional · How many more reps could you do with the same form?':estimate?(parseInt(rating)>=estimate[0]&&parseInt(rating)<=estimate[1]?'Within the estimated range.':'Outside the estimate. Trust your own assessment.'):'Attaching saves this rating to your device diary only.'}</p></div>
  <div id="labAttach"></div>
  <div class="labRate" id="labVerdict">
@@ -561,7 +584,17 @@ q('#labResults').onclick=e=>{
  if(!b)return
  if(b.id==='studySave')return commitStudy()
  if(b.id==='labAgain'){release();layout();return}
- if(b.id==='labReveal')reveal=true
+ if(b.id==='labReveal'||b.dataset.rirLab){
+  const count=q('#blindCount'),view=q('#blindView')
+  if(count&&view){
+   if(!count.reportValidity())return
+   if(count.value!==''&&!view.value){warn('Choose how well you could see the set.');view.focus();return}
+   if(view.value==='clear'&&count.value===''){warn('Enter a count or clear the optional label.');count.focus();return}
+   blindLabel=view.value?{visibility:view.value,count:count.value===''?null:+count.value}:null
+  }
+  warn()
+ }
+ if(b.id==='labReveal'){reveal=true;labBlind=false}
  if(b.dataset.replay!==undefined)return replay(+b.dataset.replay)
  if(b.dataset.mark){
   attached=false
@@ -594,6 +627,7 @@ function setupLab(){
  const readNum=id=>q(id).value===''?null:Number(q(id).value)
  return {mode:mode.value,variation:q('#studyVariation').value.trim().toLowerCase(),date:q('#studyDate').value,
   bw:readNum('#studyBw'),load:readNum('#studyLoad'),depth:pull()?null:readNum('#studyDepth'),
+  ...(mode.value==='wall'?{direction:q('#wallDirection').value,hands:readNum('#wallHands')}:{ }),
   symptoms:q('#studySymptoms').checked,intent:q('#studyIntent').value}
 }
 function labFields(){
@@ -606,6 +640,7 @@ function labFields(){
  ${numLab('studyBw','Bodyweight · kg',25,350)}
  ${numLab('studyLoad','Added kg · 0 for none',0,300)}
  ${numLab('studyDepth','<span id="studyDepthName"></span>',0,120)}</div>
+ <div id="wallSetup" class="studyPair" hidden><label>Head relative to hands<select id="wallDirection"><option value="">Check direction</option><option value="target">Raised head target</option><option value="floor">Level with hands</option><option value="deficit">Deficit</option></select></label>${numLab('wallHands','Hand support height · cm',0,120)}</div>
  <label>Setup name (optional)<input id="studyVariation" maxlength="45" placeholder="e.g. low box, rings, fixed bar"></label>
  <label class="labCheck"><input id="studySymptoms" type="checkbox"> Pain or unusual symptoms</label>
  <p>Choose AMRAP only for a maximum test. Use the same setup name for comparable sets. No changes to your plan.</p>`
@@ -619,7 +654,9 @@ function labFields(){
  const reset=()=>{
   historyChoice=''
   q('#studyDepth').parentElement.hidden=pull()
-  q('#studyDepthName').textContent=mode.value==='wall'?'Head target · cm':'Deficit · cm'
+  q('#studyDepthName').textContent=mode.value==='wall'?'Distance from hands · cm':'Deficit · cm'
+  q('#wallSetup').hidden=mode.value!=='wall'
+  q('#wallDirection').value='';q('#wallHands').value=''
   q('#studyDepth').value='';q('#studyLoad').value='0';q('#studyVariation').value=''
   q('#studyIntent').value='work'
   historyLab()
@@ -651,15 +688,16 @@ function historyLab(){
  if(!log){el.textContent='Device history unavailable. Analysis still works.';return}
  const cfg=setupLab()
  const entries=log.filter(x=>x.mode===cfg.mode).sort((a,b)=>b.date.localeCompare(a.date)||b.saved-a.saved)
- const key=x=>JSON.stringify([x.variation,x.depth,x.load,x.bw])
+ const key=x=>JSON.stringify([x.variation,x.depth,x.direction,x.hands,x.load,x.bw])
  const choices=[...new Map(entries.map(x=>[key(x),x])).values()]
  const filter=choices.find(x=>key(x)===historyChoice)||choices[0]
  const active=url||!filter?cfg:filter
  const profile=report(log,active)
+ const agreement=labelAgreement(log,active)
  const {first,latest,delta}=profile
  const signed=n=>n>0?'+'+n:String(n)
  const label=mode.selectedOptions[0].textContent
- const setupName=s=>[s.variation||'Standard',s.depth==null?'':s.depth+' cm','+'+s.load+' kg',s.bw==null?'':'BW '+s.bw+' kg'].filter(Boolean).join(' · ')
+ const setupName=s=>[s.variation||'Standard',s.depth==null?'':s.depth+' cm',s.mode==='wall'?(wallMeasurement(s)?s.direction+' · hands '+s.hands+' cm':'Direction or support unknown · History only'):'','+'+s.load+' kg',s.bw==null?'':'BW '+s.bw+' kg'].filter(Boolean).join(' · ')
  const detail=x=>'<details class="labExplain"><summary>'+escapeLab(x.date)+' · '+txtLab(x.count)+'/'+txtLab(x.total)+' strict · '+escapeLab(x.intent)+'</summary>'+
  '<p>'+escapeLab(setupName(x))+'</p><p>Pace loss '+txtLab(x.loss,'%')+' · Reported RIR '+txtLab(x.rating===5?'5+':x.rating)+' · Estimate '+escapeLab(x.prediction?.range?.join('–')||'—')+'</p>'+
  '<p>'+escapeLab(x.symptoms?'Symptoms reported':eligible(x)?'Used for learning':'History only')+' · Suggested max '+txtLab(x.max)+'</p>'+
@@ -674,9 +712,11 @@ function historyLab(){
  ${profile.bands.length?'<details class="labExplain"><summary>Your fatigue profile</summary>'+profile.bands.map(b=>'<p>'+b.r+' RIR · '+b.loss+'% median pace loss · '+b.n+' sets</p>').join('')+'</details>':''}
  <p>16 weeks ending at the latest matching test. Bodyweight must be within 3 kg or omitted on both tests. Learning uses all dates for this setup.</p>
  <details class="labExplain"><summary>All ${label} results (${entries.length})</summary>${entries.map(detail).join('')}</details>
+ <details class="labExplain"><summary>Blind clip checks · ${agreement.usable} matched</summary><p>${agreement.disagree} disagreements on strict count. ${agreement.missing} excluded for missing or unclear views. ${agreement.usable?'Average absolute difference · '+agreement.meanDifference+' reps.':'Record your own strict count before opening the analysis.'} These comparisons never change training targets.</p></details>
  <p>Saved only in this browser. Export before clearing site data or changing phones.</p>`
 }
 function freshStudy(){
+ blindLabel=null
  selection=new WeakMap()
  attached=false
  labSnapshot=null;labSeen=false;labBlind=false;labWrite=''
@@ -685,8 +725,12 @@ function describeLab(strict){
  const settings=setupLab()
  const rec=recommendation(summary.calls,strict,settings)
  const log=readDiary(),previous=log?.find(r=>r.id===labKey)
- const current={...settings,...rec,id:labKey,total:reps.length,count:strict.count,loss:strict.loss,
-  quality:strict.count>=3&&summary.calls.slice(0,strict.count).every((c,i)=>c.trace&&c.label==='Likely strict'&&(!marks[i]||marks[i]==='Strict'))}
+ if(previous?.blindLabel)blindLabel=previous.blindLabel
+ const missingFrames=!!(blindLabel&&blindLabel.visibility!=='clear')||rows.some((r,i)=>i>0&&r.t-rows[i-1].t>.4)
+ const originalCount=strictSet(reps,rows,summary,[]).count
+ const current={...settings,...rec,id:labKey,total:reps.length,count:strict.count,loss:strict.loss,blindLabel,originalCount,missingFrames,
+  quality:!missingFrames&&strict.count>=3&&summary.calls.slice(0,strict.count).every((c,i)=>c.trace&&c.label==='Likely strict'&&(!marks[i]||marks[i]==='Strict'))}
+ if(missingFrames)Object.assign(current,{technical:null,max:null})
  const prediction=previous?.prediction&&previous.date===current.date&&previous.quality===current.quality&&previous.count===current.count&&previous.mode===current.mode&&
   previous.loss===current.loss&&previous.intent===settings.intent&&!settings.symptoms&&match(previous,current)&&previous.bw===current.bw?
   previous.prediction:predict(log||[],current)
@@ -697,10 +741,10 @@ function describeLab(strict){
   (pull()?'':j?'<p>Elbow bottom / top · '+txtLab(j.bottom,'°')+' / '+txtLab(j.lockout,'°')+
   '</p><p>Torso from vertical '+txtLab(j.torso,'°')+' · Hip '+txtLab(j.hip,'°')+' · Shoulder at top '+txtLab(j.shoulder,'°')+'</p>':
   '<p>Joint angles unavailable. Enable tracking and keep one side visible.</p>')
- const maxBox=settings.intent==='test'||settings.symptoms?
+ const maxBox=missingFrames?'<p>Missing or obstructed frames · Timing only. No suggested maximum.</p>':settings.intent==='test'||settings.symptoms?
   '<div class="studyMax"><b>Technical max '+txtLab(rec.technical)+' · Suggested max '+txtLab(rec.max)+'</b><p>'+rec.reason+'</p></div>':''
  const revealed=rating!==null||reveal
- if(revealed&&prediction.range){labSeen=true;revealedClips.add(labKey)}
+ if(revealed){labSeen=true;if(labKey)revealedClips.add(labKey)}
  const effectiveBlind=previous?.blind&&previous.rating===(rating==null?null:parseInt(rating))&&previous.count===strict.count&&prediction===previous.prediction
  labSnapshot={...current,prediction,rating:rating==null?null:parseInt(rating),blind:!!(effectiveBlind||labBlind&&!previous),
   reps:reps.map((r,i)=>{const c=summary.calls[i];return {up:Math.round(r.up*100)/100,down:Math.round(r.down*100)/100,
@@ -729,4 +773,4 @@ function commitStudy(auto=false){
 }
 labFields()
 // Small bridge for the classic Track script. Never expose a clip or the diary.
-globalThis.trackLab={filmMode,completedLabs,labEntries,launch:launchFromTrack,standalone:()=>{if(workoutQuickMode&&!job)quickMode(false)},busy:()=>!!job}
+globalThis.trackLab={filmMode,completedLabs,labEntries,launch:launchFromTrack,standalone:()=>{if(workoutQuickMode&&!job)quickMode(false)},busy:()=>!!job,cancelScan:()=>{if(job)cancel('')}}

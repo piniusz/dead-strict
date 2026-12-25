@@ -93,7 +93,7 @@ function make(c,w){
  if(c.arms&&P&&(a===2||a===0&&w>1))move('Cable pressdown',2,seq(10,12,15),3,1,'Light resistance',true)
  if(c.arms&&Q&&!safe&&b>=0&&b!==1)move('Hammer curl',2,seq(10,12,15),3,1,'Each side · Only if comfortable',true)
  return {day,title,list,tips:easy?['Deload. Use an easier variation, remove added weight and leave four reps in reserve. Skip any movement that causes symptoms.']:tips,
- time:Math.ceil((6+list.reduce((t,x)=>t+(x.s?x.s*(x.rest+.6)-x.rest:6),0))/5)*5}
+ time:sessionMinutes(list)}
  })
 }
 
@@ -142,7 +142,7 @@ function missedWork(a){
 // prescription is required, and all symptom and form rules retain priority.
 function stepUpOutcome(a){
  const target=a?.snapshot?.originalTarget
- if(!target||a.form!=='yes'||+a.discomfort>0||highSymptoms(a)||a.joints==='worse'||a.resumed||a.snapshot.returning||a.snapshot.rehab)return
+ if(!target||a.stopReason==='Pain'||a.form!=='yes'||+a.discomfort>0||highSymptoms(a)||a.joints==='worse'||a.resumed||a.snapshot.returning||a.snapshot.rehab)return
  const {s,r,kg}=target
  const reps=String(a.actual||'').trim()
  const sets=reps?reps.split(/[, ]+/).map(Number):[]
@@ -176,7 +176,10 @@ function verdict(a,s,id){
  if(!a)return 'Unlogged'
  const z=assessmentSignals(a)
  if(z.recovery==='pause')return 'Pause'
- if(a.stopReason==='Pain'&&!a.actual?.trim())return z.recovery==='pending'?'Morning check':'Hold'
+ if(a.stopReason==='Pain'){
+  if(a.actual?.trim()&&(z.performance==='no'||z.technique==='no'))return 'Reduce'
+  return z.recovery==='pending'?'Morning check':'Hold'
+ }
  if(z.technique==='no')return 'Reduce'
  const step=stepUpOutcome(a)
  if(step)return z.recovery==='pending'?'Morning check':step
@@ -305,7 +308,7 @@ function priorPlan(state,w){
  x.testKey=key;x.id=id;x.paused=paused&&!entry;x.steps=fixed?[[2,5]]:steps;x.status=entry?verdict(entry,state,id):paused?'Pause':reduce?'Easier variation':last==='Hold'?'Hold':last==='Repeat'?'Repeat':last==='Morning check'?'Awaiting recovery':''
  return x
  }).filter(Boolean)
- d.time=Math.ceil((6+d.list.reduce((t,x)=>t+(x.s?x.s*(x.rest+.6)-x.rest:x.paused||x.untested?0:6),0))/5)*5
+ d.time=sessionMinutes(d.list)
  return d
  })
 }
@@ -429,7 +432,10 @@ function repOnly(a){return a?.complete==='no'&&a.form==='yes'&&
  !a.snapshot?.rehab&&!a.snapshot?.returning}
 function reviewEvidence(s,t,from,start=Math.max(1,from-4)){
  const records=historyFor(s,t,start,from)
+ const measured=s.evidenceVersion===2||records.some(r=>r.a.sets?.some(z=>z.unit))
+ if(measured)records.sort(actualOrder)
  const work=records.filter(r=>!recovery(r.n))
+ const proof=measured?proofFor(s,t,work):null
  // A prescribed adjustment can count toward progression even when
  // the session cannot be compared to standard sets for model fitting.
  const reduced=({a})=>a.resumed||a.easy||a.light||a.snapshot?.light||['deload','easy','reduced'].includes(a.snapshot?.modification)
@@ -457,12 +463,12 @@ function reviewEvidence(s,t,from,start=Math.max(1,from-4)){
  const matched=checked?clean.filter(({a,n})=>{
   const z=a.snapshot
   if(!z||z.testKey!==t.key||z.n!==t.name||!measuredAsPlanned(a)||!fullWork(a)||a.shortRest||z.modified||z.modification)return false
-  if(shared)return z.grip===bench(s,n,t)?.grip&&z.model.bw===bodyAt(s,n)
+  if(shared)return z.grip===bench(s,n,t)?.grip&&z.model.bw===(s.evidenceVersion===2?+z.reference?.bw:bodyAt(s,n))
   return recordedSetup(s,t,{a,n},true)
  }):clean
  const exposure=checked?required.every(tr=>twoTrainingWeeks(matched.filter(r=>r.tr===tr))):
   !shared||required.every(tr=>clean.some(r=>r.tr===tr))
- const good=exposure&&new Set(clean.map(r=>r.n)).size>=2&&last.every(r=>r.v==='Progress')&&!pending&&!failed&&!slow&&!pause
+ const good=(!proof||proof.eligible)&&exposure&&new Set(clean.map(r=>r.n)).size>=2&&last.every(r=>r.v==='Progress')&&!pending&&!failed&&!slow&&!pause
  const countWeeks=rows=>checked&&!twoTrainingWeeks(rows)?Math.min(1,rows.length):new Set(rows.map(r=>r.n)).size
  const qualifying=countWeeks(matched.filter(r=>recordedSetup(s,t,r)))
  const verified=countWeeks(matched.filter(r=>recordedSetup(s,t,r,true)))
@@ -470,7 +476,7 @@ function reviewEvidence(s,t,from,start=Math.max(1,from-4)){
  const msg=pause?'Joint symptoms reported. Pause until cleared.':path.mode==='return'?'Protected return. Review the next step in Recovery.':pending?'Finish the morning checks before increasing effort.':failed?'A missed target or form break calls for an easier start.':slow?'Repeat the last comfortable workload after slowing or fatigue.':good?'At least two clean training weeks with recovery confirmed.':!exposure?'Log both volume and strength work before increasing load, or enter a fresh benchmark.':'Fewer than two clean weeks recorded. Carry the last safe dose or enter a fresh benchmark.'
  const evidence=checked&&!exposure&&!pause&&!pending&&!failed&&!slow?
   'Need two recovered weeks at least seven days apart with the prescribed '+(shared?'weight and grip on both volume and strength days.':'range, support and load.')+' Review the logs or enter a fresh test.':msg
- return {pause,pending,failed,slow,good,eligible,qualifying,verified,returning:path.mode==='return',msg:evidence,clean:clean.length,total:work.length}
+ return {pause,pending,failed,slow,good,eligible,qualifying,verified,returning:path.mode==='return',msg:proof?.reason&&!pause&&!pending&&!failed&&!slow?proof.reason+'. '+(checked?evidence:'Keep the last verified dose.'):evidence,clean:clean.length,total:work.length,...(proof?{proof}:{})}
 }
 function estimated(t,bw){return ((t.bw||bw)+t.kg)*(1+t.max/30)}
 const reviewTolerance={reps:1,weighted:0.03}
@@ -486,11 +492,12 @@ function compareTest(old,a,c,applyTolerance=true){
  if(a.depth<0&&a.handHeight!==old.handHeight)return null
  if(a.depth!==undefined&&a.depth!==(old.depth??c.block)||a.vest!==undefined&&a.vest!==(old.vest??0))return null
  if(effortMismatch(old,a))return null
+ if((old.dipSetup||'')!==(a.dipSetup||'')||old.setupValues&&a.setupValues&&Object.keys(old.setupValues).some(k=>!['bw','left','right','attempts','entries','exits','best','line'].includes(k)&&String(old.setupValues[k])!==String(a.setupValues[k])))return null
  const reps=a.max-old.max
  if(applyTolerance&&reps<0&&(a.kg??0)===(old.kg??0)&&-reps<=reviewTolerance.reps)return 0
  if(a.kg!=null&&old.kg!=null){
   const bw=a.bw||old.bw||c.kg
-  const base=estimated({...old,bw},bw),delta=estimated({...a,bw},bw)-base
+  const base=estimated(old,bw),delta=estimated(a,bw)-base
   return applyTolerance&&delta<0&&-delta<=base*reviewTolerance.weighted?0:+delta.toFixed(2)
  }
  return reps
@@ -517,6 +524,17 @@ function decision(s,t,start,fresh,mode){
  if(!base||base.skip||fresh?.skip||rule.action==='Pause')return rule
  const previous=s.reviews?.[start-4]?.[t.key]
  const prior=previous?.stage<=2?previous.stage:0
+ if(s.evidenceVersion===2&&(fresh||['Advance','Build','New setup','Capacity','Transition'].includes(rule.action))){
+  const e=reviewEvidence(s,t,start),testIssue=fresh&&testEvidenceIssue(t,fresh)
+  if(!e.good||testIssue){
+   // A conservative review may still use the old reference. A new measurement
+   // is history, even if its effort or setup cannot yet inform the next block.
+   if(!['Hold','Reduce','Condition'].includes(rule.action)){
+    Object.assign(rule,{action:'Repeat',stage:prior,reason:testIssue?'Keep the last verified dose. '+testIssue:e.msg})
+   }
+   Object.assign(rule,{doseTest:{...base},reviewHold:true})
+  }
+ }
  if(mode==='keep'&&rule.action==='Condition'){
   const e=reviewEvidence(s,t,start)
   const unsafe=historyFor(s,t,start-4,start).some(({a,v})=>v==='Pause'||a.form==='no'||+a.discomfort>0||a.resumed||a.snapshot?.returning||a.snapshot?.rehab)
@@ -639,7 +657,7 @@ function trainingDayNumber(a){
 function twoTrainingWeeks(rows){
  return rows.some(({a,n})=>{
   const first=trainingDayNumber(a)
-  return first!=null&&rows.some(r=>r.n>n&&trainingDayNumber(r.a)!=null&&trainingDayNumber(r.a)-first>=7)
+  return first!=null&&rows.some(r=>r.n!==n&&trainingDayNumber(r.a)!=null&&trainingDayNumber(r.a)-first>=7)
  })
 }
 function fullWork(a){
@@ -735,11 +753,11 @@ function adjustFromLogs(s,w,days){
 
 // Estimate in tenths of a minute so an exact time boundary stays in budget.
 // The upper set count is reserved even when the last set is conditional.
-function sessionMinutes(list){
+function sessionMinutes(list,tests=0){
  const rows=list.filter(x=>x.s>0&&!x.optionalOff&&!x.replaced)
- const mobility=list.some(x=>x.rehab&&x.step===0&&!x.untested)
+ const mobility=list.some(x=>(x.rehab&&x.step===0||x.n==='Pulling rehab')&&!x.untested)
  const work=rows.reduce((n,x)=>n+6*x.s+(x.s-1)*Math.round(10*x.rest),0)
- return 5*Math.ceil(((rows.length?60:0)+(mobility?10:0)+work)/50)
+ return 5*Math.ceil(((rows.length||tests?60:0)+(mobility?10:0)+work+tests*100)/50)
 }
 function sessionDuration(d){
  if(!d.list.some(x=>x.minSets))return d.time
@@ -833,6 +851,7 @@ function offerStepUps(s,w,days){
      x.projected||x.rehab||x.returning||x.modification||x.adjustment||x.model?.applied||x.stage>2||s.logs[x.id]||
      s.checks?.[x.id]||s.imported?.[x.id]||s.reviews?.[start]?.[x.testKey]?.action==='Reduce')continue
   const logs=[s.logs[start+'-'+x.track],s.logs[(start+1)+'-'+x.track]]
+  if(s.evidenceVersion===2&&(logs.some((a,i)=>evidenceIssue(s,null,a,start+i))||!twoTrainingWeeks(logs.map((a,n)=>({a,n})))||skillSignature(x.n,logs[0]?.sets?.[0]?.setup)!==skillSignature(x.n,logs[1]?.sets?.[0]?.setup)))continue
   if(s.effortAdjustments===true&&effortLift(s,x)&&!matchedExposures(s,w,x,logs))continue
   if(!logs.every(a=>{
    const z=a?.snapshot
@@ -944,6 +963,10 @@ function basePlan(s,w,forecast=false){
  last=verdict(a,s,n+'-'+x.track)
  projected=preview
  held=last!=='Progress'||a.easy||a.resumed
+ if(s.evidenceVersion===2&&!held){
+  const issue=evidenceIssue(s,t,a,n)
+  if(issue){held=true;last='Hold';x.checkSetup=issue+'. Keep the last verified dose.'}
+ }
  if(last==='Reduce'||last==='Pause'){reduce=true;level=0}
  else if(last==='Progress'&&wasReduced(a)){reduce=false;held=true;level=0}
  else if(!held){if(!reduce)level=Math.min(2,level+1);reduce=false}
@@ -996,6 +1019,10 @@ function basePlan(s,w,forecast=false){
    x.note='Assisted or bodyweight · No added load'
    x.basis='Second re-entry session · Check recovery again before using added weight'
   }else if(!rule?.performanceCut&&!applyPeak(s,t,test,x,w,i))recommendModel(s,t,test,x,w,i,reservation)
+  if(x.s&&t.name==='Weighted dip'){
+   x.dipSetup=s.c.dipSetup||''
+   if(!dipAllowed(s,w,loadOn(x)))holdExercise(x,'Set your dip equipment and combined working limit in Goal settings.')
+  }
   if(x.s&&boxDay(t)&&!vestAllowed(s,loadOn(x)))holdExercise(x,'Vest exceeds the saved limit · Check Box loads or retest lighter')
   if(x.s&&isWeightedPull(x)){
    if(x.grip==='Grip unconfirmed')holdExercise(x,'Confirm the tested grip in Goal settings')
@@ -1010,6 +1037,7 @@ function basePlan(s,w,forecast=false){
   if(missingWeek&&x.s&&!deload&&!x.light)x.basis='Log W'+missingWeek+' or mark Rest to resolve · '+x.basis
  }
  if(x.n==='Box HSPU')x.boxSetup=s.boxSetup||''
+ if(s.evidenceVersion===2&&!entry)x.reference=referenceSetup(s,t,x,w,test)
  if(entry?.snapshot){
  Object.assign(x,entry.snapshot)
  x.paused=false;x.status=verdict(entry,s,x.id)
@@ -1017,7 +1045,7 @@ function basePlan(s,w,forecast=false){
  }
  return x
  }).filter(Boolean)
- d.time=off?0:Math.ceil((6+d.list.reduce((a,x)=>a+(x.s?x.s*(x.rest+.6)-x.rest:x.paused||x.untested?0:6),0))/5)*5
+ d.time=off?0:sessionMinutes(d.list)
  return d
  })
 }
@@ -1068,7 +1096,7 @@ function boxTrial(s,t,w,a,eligible,liveReview=false){
  // first-set RIR. Never infer extra reserve from the prescribed RIR.
  const demonstrated=historyFor(s,t,blockStart(end),end).filter(({a:r,v,n})=>{
   const x=r.snapshot,load=r.actualLoad==null||r.actualLoad===''?x?.model?.next??0:+r.actualLoad
-  return v==='Progress'&&r.standardSet&&x&&!x.modified&&!x.modification&&!r.easy&&!r.resumed&&!r.light&&!x.light&&
+  return v==='Progress'&&(s.evidenceVersion!==2||!evidenceIssue(s,t,r,n))&&r.standardSet&&x&&!x.modified&&!x.modification&&!r.easy&&!r.resumed&&!r.light&&!x.light&&
    load===p.vest&&Math.abs(bw-(x.model?.bw??bodyAt(s,n)))<=1
  }).map(({a:r})=>Number(r.actual?.trim().split(/[, ]+/)[0]||r.snapshot.r)).filter(n=>n>0&&n<=20)
  const capacity=demonstrated.length>=2?Math.max(forecast,Math.min(...demonstrated.slice(-2))):forecast
@@ -1527,6 +1555,7 @@ function accessoryProgress(s,x,w,i){
  const prior=history.slice().reverse().find(([,z])=>!z.easy&&!z.resumed&&z.actualLoad!=null&&z.actualLoad!==''&&Number.isFinite(+z.actualLoad)&&+z.actualLoad>=0)
  x.previousKg=prior?+prior[1].actualLoad:null
  setAccessoryLoad(x,x.previousKg)
+ if(s.evidenceVersion===2&&(measuredSetsIssue(a,true)||!trainingDayNumber(a)||a.shortRest))return
  if(x.rir===4||a.easy||a.resumed||verdict(a)!=='Progress'||!a.complete||!a.form){
   x.basis='Hold progression until a clean, recovered session.'
   return
@@ -1549,6 +1578,16 @@ function accessoryProgress(s,x,w,i){
 // Difficulty rises with added mass or deficit. Above-floor head targets
 // use negative centimetres. Pull observations compare total system mass.
 function modelSpec(s,t,a){
+ const spec=modelParameters(s,t,a)
+ if(spec&&s.evidenceVersion===2){
+  // The key identifies a lift and its policy. Individual observations can
+  // only calibrate a verified series with the same physical setup.
+  const n=a.wallSlot?'Deficit wall HSPU':t.name
+  spec.context=testEvidenceIssue(t,a)?'':skillSignature(n,a.setupValues,true)
+ }
+ return spec
+}
+function modelParameters(s,t,a){
  if(!a||a.skip||t.seconds)return
  const c=s.c,slot=boxDay(t)
  if(slot)return {key:'box-'+slot+'-'+parseFloat(t.setup),kind:'box',unit:'kg',name:t.setup.split(' · ')[0]+' box · '+slot,prior:c[slot+'Rate']||c.kgPerRep||2.5,base:boxVest(c,t,a),step:c.vestStep||2.5,limit:c.vestLimit||0}
@@ -1591,10 +1630,11 @@ function benchmarkRecord(s,t,w,result,previous){
  return record
 }
 function testPoint(s,t,r,w){
+ if(s.evidenceVersion===2&&testEvidenceIssue(t,r))return null
  if(!r?.confirmed||r.skip||r.testRir==null||r.testRir===''||!Number.isInteger(+r.testRir)||+r.testRir<0||+r.testRir>4||!r.date||!(r.max>0&&r.max<=20))return null
  const spec=modelSpec(s,t,r)
  if(!spec||spec.kind==='pull'&&!r.grip||wallLimitConflict(s,t,r))return null
- return {key:spec.key,value:spec.base,capacity:benchmarkCapacity(r),bw:r.bw||bodyAt(s,w),day:w*10+9,w,date:r.date,stamp:r.stamp,benchmark:true,reason:''}
+ return {key:spec.key,context:spec.context,value:spec.base,capacity:benchmarkCapacity(r),bw:r.bw||bodyAt(s,w),day:w*10+9,w,date:r.date,stamp:r.stamp,benchmark:true,reason:''}
 }
 function trainingPoints(s,before=170){
  const out=[]
@@ -1603,12 +1643,13 @@ function trainingPoints(s,before=170){
   if(!m||w*10+i>=before)continue
   const match=a.snapshot?.testKey||(!a.snapshot?.modification&&s.c&&s.reviews?.[blockStart(w)]?movements(s,w).find(t=>t.tracks.includes(id.slice(id.indexOf('-')+1)))?.key:null)
   const focus=s.reviews?.[blockStart(w)]?.[match]?.focus
-  const reason=m.kind==='box'&&a.snapshot.boxSetup!=null&&a.snapshot.boxSetup!==(s.boxSetup||'')?'Box setup changed':(['support','range','bottom'].includes(focus)?'Modified work':observationReason(a,w))||(!Number.isFinite(Date.parse(a.workoutDate||a.date))?'Confirm workout date':''),value=m.partial?-Number(a.modelValue):Number(a.modelValue)
+  const reason=m.kind==='box'&&a.snapshot.boxSetup!=null&&a.snapshot.boxSetup!==(s.boxSetup||'')?'Box setup changed':(['support','range','bottom'].includes(focus)?'Modified work':observationReason(a,w))||
+   (s.evidenceVersion===2?measuredSetsIssue(a,true):'')||(!Number.isFinite(Date.parse(a.workoutDate||a.date))?'Confirm workout date':''),value=m.partial?-Number(a.modelValue):Number(a.modelValue)
   const capacity=Number(a.actual?.trim().split(/[, ]+/)[0])+Number(a.firstRir)
-  out.push({key:m.key,reason,value,capacity,bw:m.bw,day:w*10+i,w,id,date:a.workoutDate||a.date||'',stamp:a.loggedAt||'',track:id.slice(id.indexOf('-')+1),error:reason?null:+(capacity-(m.predicted+(m.next-value)/m.rate)).toFixed(1)})
+  out.push({key:m.key,context:a.sets?.[0]?.setup?skillSignature(a.snapshot.n,a.sets[0].setup,true):undefined,reason,value,capacity,bw:m.bw,day:w*10+i,w,id,date:a.workoutDate||a.date||'',stamp:a.loggedAt||'',track:id.slice(id.indexOf('-')+1),error:reason?null:+(capacity-(m.predicted+(m.next-value)/m.rate)).toFixed(1)})
  }
  for(const [id,b] of Object.entries(s.benchmarks||{})){
-  if(b.confirmed&&!b.skip&&b.point&&b.point.day<before)out.push({...b.point,id})
+  if(b.confirmed&&!b.skip&&b.point&&b.point.day<before&&(s.evidenceVersion!==2||b.setupVerified&&!b.cluster))out.push({...b.point,id})
  }
  return out.sort((a,b)=>a.day-b.day)
 }
@@ -1622,7 +1663,8 @@ function fitModel(s,spec,before=170){
  const rows=[...(s.modelHistory||[]),...trainingPoints(s,before)].filter(p=>p.key===spec.key&&(!settings.since||p.stamp>settings.since))
  // Submission time is only for reset boundaries. Unknown workout dates
  // retain their audit trail but cannot contribute to a time-based fit.
- const clean=rows.filter(p=>!p.reason&&Number.isFinite(Date.parse(p.date)))
+ const clean=rows.filter(p=>!p.reason&&Number.isFinite(Date.parse(p.date))&&
+  (s.evidenceVersion!==2||!!spec.context&&p.context===spec.context&&trainingDayNumber({workoutDate:p.date})!=null))
   .sort((a,b)=>Date.parse(a.date)-Date.parse(b.date)||a.day-b.day).slice(-50)
  const adjusted=p=>p.value+(spec.kind==='pull'?p.bw:0)
  const prior=spec.prior,unit=spec.step||1,used=new Set(),pairs=[]
@@ -1634,7 +1676,7 @@ function fitModel(s,spec,before=170){
   for(let i=j-1;i>=0;i--){
    const a=clean[i],days=age(a)-age(b)
    if(days>pairWindow(spec))break
-   if(used.has(i)||a.cycle!==b.cycle||a.day===b.day||Math.abs(a.bw-b.bw)>1)continue
+   if(used.has(i)||a.cycle!==b.cycle||a.day===b.day||s.evidenceVersion===2&&days<=0||Math.abs(a.bw-b.bw)>1)continue
    const x=(adjusted(b)-adjusted(a))/unit
    if(!Number.isFinite(x)||Math.abs(x)<1e-8||a.value===b.value)continue
    // Keep zero and negative capacity differences. Pair selection never uses y.
@@ -1718,11 +1760,12 @@ function recommendModel(s,t,a,x,w,i,reservation={}){
  const priorTrack=previous.filter(r=>r.tr===x.track).at(-1)
  const missing=priorTrack&&priorTrack.n>=(a.week||1)&&(!last||last.id!==priorTrack.n+'-'+priorTrack.tr)&&!recovery(priorTrack.n)
  const repeatDose=priorTrack&&priorTrack.n>=blockStart(w)&&missedWork(priorTrack.a)&&priorTrack.v!=='Reduce'
- const blocked=repeatDose||x.modification||conflicts||x.missingWeek&&direction>0||missing&&direction>0||previous.some(r=>!r.a.joints)||previous.slice(-1).some(r=>r.v!=='Progress'||r.a.easy||r.a.resumed)||
+ const insufficient=s.evidenceVersion===2&&direction>0&&!proofFor(s,t,previous.filter(r=>r.n>=blockStart(w)&&!recovery(r.n))).eligible
+ const blocked=insufficient||repeatDose||x.modification||conflicts||x.missingWeek&&direction>0||missing&&direction>0||previous.some(r=>!r.a.joints)||previous.slice(-1).some(r=>r.v!=='Progress'||r.a.easy||r.a.resumed)||
   Object.keys(s.imported||{}).some(k=>parseInt(k)<=w&&t.tracks.includes(k.split('-').slice(1).join('-')))||s.checks?.[x.id]||s.imported?.[x.id]||
   (s.interventions||[]).some(r=>r.from<=w&&w<=r.until&&before>r.after&&actionMatches(x,r))
  const ok=!blocked&&next<=cap&&next>=floor&&predicted>=low+rir&&(!pull||!!a.grip)
- const applied=!!settings.enabled&&ok&&w>=(settings.from||1)
+ const applied=!!settings.enabled&&ok&&(s.evidenceVersion!==2||!!spec.context)&&w>=(settings.from||1)
  if(applied&&policy&&next>origin)reservation.used=true
  const protect=!x.modification&&!depth&&!!settings.enabled&&w>=(settings.from||1)&&!applied&&!s.checks?.[x.id]&&!s.imported?.[x.id]&&last&&(origin<prescribed||policy&&origin>prescribed&&changedSetup&&priorTrack?.v==='Progress'&&origin<=cap&&!missing)
  const priorDose=repeatDose&&priorTrack.a.snapshot
@@ -1786,39 +1829,62 @@ function nextOpenWeek(s){
  }
  return w
 }
-function highSymptoms(a){return +a.discomfort>=5||!!a.unusual}
+function symptomObservation(a,date){
+ return {date,location:a.location||'',side:a.side||'',discomfort:String(a.discomfort||0),unusual:!!a.unusual}
+}
+function highSymptoms(a){
+ return [a,a.during,a.morning].some(v=>v&&(+v.discomfort>=5||!!v.unusual))
+}
 function recoveryGroup(name){
- if(/pull|chin|row|lever|curl/i.test(name)&&!/heel pulls/i.test(name))return 'pull'
- if(/HSPU|handstand|pike|push.up|dip|planche|pressdown|triceps|lateral/i.test(name))return 'push'
+ if(/heel pulls?|protracted plank/i.test(name))return 'push'
+ if(/pull|chin|row|lever|curl|wrist flexion|band lowering/i.test(name))return 'pull'
+ if(/HSPU|handstand|pike|push.up|dip|planche|pressdown|triceps|lateral|bent.arm/i.test(name))return 'push'
  return ''
 }
 // A successful assisted return proves only that dose. Explicit confirmation
 // after two recovered days is required to exit the protected phase.
+function recoveryConfirmed(a){
+ const work=trainingDayNumber(a),check=trainingDayNumber({workoutDate:a.morning?.date})
+ return a.joints==='ok'&&a.morning?.response==='ok'&&work!=null&&check!=null&&check>work&&
+  (typeof localDate!=='function'||a.morning.date<=localDate())
+}
 function returnStatus(s,group,before=170){
- let mode=s.carryPauses?.[group]?'pause':'',event=mode?'carried-'+group:'',days=new Set(),pending=false,latest=0
+ const anchor=s.pauseAnchor?.[group]
+ let mode=s.carryPauses?.[group]?'pause':'',event=mode?'carried-'+group+(anchor?'-'+anchor.id:''):'',days=new Set(),pending=false,latest=0
  if(!group)return {mode,days:0}
  const rows=Object.entries(s.logs||{}).map(([id,a])=>{
   const [w,i,j]=id.split('-').map(Number)
   return {id,a,at:w*10+i,j}
  }).filter(r=>r.at<before&&recoveryGroup(r.a.snapshot?.n||'')===group).sort((a,b)=>a.at-b.at||a.j-b.j)
- const approval=s.releases?.[group]
+ const approval=s.releases?.[group],strict=s.evidenceVersion===2
+ let since='',token=event
  for(const {a,id,at} of rows){
+  if(anchor?.existing?.includes(id))continue
   const v=verdict(a)
   if(v==='Pause'){
-   mode='pause';event=id;days.clear();latest=at;pending=!a.joints;continue
+   mode='pause';event=id;days.clear();latest=at;pending=!a.joints
+   const date=a.morning?.response==='worse'?a.morning.date:a.workoutDate
+   if(date&&date>since)since=date
+   token=JSON.stringify([event,since,a.updatedAt,a.unusual,a.discomfort])
+   continue
   }
   if(!mode)continue
   if(!a.joints)pending=true
   if(a.aux&&!a.snapshot?.rehab&&!a.resumed)continue
   if(a.resumed||a.snapshot?.returning||a.snapshot?.rehab){
-   if(v==='Progress'&&!+a.discomfort&&(mode==='return'||a.resumed)&&at>latest){
+   const valid=!strict||recoveryConfirmed(a)&&a.actual?.trim()&&a.actual.trim().split(/[, ]+/).some(v=>+v>0)&&a.workoutDate>since
+   if(v==='Progress'&&valid&&!+a.discomfort&&(mode==='return'||a.resumed)&&at>latest){
     mode='return';days.add(a.workoutDate||at);latest=at
-    if(days.size>=2&&!pending&&approval?.event===event&&approval.after===latest&&before>latest)mode=''
+    if(strict){
+     since=a.workoutDate
+     token+='/'+JSON.stringify([id,since,a.morning.date,a.updatedAt])
+    }
+    if(days.size>=2&&!pending&&approval?.event===event&&approval.after===latest&&before>latest&&(!approval.token||approval.token===token))mode=''
    }else if(v!=='Progress'){days.clear();latest=at}
   }
  }
 
- return {mode,event,days:days.size,pending,latest}
+ return {mode,event,days:days.size,pending,latest,token}
 }
 function needsReentry(s,w,i,g){
  const after=Math.max(s.releases?.[g]?.after||0,g==='pull'&&s.pullStart?s.pullStart*10-1:0)
@@ -1826,7 +1892,7 @@ function needsReentry(s,w,i,g){
  return !Object.entries(s.logs||{}).some(([id,a])=>{
   const [week,day]=id.split('-').map(Number),at=week*10+day
   return at>after&&at<w*10+i&&!a.aux&&!a.resumed&&a.snapshot?.modification==='reduced'&&
-   recoveryGroup(a.snapshot.n)===g&&verdict(a)==='Progress'
+   recoveryGroup(a.snapshot.n)===g&&verdict(a)==='Progress'&&(s.evidenceVersion!==2||recoveryConfirmed(a)&&!!a.actual?.trim())
  })
 }
 function needsPullBridge(s,w,i){
@@ -1835,7 +1901,7 @@ function needsPullBridge(s,w,i){
  return !Object.entries(s.logs||{}).some(([id,a])=>{
   const [week,day]=id.split('-').map(Number),at=week*10+day
   return at>after&&at<w*10+i&&!a.aux&&!a.resumed&&a.snapshot?.modification==='bridge'&&
-   isWeightedPull(a.snapshot)&&verdict(a)==='Progress'
+   isWeightedPull(a.snapshot)&&verdict(a)==='Progress'&&(s.evidenceVersion!==2||recoveryConfirmed(a)&&!!a.actual?.trim())
  })
 }
 function holdExercise(x,note){
@@ -1865,8 +1931,16 @@ function pullAllowed(s,w,kg){
  const rating=s.c.stationKg
  return rating>0&&bodyAt(s,w)+Math.max(0,+kg||0)<=rating+1e-8
 }
+function dipAllowed(s,w,kg,bw=bodyAt(s,w)){
+ // Legacy replays lacking the equipment fields are readable. Active plans
+ // require their own dip setup before issuing any weighted prescription.
+ if(!s.evidenceVersion&&s.c.dipLimit==null)return true
+ return !!s.c.dipSetup?.trim()&&+s.c.dipLimit>0&&+bw+Math.max(0,+kg||0)<=s.c.dipLimit+1e-8
+}
 function policyLimit(s,spec){return spec.kind==='box'&&s.c.fixedVest?spec.base:spec.limit}
-function vestAllowed(s,kg){return !(kg>0)||s.c.fixedVest===true||kg<=(s.c.vestLimit||0)}
+function vestAllowed(s,kg){
+ return !(kg>0)||kg<=(s.c.vestLimit||0)||s.c.fixedVest===true&&(!s.evidenceVersion||!s.c.vestLimit&&!s.c.vestCapSet)
+}
 function signedWall(depth){
  return depth<0?Math.abs(depth)+' cm deficit':depth===0?'Floor level':depth+' cm head target'
 }
@@ -2291,4 +2365,344 @@ function sportSession(p,result,setup){
  Object.assign(last,{sport:p.sport,pullResult:result,setup})
  if(result==='pain')p.stop=true
  if(result!=='easy')p.pullGood=0
+}
+
+// Retests are grouped by their actual local dates, independent of plan slots.
+function testDays(s,extra={},exclude=[]){
+ const dates=new Map(),add=(k,r)=>{
+  if(exclude.includes(k)||!r?.date||r.skip||r.keep)return
+  if(!dates.has(r.date))dates.set(r.date,new Set())
+  dates.get(r.date).add(k)
+ }
+ for(const [id,r] of Object.entries(s.benchmarks||{}))if(!Object.hasOwn(extra,id))add(id,r)
+ for(const [i,row] of (s.testAttempts||[]).entries())add('attempt-'+i,row.result)
+ for(const [id,r] of Object.entries(extra))add(id,r)
+ for(const r of s.singles||[])add('single-'+r.grip,r)
+ return dates
+}
+function testDensity(s,date,ids=[]){
+ const past=testDays(s,{},ids).get(date)?.size||0
+ const planned=new Set(ids).size
+ return {past,planned,excess:past+planned>2,remaining:Math.max(0,2-past)}
+}
+function testVisit(s,b,today){
+ const date=s.visits?.[b.id]?.date
+ if(date&&date>today)return 'Planned for '+date
+ if(b.separate&&!date)return 'Choose a fresh visit or carry the previous test'
+ const busy=testDensity(s,today,[b.id])
+ if(busy.excess)return 'Two tests already recorded for '+today
+ const reserved=Object.entries(s.visits||{}).filter(([id,v])=>id!==b.id&&v.date===today&&!s.benchmarks?.[id])
+ if(!date&&busy.past+reserved.length>=2)return 'Today’s two test slots are reserved'
+ return ''
+}
+function boxRole(t){
+ return boxDay(t)||(/shallow/i.test(t.setup)?'volume':'strength')
+}
+function boxDescription(s,t,a){
+ const strength=boxRole(t)==='strength'
+ const depth=a?.setupValues?.boxDepth??a?.boxDepth
+ const range=specified(depth)?depth+' cm deficit':t.setup.split(' · ')[0]
+ const feet=a?.setupValues?.feet||a?.feet||s.c.boxFeet||s.boxSetup||'Mark foot position'
+ const hands=a?.setupValues?.hands||a?.hands||s.c.boxHands||'Mark hand spacing'
+ const kg=boxVest(s.c,t,a)
+ return (strength?'Deep · Strength':'Shallow · Volume')+' · '+range+' · Feet '+feet+' · Hands '+hands+' · '+(kg?'+'+kg+' kg vest':'Bodyweight')
+}
+
+// Measurement fields are shared between the set editor, assessment and
+// history. A blank is unknown. A zero is a measurement.
+function movementKind(n=''){
+ if(/one-arm/i.test(n))return 'unilateral'
+ if(/90°|90-degree/i.test(n))return 'transition'
+ if(/front lever/i.test(n))return 'lever'
+ if(/planche/i.test(n))return 'planche'
+ if(/heel pulls|handstand/i.test(n))return 'balance'
+ if(/Box HSPU/.test(n))return 'box'
+ if(/wall HSPU/i.test(n))return 'wall'
+ if(/dip/i.test(n))return 'dip'
+ if(/pull-up|chin-up/i.test(n))return 'pull'
+ return 'other'
+}
+function measurementFields(n){
+ const assistance=['None','Band','Counterweight','Feet','Partner','Other']
+ const grip=['Overhand fixed bar','Underhand fixed bar','Neutral handles','Rings']
+ const body=[['bw','Bodyweight (kg)',[30,250,.1]],['implement','Added load held with',['Belt','Vest','Backpack','Between feet','Other','Bodyweight']]]
+ const support=[['assistance','Assistance',assistance],['support','Band, anchor, foot position or counterweight (kg)','text']]
+ const reach=[['range','Range',['Full','Partial','Changed']]]
+ const control=['Clean','Break','Assisted','Missed']
+ const legs=['Lean','Tuck','Advanced tuck','Straddle','Full']
+ switch(movementKind(n)){
+  case 'box':return [['boxDepth','Deficit (cm)',[0,100,.5]],['feet','Box height and foot mark','text'],['hands','Spacing and hand mark','text'],['assistance','Foot pressure',['Same as test','More','Less']]]
+  case 'wall':return [['direction','Head relative to hands',['Raised target','Floor','Deficit']],...(n==='Full-ROM wall HSPU'?[['fullDepth','Head distance from hand level (cm)',[0,60,.5]]]:[]),['handHeight','Hand surface above floor (cm)',[0,100,.5]],['hands','Hand position','text'],['assistance','Support',['Same as test','More','Less']]]
+  case 'dip':return [['dipSetup','Bar type and spacing','text'],...reach,...(/^Weighted/.test(n)?body:[]),...support]
+  case 'pull':return [['grip','Grip',grip],...reach,...(/Weighted|Easy/.test(n)?body:[]),...support]
+  case 'unilateral':return [['left','Left clean reps',[0,200,1]],['right','Right clean reps',[0,200,1]],['grip','Grip',grip],...support,['direction','Assistance direction',['None','Vertical','Lateral','Diagonal']],...reach]
+  case 'balance':return [['attempts','Attempts',[1,100,1]],['entries','Stable entries',[0,100,1]],['exits','Controlled exits',[0,100,1]],['best','Best clean hold (s)',[0,3600,1]],['assistance','Support',['None','Wall','Spotter']]]
+  case 'transition':return [['lower','Lowering',control],['transition','Transition',control],['press','Return to handstand',control],...support]
+  case 'planche':return [['lean','Lean beyond wrist (cm)',[0,100,.5]],['legs','Leg position',legs],['toes','Toe contact',['None','Light','Supported']],['line','Line at stop',['Clean','Broke']],...support]
+  case 'lever':return [['legs','Leg position',legs.slice(1)],['line','Line at stop',['Clean','Broke']],...support]
+  default:return [...reach,...support]
+ }
+}
+function referenceSetup(s,t,x,w,a){
+ const kind=movementKind(x.n)
+ const z={...a?.setupValues}
+ if(kind==='pull'){
+  z.grip=x.grip||z.grip||(s.c.pull==='chin'?'Underhand fixed bar':'Overhand fixed bar')
+ }
+ if(measurementFields(x.n).some(([k])=>k==='bw'))z.bw=bodyAt(s,w)
+ else delete z.bw
+ if(kind==='dip')z.dipSetup=s.c.dipSetup||z.dipSetup||''
+ if(kind==='box'){
+  if(z.boxDepth==null&&boxDay(t))z.boxDepth=parseFloat(t.setup)
+  z.feet=z.feet||a?.feet||s.c.boxFeet||''
+  z.hands=z.hands||a?.hands||s.c.boxHands||''
+  z.assistance='Same as test'
+ }
+ if(kind==='wall'){
+  const depth=x.model?.kind==='depth'?-x.model.next:a?.wallSlot?-a.wallDeficit:a?.depth??s.c.block
+  if(x.n==='Full-ROM wall HSPU'){
+   // A partial head target is not a full-ROM measurement.
+   z.direction??=''
+   z.handHeight??=''
+  }else{
+   z.direction=depth>0?'Raised target':depth===0?'Floor':'Deficit'
+   z.handHeight=x.handHeight??a?.handHeight??z.handHeight??(depth>=0?0:'')
+  }
+  z.assistance='Same as test'
+ }
+ if(kind==='lever'||kind==='planche')z.legs??=/advanced tuck/i.test(x.n)?'Advanced tuck':/tuck/i.test(x.n)?'Tuck':/straddle/i.test(x.n)?'Straddle':/lean/i.test(x.n)?'Lean':'Full'
+ if(kind==='transition')for(const k of ['lower','transition','press'])delete z[k]
+ for(const k of ['attempts','entries','exits','best','left','right','line'])delete z[k]
+ return z
+}
+function specified(value){return value!==undefined&&value!==null&&String(value).trim()!==''}
+function measuredIssue(n,z={},required=true){
+ for(const [key,label,type] of measurementFields(n)){
+  if(key==='support'&&(z.assistance==='None'||!z.assistance))continue
+  const val=z[key]
+  if(!specified(val)){if(required)return 'Enter '+label.toLowerCase();continue}
+  if(type==='text'){if(typeof val!=='string'||String(val).length>100)return 'Check '+label.toLowerCase();continue}
+  if(typeof type[0]==='string'){
+   if(!type.includes(val))return 'Check '+label.toLowerCase()
+  }else if(!Number.isFinite(+val)||+val<type[0]||+val>type[1]||Math.abs(+val/type[2]-Math.round(+val/type[2]))>1e-6)return 'Check '+label.toLowerCase()
+ }
+ if(n==='Full-ROM wall HSPU'&&specified(z.direction)&&specified(z.fullDepth)&&((z.direction==='Floor')!== (+z.fullDepth===0)||z.direction==='Deficit'&&!(+z.handHeight>=+z.fullDepth)))return 'Check full range, direction and support height'
+ if(+z.entries>+z.attempts||+z.exits>+z.attempts||+z.best>0&&+z.entries===0)return 'Check attempts, stable entries, best hold and exits'
+ if(movementKind(n)==='unilateral'&&specified(z.direction)&&(z.assistance==='None')!==(z.direction==='None'))return 'Check the assistance direction'
+ return ''
+}
+function measureValue(n,z={},reps){
+ if(movementKind(n)==='unilateral'&&specified(z.left)&&specified(z.right))return Math.min(+z.left,+z.right)
+ if(movementKind(n)==='balance'&&specified(z.best)&&!n.includes('heel'))return +z.best
+ return reps
+}
+function skillSignature(n,z={},model=false){
+ const fields=measurementFields(n).filter(([k])=>!(model&&k==='bw')&&!['attempts','entries','exits','best','left','right','lower','transition','press','line'].includes(k))
+ return JSON.stringify([n,...fields.map(([k,label,type])=>{
+  if(k==='support'&&z.assistance==='None')return null
+  if(typeof type[0]==='number'&&specified(z[k]))return +z[k]
+  return String(z[k]??'').trim().toLowerCase()
+ })])
+}
+// A set can depart from the prescribed wall setup. Its measured direction
+// travels with the distance even when the magnitude happens to be identical.
+function measuredUnit(unit,setup){
+ if(unit!=='Target cm'&&unit!=='Deficit cm')return unit
+ if(setup?.direction==='Deficit')return 'Deficit cm'
+ if(['Raised target','Floor'].includes(setup?.direction))return 'Target cm'
+ return unit
+}
+function setData(c,r,index){
+ const setup={...r.setup}
+ const row={number:index+1+(c.splitDone||0),reps:measureValue(c.x.n,setup,r.reps),value:r.value,unit:measuredUnit(c.unit,setup),
+  rir:r.rir??'',setup}
+ for(const k of ['elapsed','interrupted','stableConfirmed','stable','lineBreak'])if(r[k]!=null)row[k]=r[k]
+ if(row.reps!==r.reps)row.enteredReps=r.reps
+ if(specified(setup.bw)&&c.unit==='kg')row.systemKg=+(+setup.bw+Number(r.value)).toFixed(2)
+ return row
+}
+function measuredSetsIssue(a,strict){
+ const x=a.snapshot||{},sets=a.sets,n=x.n
+ if(a.stopReason==='Pain')return 'Review symptoms before returning to this exercise'
+ if(a.limitReview)return 'Review the measured load and active equipment limit'
+ if(a.setupChanged||a.shortRest||a.split||a.supportUsed||a.speed==='New setup'||a.importPending)return 'Confirm the original setup, assistance and full rest'
+ if(!Array.isArray(sets)||!sets.length)return strict?'Review the actual sets and setup':''
+ const first=sets[0],texts=String(a.actual||'').trim().split(/[, ]+/).map(Number)
+ if(texts.length!==sets.length||sets.some((r,i)=>+r.reps!==texts[i]))return 'Reconcile the individual sets with the log'
+ if(sets.some(r=>r.unit!==first.unit||r.value!==first.value||!specified(r.value)||!Number.isFinite(+r.value)))return 'Different loads or ranges within the session'
+ const depth=first.unit!=='kg'
+ if(x.model?.kind==='depth'&&first.unit!==(x.model.partial?'Target cm':'Deficit cm')||x.model?.kind!=='depth'&&depth)return 'Check the original units and direction'
+ const planned=x.originalTarget?.kg??x.loadKg??loadOn(x)
+ const value=depth?a.modelValue:a.actualLoad
+ if(!specified(value)||+first.value!==+value)return 'Review the measured load or depth'
+ if(x.model&&!measuredAsPlanned(a)&&!x.originalTarget)return 'Restore the tested load or range'
+ if(!depth&&!a.aux&&!x.originalTarget&&+value!==+planned)return 'Actual load differs from the prescription'
+ if(!strict)return ''
+ if(a.aux)return a.importPending||a.reviewedImport&&!a.standardSet?'Review the imported sets':''
+ if(!a.standardSet)return 'Confirm that the measured setup was used'
+ if(!x.reference)return 'Review the original test setup'
+ for(const r of sets){
+  const z=r.setup||{},issue=measuredIssue(n,z)
+  if(issue)return issue
+  if(z.line==='Broke'||r.lineBreak||r.interrupted&&!r.stableConfirmed)return 'Confirm clean time and technique'
+  if(z.range&&z.range!=='Full'||['More','Less'].includes(z.assistance))return 'Recover the tested range and assistance'
+  if(movementKind(n)==='transition'&&[z.lower,z.transition,z.press].some(v=>v!=='Clean'))return 'Confirm lowering, transition and return'
+  if(movementKind(n)==='balance'&&(!+z.entries||+z.exits<+z.entries))return 'Record stable entries and controlled exits'
+  if(measureValue(n,z,+r.reps)!==+r.reps)return 'Use the weaker side or best clean hold'
+  if(skillSignature(n,z)!==skillSignature(n,first.setup))return 'Setups differ between sets'
+  if(isWeightedPull(x)||n==='Weighted dip'){
+   if(!specified(z.bw)||!specified(z.implement)||+z.bw!==+x.reference.bw||+r.systemKg!==+(+z.bw+Number(r.value)).toFixed(2))return 'Check bodyweight, implement and total load'
+   if(z.assistance!=='None'||z.implement==='Bodyweight'&&+r.value>0)return 'Confirm actual added mass and assistance'
+  }
+  if(movementKind(n)==='box'&&!specified(x.reference.boxDepth))return 'Record a measured Box depth'
+  if(movementKind(n)==='wall'&&depth){
+   const direction=+r.value===0?'Floor':r.unit==='Deficit cm'?'Deficit':'Raised target'
+   if(z.direction!==direction||direction==='Deficit'&&!(+z.handHeight>=+r.value))return 'Confirm depth, direction and hand support height'
+  }
+  for(const [key,v] of Object.entries(x.reference)){
+   const field=measurementFields(n).find(([k])=>k===key)
+   if(!field||typeof field[2][0]==='number'&&specified(z[key])&&+z[key]===+v)continue
+   if(specified(v)&&String(z[key]??'').trim()!==String(v).trim()&&!(key==='support'&&z.assistance==='None'))return 'A measured setup changed · '+key
+  }
+ }
+ return ''
+}
+
+// Review comparable work separately from completion, symptoms and effort.
+// A scheduled week is an address. Evidence is ordered by the training date.
+function actualOrder(r,q){
+ return (trainingDayNumber(r.a)??-Infinity)-(trainingDayNumber(q.a)??-Infinity)||r.n-q.n||r.tr.localeCompare(q.tr,'en',{numeric:true})
+}
+function evidenceIssue(s,t,a,n,includeRecovery=true){
+ const x=a?.snapshot
+ if(!a||!x||!x.s)return 'Missing original dose'
+ if(trainingDayNumber(a)==null)return 'Check the workout date'
+ if(a.resumed||a.easy||x.returning||x.rehab||['assisted','easy','reduced','return','bridge','deload','support'].includes(x.modification))return 'Return or modified work'
+ if(a.form!=='yes'||a.slow!=='no'||a.speed==='Slower')return 'Check form and speed'
+ if(a.complete!=='yes'&&stepUpOutcome(a)!=='Progress'||stepUpOutcome(a)==='Hold')return 'Prescribed sets incomplete'
+ if(includeRecovery&&(!a.joints||a.joints!=='ok'||+a.discomfort||highSymptoms(a)))return 'Recovery unconfirmed'
+ if(includeRecovery&&s.evidenceVersion===2&&!recoveryConfirmed(a))return 'Confirm recovery on a later date'
+ if(includeRecovery&&a.morning&&(!a.morning.date||a.morning.date<=a.workoutDate))return 'Confirm recovery on a later date'
+ if(!a.actual?.trim())return 'Enter the actual work'
+ const target=x.originalTarget||x,minimum=parseInt(target.r),reps=String(a.actual).trim().split(/[, ]+/).map(Number)
+ if(!(minimum>0)||reps.length<target.s||!reps.slice(0,target.s).every(v=>Number.isInteger(v)&&v>=minimum))return 'Full prescription not verified'
+ if(t&&(x.testKey!==t.key||x.n.replace(/^Easy /,'Weighted ')!==t.name.replace(/^Easy /,'Weighted ')))return 'Different movement or variation'
+ const setup=measuredSetsIssue(a,s.evidenceVersion===2)
+ if(setup)return setup
+ if(t&&s.evidenceVersion===2){
+  const test=bench(s,n,t)
+  if(a.sets.some(r=>equipmentIssue(s,x.n,n,r)))return 'Review active equipment and measured mass'
+  if(x.grip&&x.grip!==test?.grip)return 'Restore the tested grip'
+  if(x.n==='Weighted dip'&&x.reference?.dipSetup!==s.c.dipSetup)return 'Check the dip setup'
+  if(x.n==='Box HSPU'&&(x.boxSetup||'')!==(s.boxSetup||''))return 'Restore the tested Box positions'
+  if(x.n==='Wall HSPU partials'&&test?.depth<0&&x.handHeight!==s.c.handHeight)return 'Verify the hand position and deficit'
+  // Weigh-ins affect future prescriptions. Compare completed work with the
+  // bodyweight in the original prescription, even after a same-week update.
+  if(x.reference?.bw&&x.model?.bw&&+x.reference.bw!==+x.model.bw)return 'Confirm bodyweight for the date of training'
+  if(x.originalTarget&&x.originalTarget.kg>0&&+a.actualLoad<+x.originalTarget.kg)return 'Confirm the original load'
+ }
+ return ''
+}
+function proofFor(s,t,work){
+ const rows=work.slice().sort(actualOrder).map(r=>({...r,id:r.n+'-'+r.tr,day:trainingDayNumber(r.a),
+  issue:evidenceIssue(s,t,r.a,r.n)||(r.v!=='Progress'?'Resolve the last effort or recovery check':'')}))
+ const map=new Map()
+ for(const r of rows){
+  const key=r.tr+'@'+r.day,prior=map.get(key)
+  if(!prior||r.issue)map.set(key,r)
+ }
+ const unique=[...map.values()],matched=unique.filter(r=>!r.issue&&r.day!=null)
+ const roles=isWeightedPull({n:t.name})?[t.tracks[0],t.tracks.at(-1)]:t.tracks
+ const missing=roles.find(tr=>{
+  const z=matched.filter(r=>r.tr===tr)
+  return z.length<2||z.at(-1).day-z[0].day<7||new Set(z.map(r=>r.n)).size<2
+ })
+ let recent,changed
+ for(const tr of t.tracks){
+  const group=unique.filter(r=>r.tr===tr),last=group.at(-1)
+  // A planned lower bound is successful but adds no evidence for the
+  // optional set. Two preceding full weeks must still earn the increase.
+  const lower=last?.v==='Progress'&&rangeMet(last.a.snapshot,last.a)&&!measuredSetsIssue(last.a,s.evidenceVersion===2)
+  if(last?.issue&&!lower||group.some(r=>r.day==null))recent=last?.issue?last:group.find(r=>r.day==null)
+  if(s.evidenceVersion===2&&last&&!last.issue){
+   const series=matched.filter(r=>r.tr===tr)
+   const sig=r=>skillSignature(t.name,r.a.sets?.[0]?.setup)
+   const aligned=series.filter(r=>sig(r)===sig(last))
+   if(series.length>1&&(aligned.length<2||last.day-aligned[0].day<7))changed=last
+  }
+ }
+ const requiredHint=isWeightedPull({n:t.name})?' on volume and strength days':''
+ const reason=recent?.issue||(changed?'The latest setup needs a second matched session':
+  missing?'Log two recovered weeks at least seven days apart'+requiredHint:'')
+ return {reason,eligible:!reason,rows,matched,needed:missing,issueId:recent?.id||changed?.id,
+  completed:unique.filter(r=>r.a.complete==='yes').length,
+  comparable:unique.filter(r=>!evidenceIssue(s,t,r.a,r.n,false)).length,
+  recovered:matched.length,distinct:new Set(matched.map(r=>r.day)).size,
+  span:matched.length?matched.at(-1).day-matched[0].day:0}
+}
+function interruptionReview(s,t,asOf){
+ const dates=Object.values(s.logs||{}).filter(a=>a.snapshot?.testKey===t.key&&trainingDayNumber(a)!=null&&a.actual?.trim()).map(a=>a.workoutDate).sort()
+ const latest=dates.at(-1)||bench(s,s.week,t)?.date
+ if(!latest||!asOf)return null
+ const elapsed=(Date.parse(asOf)-Date.parse(latest))/86400000
+ if(!Number.isFinite(elapsed)||elapsed<21)return null
+ const choice=s.gapChecks?.[t.key]
+ const reason=choice?.since===latest?choice.answer:''
+ return {latest,elapsed,reason,action:reason==='trained'?'Compare recent outside training':reason==='off'?'Review a comfortable return':reason==='restricted'?'Review restrictions before training':'Check the break before increasing'}
+}
+// Suggestions for retrospective review only. These functions do not mutate a
+// prescription, turn missing RIR into zero, or score video as effort.
+function effortReplay(s,t,end=17,asOf){
+ const records=historyFor(s,t,1,end).filter(r=>!recovery(r.n)).sort(actualOrder)
+ const proof=proofFor(s,t,records.filter(r=>r.n>=Math.max(1,end-4)))
+ const slots=t.tracks.map(tr=>{
+  const list=records.filter(r=>r.tr===tr),last=list.at(-1)
+  const observed=r=>{
+   const a=r.a,z=a.snapshot
+   if(evidenceIssue(s,t,a,r.n)||!Number.isFinite(+z.rir)||!(+z.rir>0)||!specified(a.firstRir)||!specified(a.lastRir))return 'uncertain'
+   if(parseInt(a.firstRir)<+z.rir)return 'first'
+   if(parseInt(a.lastRir)<+z.rir&&parseInt(a.firstRir)-parseInt(a.lastRir)>=1)return 'late'
+   return 'steady'
+  }
+  const lastDay=last&&trainingDayNumber(last.a)
+  const prior=list.findLast(r=>trainingDayNumber(r.a)!=null&&trainingDayNumber(r.a)<lastDay)
+  const code=last?observed(last):'uncertain'
+  const repeat=prior&&lastDay-trainingDayNumber(prior.a)>=7&&lastDay-trainingDayNumber(prior.a)<=21&&
+   observed(prior)===code&&skillSignature(t.name,prior.a.sets?.[0]?.setup)===skillSignature(t.name,last.a.sets?.[0]?.setup)&&
+   prior.a.actualLoad===last.a.actualLoad&&prior.a.modelValue===last.a.modelValue&&prior.a.snapshot.grip===last.a.snapshot.grip&&
+   prior.a.snapshot.rir===last.a.snapshot.rir
+  const hint=code==='first'?'First set hard · review starting load or range':code==='late'?
+   repeat?'Repeated late drop · review final set and rest':'Late drop · check rest and repeat before changing sets':code==='steady'?'On target · no adjustment':'Effort or matched setup missing'
+  return {tr,code,repeat:!!repeat,hint,id:last?last.n+'-'+tr:''}
+ })
+ return {slots,proof,gap:interruptionReview(s,t,asOf)}
+}
+
+// Explicit setup checks are shared by the review, model and history.
+function testEvidenceIssue(t,a){
+ if(!a||a.skip||a.cluster||!a.setupVerified)return 'Verify the test setup and recovery on a fresh date.'
+ const name=a.wallSlot?'Deficit wall HSPU':t.name,z=a.setupValues||{}
+ const issue=measuredIssue(name,z)
+ if(issue)return issue
+ if(z.line==='Broke'||z.range&&z.range!=='Full'||['More','Less'].includes(z.assistance))return 'Check clean technique, range and assistance.'
+ if(movementKind(name)==='transition'&&[z.lower,z.transition,z.press].some(v=>v!=='Clean'))return 'Verify both phases and the transition.'
+ if(movementKind(name)==='balance'&&(!+z.entries||+z.exits<+z.entries))return 'Confirm stable entries and exits.'
+ if(movementKind(name)==='unilateral'&&Math.min(+z.left,+z.right)!==+a.max)return 'Use the weaker side.'
+ if(movementKind(name)==='wall'){
+  const depth=a.wallSlot?-a.wallDeficit:a.depth
+  if(depth!=null&&(z.direction!==(depth<0?'Deficit':depth>0?'Raised target':'Floor')||
+    depth<0&&+z.handHeight<Math.abs(depth)))return 'Confirm signed depth and hand height.'
+ }
+ if(boxDay(t)&&!a.wallSlot&&+z.boxDepth!==parseFloat(t.setup))return 'Match the tested Box depth.'
+ if((isWeightedPull({n:name})||name==='Weighted dip')&&
+   (+a.bw!==+z.bw||+a.kg>0&&z.implement==='Bodyweight'||z.assistance!=='None'||a.grip&&z.grip!==a.grip))return 'Check bodyweight, implement and grip.'
+ return ''
+}
+function equipmentIssue(s,n,w,row){
+ if(!row||!specified(row.value)||!Number.isFinite(+row.value))return ''
+ const bw=specified(row.setup?.bw)?+row.setup.bw:bodyAt(s,w)
+ if(isWeightedPull({n})&&(!pullAllowed(s,w,row.value)||bw+Number(row.value)>+s.c.stationKg))return 'The combined load exceeds the active pulling station limit.'
+ if(n==='Weighted dip'&&!dipAllowed(s,w,row.value,bw))return 'Check the active dip station, setup and combined load.'
+ if(n==='Box HSPU'&&!vestAllowed(s,row.value))return 'The measured vest exceeds the active limit.'
+ return ''
 }

@@ -33,7 +33,12 @@ function boxDialog(){
  }).join('')
  }
  form.oninput()
- form.onsubmit=e=>{e.preventDefault();Object.assign(c,values());Object.assign(draft,values());persist();$('#dialog').close();render();toast('Box load settings saved')}
+ form.onsubmit=e=>{
+  e.preventDefault()
+  const changes=values()
+  if(!persist({...state,c:{...c,...changes}}))return
+  Object.assign(draft,changes);$('#dialog').close();render();toast('Box load settings saved')
+ }
 }
 
 function syncRows(records,manifest,s){
@@ -56,16 +61,20 @@ function syncRows(records,manifest,s){
   const [w,i,j]=id.split('-').map(Number),current=plan(s,w)[i]?.list[j]
   if(current?.n!==x.n||!current.s)continue
  }
- const reps=[],loads=[]
+ const reps=[],loads=[],perSet=[]
  for(const set of work.split(/,\s*/)){
  const m=set.match(/^(\d+)x(\d+)\b/i)
  if(!m||+m[1]>30||+m[2]>600)continue
  const load=set.match(/(-?[\d.]+)(kg|lb)/)
  loads.push(load?Math.round(+load[1]*(load[2]==='lb'?.45359237:1)*4)/4:undefined)
- for(let i=0;i<+m[1];i++)reps.push(+m[2])
+ for(let i=0;i<+m[1];i++){reps.push(+m[2]);perSet.push({number:reps.length,reps:+m[2],unit:'kg',value:loads.at(-1)??'',rir:'',setup:{}})}
  }
  if(!reps.length||!reps.some(Boolean)||reps.length>30)continue
  const data={date,workoutDate:date,title:x.n+(x.test?' retest':'')+' · '+x.day,actual:x.time?'':reps.join(', '),notes:('Liftosaur · '+date+' · '+work).slice(0,180)}
+ if(!x.test&&!x.time){
+  data.sets=perSet
+  if(loads.some(v=>v!==loads[0]))data.setupChanged=true
+ }
  if(Number.isFinite(loads[0])&&loads.every(kg=>kg===loads[0]))data.actualLoad=loads[0]
  else if(loads.some(Number.isFinite))data.actualLoad=accessoryIndex.has(x.n)?'':loads[0]??''
  if(x.test){
@@ -93,10 +102,12 @@ function blockExport(s,start){
 }
 function syncDialog(){
  const s=state,start=s.logs?activeStart(s):1,link=s.links?.[start],range='Weeks '+start+'–'+(start+3)
- const {script,manifest,total}=blockExport(s,start)
+ const {script:raw,manifest,total}=blockExport(s,start)
+ const script=datedExport(s,raw)
+ const changes=changedPrescriptions(link?.source,raw)
  const linked=link&&connectedPrograms?.some(x=>x.id===link.id&&x.name===link.name)
  const message='<p role="status" id="syncStatus"></p>'
- const info='<div class="eyebrow">Active block · '+range+'</div>'+(needsLiftUpdate(s)?'<p class="caution">Targets changed. Review the export, then update the linked program manually.</p>':'')
+ const info='<div class="eyebrow">Active block · '+range+'</div><p>Forecast · r'+(s.revision||0)+' · '+localDate()+(link?' · Previous copy '+esc(link.generated||'date unknown')+' (r'+esc(link.revision??'?')+')':'')+'</p>'+changes+(needsLiftUpdate(s)?'<p class="caution">Targets changed. Review the export, then update the linked program manually.</p>':'')
  const btn=(id,title,primary=false)=>'<button type="button" class="wide '+(primary?'primary':'btn')+'" id="'+id+'">'+title+'</button>'
  const run=(id,fn)=>{
  const button=$('#'+id)
@@ -119,19 +130,28 @@ function syncDialog(){
  return
  }
  show('Liftosaur sync',info+'<p>'+(linked?esc(link.name):link?'The original program could not be matched in this account. You can create a separate copy.':'Connected · No program linked for this block.')+'</p><p>'+total+' exercise entries. Send the active block again after changes. Upcoming targets assume clean sessions and normal recovery. Check the live day card before training. Loads use added kg. Keep Bodyweight for Bar off.</p><details class="path"><summary>Preview program</summary><textarea readonly aria-label="Program text">'+esc(script)+'</textarea></details>'+message+
+ (linked?'<label class="field"><input type="checkbox" id="confirmExternal">I reviewed the forecast and changed targets before replacing the linked copy.</label>':'')+
  (linked&&s.logs?btn('readLift','Preview workout history',true):'')+
  (total?(linked?btn('updateLift','Update linked program'):'')+btn('createLift',linked?'Create and link a separate copy':'Create program in Liftosaur',!linked):'<p>There are no active exercises to send.</p>')+
  '<div id="imports"></div>'+btn('disconnectLift','Disconnect'))
  $('#disconnectLift').onclick=()=>{liftKey='';connectedPrograms=null;syncDialog()}
  async function send(update,status){
+ if(state!==s||window.blockOldTab?.())return status.textContent='Plan changed. Reopen this preview.'
+ if(update&&!$('#confirmExternal').checked)return status.textContent='Review the new targets and confirm the replacement first.'
  if(update&&!confirm('Replace the four weeks in '+link.name+' with the previewed program?')||!update&&linked&&!confirm('Keep the original in Liftosaur and link future imports to a new copy?')){status.textContent='Cancelled';return}
  const name=update?link.name:'Dead Strict W'+start+'-'+(start+3)+' '+crypto.randomUUID().slice(0,8)
  const data=await liftRequest(update?'update':'create',{name,text:script,...(update?{expected:link.text,id:link.id}:{})})
- ;(s.links??={})[start]={...data,manifest,source:script}
+ const updated={...s,links:{...s.links,[start]:{...data,manifest,source:raw,generated:localDate(),revision:s.revision||0}}}
  connectedPrograms?.push({id:data.id,name:data.name})
  if(state!==s)return
- const saved=persist();render()
- syncDialog();$('#syncStatus').textContent=saved?'Program synced. Open it in Liftosaur.':'Program sent. Local storage full, link only available this session.'
+ if(!persist(updated)){
+  status.textContent='Sent to Liftosaur. Local link could not be saved. Check storage before retrying.'
+  const retry=document.createElement('button')
+  retry.textContent='Retry saving the local link'
+  retry.onclick=()=>{if(state===s&&persist(updated)){render();syncDialog()}}
+  status.after(retry);return
+ }
+ render();syncDialog();$('#syncStatus').textContent='Program synced. Open it in Liftosaur.'
  }
  run('createLift',status=>send(false,status))
  run('updateLift',status=>send(true,status))
@@ -148,9 +168,11 @@ function syncDialog(){
  if(rows.length)$('#acceptLift').onclick=()=>{
  const chosen=[...document.querySelectorAll('#imports input:checked')].map(e=>rows[+e.value])
  if(!chosen.length)return
- for(const x of chosen)(s.imported??={})[x.id]=x.data
- s.week=Math.min(...chosen.map(x=>x.w))
- openDays=[0,1,2,3];persist();$('#dialog').close();render();toast('Imported for review · '+chosen.length)
+ if(s!==state)return saveProblem('Your plan changed. Refresh these workouts before importing.')
+ const imported={...s.imported}
+ for(const x of chosen)imported[x.id]={...x.data,needsReview:true}
+ if(!persist({...s,imported}))return
+ openDays=[0,1,2,3];$('#dialog').close();render();toast('Imported for review · '+chosen.length)
  }
  })
 }
@@ -164,4 +186,29 @@ function pendingSync(){
 function needsLiftUpdate(s){
  const first=activeStart(s),link=s.links?.[first]
  return !!link&&(link.source||link.text)!==blockExport(s,first).script
+}
+
+function datedExport(s,raw){
+ return raw?'// Dead Strict forecast - revision '+(s.revision||0)+' - generated '+localDate()+
+  '. Check live prescriptions, recovery holds and equipment before training.\n'+raw:''
+}
+function changedPrescriptions(before,after){
+ if(!before)return '<p>No earlier prescription copy on this device.</p>'
+ const lines=s=>{
+  const result=new Map()
+  let week='',day='',note='',position=0
+  for(const line of s.split('\n')){
+   if(line.startsWith('# Week'))week=line
+   else if(line.startsWith('## ')){day=line;position=0}
+   else if(line.startsWith('// '))note=line.slice(3)
+   else if(line.includes(' / ')){
+    const label=week+' · '+day+' · '+line.split(' / ')[0]
+    result.set(label.replaceAll('#','').trim(),(++position)+' · '+note+' · '+line.slice(line.indexOf(' / ')+3))
+   }
+  }
+  return result
+ }
+ const old=lines(before),now=lines(after)
+ const changed=[...new Set([...old.keys(),...now.keys()])].filter(k=>old.get(k)!==now.get(k))
+ return changed.length?'<details class="brief" open><summary>'+changed.length+' changed prescriptions</summary>'+changed.map(k=>'<p><b>'+esc(k)+'</b><br>'+esc(old.get(k)||'Added')+' → '+esc(now.get(k)||'Removed')+'</p>').join('')+'</details>':'<p>Prescriptions match the linked copy.</p>'
 }

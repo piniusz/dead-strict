@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "dependencies": {
+    "jsdom": "27.3.0"
+  },
+  "name": "dead-strict-ui-tests"
+}

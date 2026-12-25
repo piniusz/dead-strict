@@ -1,18 +1,24 @@
-# Setform coaching rules
+# Dead Strict training guide
 
-## UI freeze for the athlete’s 16-week block
+## Start or continue a plan
 
-Keep existing prescriptions and completed work stable throughout this block. An existing cycle keeps its original programming until the athlete enables effort adjustments. The optional time limit applies to one session. Defer unrelated changes to the layout and logging flow until the block ends.
+On a new device, choose **Set goals & restrictions**. Choose your actual push and pull goals, their levels, available days, bodyweight, equipment and any restrictions. Try **Sample workout** for a fictional example that you can discard. You can also open **Form Lab** before testing.
+
+Use **Compare weekly schedules** to check two, three or four visits. The comparison uses the first three loading weeks. Sample data fills gaps where a matching benchmark is missing. Choose a split only if the visits and recovery fit. **More → Goal settings** previews the first movement on shared days. Both goals keep their prescribed sets. When work is held, the preview explains why.
+
+An unfinished baseline stays on this device. Resume the last step or select a test on the final review to correct its values. Generating a new cycle archives the current program. Carry recovery restrictions into the new cycle. Lowering a verified limit also affects open work on the current plan. Confirm any higher limit explicitly in Goal settings.
 
 ## Daily use
 
-Use the day card for your live prescription. The four-week table, multi-week exports and Liftosaur block sync assume successful work in future weeks. An unlogged exposure holds live progression and the single-week export. Accessory eligibility uses the two most recent loading weeks. A normal deload preserves that evidence. Mark a missed day Rest. Log every set, then return for the next-morning check.
+Use **Train** for the active prescription. **Plan** lets you browse without changing your active week or syncing a change to another device. Select a week in the current block and use the explicit action to make it active. In a partially completed session, Train points to the remaining exercises. A workout draft must be resolved before changing weeks.
 
-Open **Why this target?** for the last session in that slot, the reason for the dose, and what earns the next step. Open **Training review** for trends, interventions, volume, test history and optional changes to the performance model. Estimates start in advice mode. Model confidence and strength confidence describe different evidence.
+The four-week table and multi-week exports assume successful future work. An unlogged exposure holds live progression. Liftosaur receives a dated forecast. Check the revision and changed prescriptions before replacing the linked copy. Review imported work against your actual sets. Unknown measurements stay unknown until reviewed.
+
+Open **Why this target?** on a lift to see how its dose was chosen. **Progress** puts the next decision and weekly note above the evidence for each lift. Open a lift to inspect dates, missing conditions and links back to the original records. Open **Full analysis and learning** for Training review, Shadow Review and Relationships. Strength estimates and model confidence describe different questions. Neither establishes that an increase is safe.
 
 ## Effort adjustments
 
-Use **More → Goal settings → Effort adjustments**. New eligible cycles start with this on unless you previously opted out. Finish a saved workout before switching. Changes apply to open sessions. Each adjusted log keeps the original target and the reason for the change. See **Progress → Training review → Plan adjustments**.
+Use **More → Goal settings → Effort adjustments**. New eligible cycles start with this on unless you previously opted out. Finish a saved workout before switching. Changes apply to open sessions. Each adjusted log keeps the original target and the reason for the change. See **Progress → Full analysis and learning → Training review → Plan adjustments**.
 
 The regular three loading weeks and fourth-week review stay in place. These rules use the same exercise and day within the active block, with a 2 RIR target. They apply to measured wall partials, Box HSPU and weighted pull-ups. Easy pulls, recovery weeks, active returns, untested work, targeted interventions and automatically calibrated lifts retain their own rules.
 
@@ -25,7 +31,19 @@ Block review checks actual work on separate dates. For weighted pull-ups both vo
 
 ## Time available
 
-Before starting a regular loading session, open **Train → Time and readiness**. Choose 30, 45 or 60 minutes, or **No limit**. Dead Strict reserves time for the upper end of any set range. It can omit whole optional exercises and keeps the most accessory sets that fit. If the main work alone exceeds the limit, the app shows the time needed and keeps the full workout. Rest times, main work, warm-up allowance and readiness stay independent. The choice locks when the session starts.
+Use **Train → Time today** before starting a regular loading session. Choose **30 min**, **45 min**, **60 min** or **Full plan**. The estimate reserves time for the upper end of any set range. The planner can omit whole optional exercises. It keeps main work, supporting exercises and full rests. Check the day for the names of omitted exercises and any remaining overrun. Set readiness separately for poor sleep, fatigue or rest.
+
+After three matched, uninterrupted visits, Train can show the range of your actual durations. These samples stay on this device. They never shorten a rest interval.
+
+## What counts as evidence
+
+Enter your actual reps or clean seconds and confirm the measured setup. An increase based on training logs needs comparable, recovered loading weeks on distinct dates at least seven days apart in each required role. Same-day records remain in history. A backfilled log uses its workout date. The latest unmatched session can hold an increase even after earlier clean work. A lower planned set count can meet its target without giving credit for the optional set.
+
+- **Wall HSPU and Box HSPU** use distinct surfaces, depth, contact and hand positions. A raised target and a deficit have opposite directions. Shallow volume and deep strength work have separate records.
+- **Weighted pull-ups, chin-ups and dips** use actual added mass, implement and bodyweight at that time. Keep each grip distinct. Dips have an independent station limit and bar setup. **Weekly bodyweight** changes future open targets from the indicated week. The bodyweight in **Training review** records a measurement only. Past prescriptions keep their original mass.
+- **One-arm pulling** records both sides and assistance type, direction and amount. The lower clean count controls a comparison.
+- **Planche and front lever** use clean time at a fixed leg shape and assistance. Record lean and toe contact where applicable. Stop counting when the line breaks. A new leverage needs separate evidence.
+- **Handstand** includes attempts, stable entries, controlled exits and best clean time. **90° push-ups** separate the lowering, transition and return. A change of assistance starts a separate comparison.
 
 ## Block review
 
@@ -43,8 +61,10 @@ in the third. Confirm the next block keeps that pattern and those training
 days before considering a swap. Every week must fit the joint limits.
 
 During Track, check off the filmed set and tap **Form Lab** on the
-exercise card. Rest continues during analysis. Rate your effort before
-revealing the estimate if you want a blind comparison. The latest
+exercise card. Rest continues during analysis. Rate your effort or choose
+to skip it before revealing the estimate. For a blind comparison, record
+your own strict count and flag missing or obscured frames first. Repeat
+views and poor visibility stay out of eligible comparisons. The latest
 completed set is selected. Check the set number, then attach and return
 to Track. Tap a summary to remove it. Only checked rows save when you
 finish the workout.
@@ -116,21 +136,50 @@ node scripts/test-learning-review.mjs
 node scripts/test-slot-stamping.mjs
 node scripts/test-lab-attachment.mjs
 node scripts/test-mid-workout-lab.mjs
+node tests/cycles.mjs
+node tests/evidence.mjs
+node tests/guardrails.mjs
+node tests/measurement.mjs
+node tests/offline.mjs
 ```
+
+Run the isolated interaction suites with the pinned test dependencies. Only the test folder uses jsdom. The production app has no new runtime packages.
+
+```sh
+npm ci --prefix tests/ui --ignore-scripts
+npm run test:ui
+```
+
+The suites run production scripts with fictional data, local storage, timers and device APIs in memory. They cover keyboard events and labels, without computing visual layout. For the release checklist, field protocols and remaining device checks, see [Backlog coverage](docs/backlog.md).
 
 The 17-case runner preserves the review scenarios from 7d2e393. Loaded examples now specify a synthetic verified station, and the positive deload control supplies measured depth and a confirmed setup. The additional coaching tests check missing evidence, actual recovery decisions, the station and grip holds, peak preparation, a new cycle, return-stage limits, the floor-to-deficit transition and assistance volume. All values in these tests are fictional.
 
-Liftosaur gets a snapshot of the program. It cannot apply later Setform decisions by itself. When you see **Update due**, review the changes in Liftosaur sync before using the linked copy.
+Liftosaur gets a snapshot of the program. It cannot apply later Dead Strict decisions by itself. When you see **Update due**, review the changes in Liftosaur sync before using the linked copy.
 
 ## Track a workout
 
-If symptoms stop you before the first set, use **Stop for joint pain**, record the location and score and finish the workout. Undoing your only set keeps the report. A report without reps contributes zero sets. A current pause applies to earlier open days as well. A morning check can be cleared on a later local date. Use **All good** for an explicit all-clear or identify the exercises that felt worse.
+1. Open a day in the active block and select **Start workout**. The tracker opens on the current set. Adjust the reps, seconds, load or depth to match what you did. Check the setup under the set, including assistance and range. Use **All sets** to edit any row, add sets or review earlier work.
+2. Select **Log set**. While resting, the effort prompt names the set just logged. **0** means no more clean reps. **Unsure** leaves effort unknown. Log first and last RIR when available. Choose **Options** for silent, sound or supported vibration cues. The timer remains visible.
+3. For holds, stop when the line breaks. After an interruption, confirm the stable seconds. The elapsed time stays on the record. A real long hold can be accepted in full. An interrupted timer alone never earns training time.
+4. **Stop for pain** works before any rep, during rest and in the workout Lab. Report the joint, side, severity and any unusual symptoms. Undoing work preserves the report. A stop with zero sets adds no volume. A symptom correction requires a separate action. A current pause applies to earlier open days and related work.
+5. Choose **Finish** to save. Give a reason for partial work. Time, interruption, fatigue and an unknown reason stay distinct. You can end a visit without inventing a failed set. Mixed loads are preserved per set. Carry on with any remaining exercises when appropriate.
+6. On a later local date, mark the whole session no worse or identify the affected exercises. The latter leaves other answers pending unless you explicitly confirm them. During-session and morning symptoms have separate dates and sides. A pending benchmark needs later confirmation in its retest card or the block review.
 
-Open a day in the active block and select Start workout. Tap each checkmark after completing the set. Adjust the suggested values to what you did. The lower end of a range is prefilled. For holds, tap Start and wait through five seconds of prep. Stop & log records the elapsed hold. Use the Plan button to leave a local draft and Resume to continue on this device.
+### If the session is interrupted
 
-On modeled lifts, tap first-set RIR during rest. First-set 5+ uses the existing unknown-or-5+ category, excluded from fitting. Last-set RIR is optional but accessory increases require it. Mixed loads are preserved in notes, with no automatic accessory increase. For a missed target, check the sets you did and save. Completely unchecked exercises stay open. Easy practice marked timer only has no progression record.
+The workout draft belongs to this device, plan, cycle and revision. Use **Train** to leave and resume it. A date change asks whether to keep the original date, move the whole draft to today or save prior sets separately and continue. Split work requires a recovery check for each date and stays out of progression. If a second tab changes the draft, compare both copies in **Draft recovery** before proceeding. Download or preserve notes if the plan no longer matches.
 
-Finish saves the session once. A pending benchmark needs next-day confirmation from its retest card. For ordinary workouts, use the next day's morning banner to clear all exercises or identify those with worse symptoms. The full log remains available on each Plan card. Drafts are local and do not sync across devices. Keep one workout tab open. Timers use the device clock and catch up after backgrounding. Audio, vibration and screen wake depend on browser support and permissions.
+### Backups and sharing
+
+- **More → Gym readiness** checks the cached build, last successful device save, unfinished work and sync status locally. Before going offline, open the signed-in app and check the file count. A new complete build can take over once all older tabs close. A signed-out response requires a successful online sign-in.
+- **More → Check a backup** previews a JSON file and shows counts before replacing the active and saved plans. Sync stays off after a restore. One previous device copy is available for undo when there was an active plan. The cloud copy remains untouched. Keep exported files private.
+- Private sync carries completed plans, logs, tests, measurements and attached summaries. Unfinished forms, workout drafts, the local Lab diary, videos, timing samples, studies, reminders and display preferences stay on this device.
+- **Share with a coach** previews only the selected dates and exercises. Effort is optional. It omits free text, symptoms, video and bodyweight. Export or share only after reading the preview.
+- **Check-in reminder** requests permission only after opting in. It can show one quiet notification when you open or return to the app with pending recovery outside quiet hours. It does not schedule background messages.
+
+### Optional comparisons
+
+The evidence panel distinguishes a difficult first set from late fatigue and asks about longer gaps. These additional suggestions leave targets unchanged. **More → Training studies** offers a deep Box comparison after recovery and review, a prospective first-set outcome over at least three comparable blocks, and an opt-in comparison of two fictional athlete decisions. Observations stay on the device until deliberately exported. Samples and automated checks cannot establish faster progress or athlete preference.
 
 ## Optional in-block step-up
 

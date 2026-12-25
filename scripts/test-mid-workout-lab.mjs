@@ -6,7 +6,7 @@ const source=k=>readFileSync('web/'+k+'.js','utf8')
 const lab=source('lab')
 const code=['engine','workouts','sync','pathways','coach','integrations','track'].map(source).join('\n')
 const fixture=readFileSync('scripts/test-coaching.cjs','utf8').split('function fixture')[1].split('function record')[0]
-const scan={mode:'wall',intent:'work',date:'2026-09-04',count:2,loss:20,reps:[{up:.8},{up:1}],
+const scan={mode:'wall',direction:'target',depth:12,hands:0,intent:'work',date:'2026-09-04',count:2,loss:20,reps:[{up:.8},{up:1}],
   prediction:{range:[1,3]},rating:0,id:'private-clip'}
 const node=tag=>({tag,children:[],dataset:{},style:{setProperty(){}},classList:{toggle(){}},
   append(n){this.children.push(n)},replaceChildren(){this.children=[]},setAttribute(k,v){this[k]=v},
@@ -104,6 +104,8 @@ const now=Date.now
 let time=10000
 Date.now=()=>time
 track.start()
+for(const row of track.card.rows)row.setup={direction:'Raised target',handHeight:0}
+track.redo()
 assert.ok($('#track').innerHTML.includes('Form Lab'))
 assert.equal(($('#track').innerHTML.match(/data-do="lab"/g)||[]).length,1)
 act('lab')
@@ -200,6 +202,8 @@ assert.equal(track.draft,null)
 assert.deepEqual(track.saved.logs,{})
 assert.equal(track.context(),undefined)
 track.start()
+for(const row of track.card.rows)row.setup={direction:'Raised target',handHeight:0}
+track.redo()
 act('done')
 act('lab')
 const stale=display()

@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "bash scripts/build.sh",
+    "test:ui": "node tests/ui/run.cjs",
     "validate": "node scripts/validate-artifact.mjs",
     "dev": "bash scripts/build.sh && node scripts/dev.mjs",
     "db:generate": "drizzle-kit generate"

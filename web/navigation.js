@@ -10,7 +10,7 @@ function blockStats(s,start){
  })
 }
 // View selection stays local to the tab. Only an explicit week selection updates the plan.
-let screenName='train',dayPick=null
+let screenName='train',dayPick=null,browseWeek=null
 const destinations={train:'Train',plan:'Plan',progress:'Progress',lab:'Form Lab',more:'More'}
 function initNavigation(){
  Object.assign(paths,{lab:'M3 9V5a2 2 0 0 1 2-2h4m6 0h4a2 2 0 0 1 2 2v4m0 6v4a2 2 0 0 1-2 2h-4m-6 0H5a2 2 0 0 1-2-2v-4M3 12h5l2-5 4 10 2-5h5',trend:'M3 4v16h18M6 15l5-6 4 3 6-8',calendar:'M4 5h16v16H4zM8 3v4m8-4v4M4 10h16M8 15h3'})
@@ -27,12 +27,13 @@ function initNavigation(){
  screenName=Object.hasOwn(destinations,location.hash.slice(1))?location.hash.slice(1):'train'
 }
 function navigateTo(view,push=true){
+ const previous=screenName
  screenName=Object.hasOwn(destinations,view)?view:'train'
  if(push&&location.hash!=='#'+screenName)history.pushState(null,'','#'+screenName)
  trackLabPage(screenName==='lab')
  if(screenName==='lab')paintScreen()
  else if(screenName==='train'&&!$('#program').children.length){screenName='more';paintScreen();toast('Select at least one goal first')}
- else if($('#review')||($('#assessment')&&(state.tests||hasWork()||state.legacy)))render()
+ else if($('#review')||($('#assessment')&&(state.tests||hasWork()||state.legacy))||($('#days')&&['plan','train'].includes(screenName)&&screenName!==previous))render()
  else paintScreen()
  window.scrollTo(0,0)
 }
@@ -50,12 +51,13 @@ function paintScreen(){
   else b.removeAttribute('aria-current')
  }
  $('#quickSettings').hidden=!active||!state.tests
- if(active)$('#numbers').innerHTML=progressSummary(state.week)
+ if(active&&screenName==='progress')$('#numbers').innerHTML=progressSummary(state.week)
+ if(typeof studio!=='undefined')studio.paint(page,active)
 }
 function progressSummary(w){
  const start=blockStart(w),rows=blockStats(state,start)
  const sum=k=>rows.reduce((n,r)=>n+r[k],0)
- return '<div class="eyebrow">Block '+(phase(w)+1)+' · Weeks '+start+'–'+(start+3)+'</div><h1>Progress</h1>'+strengthPanel(state)+'<h3>Block activity</h3><div class="score">'+
+ return '<div class="eyebrow">Block '+(phase(w)+1)+' · Weeks '+start+'–'+(start+3)+'</div><h1>Progress</h1>'+(typeof studio!=='undefined'?studio.progress(state,w):'')+strengthPanel(state)+'<h3>Block activity</h3><div class="score">'+
  [['count','Logs'],['progress','Clean'],['pending','Pending'],['pause','Paused']].map(([k,v])=>'<div><strong>'+sum(k)+'</strong>'+v+'</div>').join('')+
  '</div><h3>Clean logs by week</h3>'+rows.map(r=>'<button class="statline" data-week-link="'+r.w+'">Week '+r.w+'<span><i style="width:'+(100*r.progress/Math.max(1,r.count))+'%"></i></span>'+(r.count?r.progress+' / '+r.count:'—')+ic('next',16)+'</button>').join('')
 }
@@ -77,12 +79,14 @@ function sessionHeader(days,w,i){
 }
 function selectSession(days,w,i){
  dayPick={w,i}
- $('#sessionHead').innerHTML=sessionHeader(days,w,i)
+ $('#sessionHead').innerHTML=sessionHeader(days,w,i)+(typeof studio!=='undefined'&&state.tests?studio.session(days,w,i):'')
  document.querySelectorAll('#days > .day').forEach((el,j)=>{el.hidden=j!==i;el.open=i===j})
 }
 
 function openWeek(w){
- state.week=+w;dayPick=null;persist();render();navigateTo('train')
+ if(!Number.isInteger(+w)||+w<1||+w>(state.logs?16:4))return
+ browseWeek=+w
+ if(screenName==='plan'){render();window.scrollTo(0,0)}else navigateTo('plan')
 }
 
 // Current cycle only. A change of load, grip or range starts a separate series.
@@ -101,8 +105,11 @@ function liftSeries(s,t,points,grips){
   const deficit=boxDay(t)?parseFloat(t.setup):null
   const vest=boxDay(t)?Number(value):null
   const kg=spec?.kind==='pull'?Number(value):a.kg??null
-  const key=JSON.stringify([id,depth,deficit,vest,kg,a.grip||null,depth<0?Number(a.handHeight||0):null])
-  return {key,depth,label:display(spec,value,a)}
+  const z=a.setupValues||a.reference
+  const setupKey=s.evidenceVersion===2?z?skillSignature(t.name,z):'unknown':null
+  const key=JSON.stringify([id,depth,deficit,vest,kg,a.grip||null,depth<0?Number(a.handHeight||0):null,setupKey])
+  const meta=z?.bw&&z?.implement&&kg!=null?' · '+z.implement+' · '+(+z.bw+Number(kg)).toFixed(1)+' kg total':z?.dipSetup?' · '+z.dipSetup:''
+  return {key,depth,label:display(spec,value,a)+meta}
  }
  function display(spec,value,a){
   if(spec?.kind==='depth')return signedWall(-value)+(value>0&&a.handHeight?' · '+a.handHeight+' cm handles':'')
@@ -112,6 +119,7 @@ function liftSeries(s,t,points,grips){
  }
  function test(a,w){
   if(!a||a.skip||a.keep||!a.date||!!a.wallSlot!==!!t.wallSlot)return
+  if(s.evidenceVersion===2&&testEvidenceIssue(t,a))return
   const spec=modelSpec(s,t,a)
   if(grips)pullEstimate(grips,a)
   add(setup(spec,spec?.base,a),a.date,+a.max,benchmarkCapacity(a),'Test',+w,a.testRir)
@@ -136,10 +144,11 @@ function liftSeries(s,t,points,grips){
 // The weighted wave uses measured test reps. For qualifying training sets
 // the model's capacity is first-set reps plus first-set RIR.
 function pullEstimate(grips,a,point){
- const grip=safeGrip(a.grip),test=!point
+ const kind=a.setupValues?.implement||a.reference?.implement
+ const grip=safeGrip(a.grip)+(kind?' · '+kind:''),test=!point
  const bw=test?a.bw:point.bw
  const kg=test?a.kg:point.value,max=test?a.max:point.capacity,date=test?a.date:point.date
- if(grip==='Grip unconfirmed'||!Number.isFinite(bw)||bw<=0||!Number.isFinite(kg)||kg<0||
+ if(safeGrip(a.grip)==='Grip unconfirmed'||!Number.isFinite(bw)||bw<=0||!Number.isFinite(kg)||kg<0||
     !Number.isInteger(max)||!Number.isFinite(Date.parse(date)))return
  if(test&&(a.confirmed===false||kg===0||max<4||max>8))return
  if(!grips.has(grip))grips.set(grip,[])

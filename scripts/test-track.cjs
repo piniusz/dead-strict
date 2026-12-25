@@ -31,7 +31,7 @@ assert.equal(Object.keys(done.logs).length,3)
 assert.equal(Object.keys(s.logs).length,0)
 const a=done.logs[c.id]
 const fields={workoutDate:day.date,complete:'yes',slow:'no',speed:'Similar',form:'yes',actual:'2, 2, 2',joints:'',firstRir:'2',lastRir:'3',standardSet:'on',location:'',notes:'',sticking:'',modelValue:'12'}
-assert.deepEqual(a,{...feedbackRecord(c.x,fields),updatedAt:a.updatedAt,loggedAt:a.loggedAt})
+assert.deepEqual(a,{...feedbackRecord(c.x,fields),sets:[1,2,3].map(number=>({number,reps:2,value:12,unit:'Target cm',rir:['2','','3'][number-1],setup:{}})),updatedAt:a.updatedAt,loggedAt:a.loggedAt})
 assert.equal(verdict(a),'Morning check')
 assert.equal(morningGroups(done,day.date)[day.date],undefined)
 const ok=morningResult(done,day.date)
@@ -78,7 +78,8 @@ for(const w of [1,2,3]){
  const main=cards[0]
  main.rows.forEach(r=>r.done=true)
  main.f.first='2';main.f.last='1'
- Object.assign(wall,morningResult(trackResult(wall,{cards,w,i:0,date:'2026-02-0'+w}),'2026-02-0'+w))
+ const date='2026-02-'+String(1+7*(w-1)).padStart(2,'0')
+ Object.assign(wall,morningResult(trackResult(wall,{cards,w,i:0,date}),date))
 }
 assert(reviewEvidence(wall,movements(wall)[0],5).eligible)
 assert.equal(trainingPoints(wall).filter(r=>!r.reason).length,3)
@@ -120,7 +121,7 @@ assert.match(home.innerHTML,/All good/)
 home.onclick({target:{dataset:{ok:day.date}}})
 assert.equal(saves,1)
 for(const [id,log] of Object.entries(before)){
-  assert.deepEqual(state.logs[id],{...log,joints:'ok',updatedAt:state.logs[id].updatedAt})
+  assert.deepEqual(state.logs[id],{...log,joints:'ok',morning:{date:'2026-03-03',response:'ok',location:'',side:'',discomfort:'0',unusual:false},updatedAt:state.logs[id].updatedAt})
 }
 console.log('Track · form parity, draft, morning batch, pause, accessories, benchmarks and timestamp timers passed')
 `)(assert,{addEventListener(){}},{addEventListener(){}})

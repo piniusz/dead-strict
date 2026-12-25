@@ -40,7 +40,8 @@ function write(k,v){
   if(localStorage.getItem(key)===value)return true
   if(['active','saved'].includes(k)&&window.blockOldTab?.())return false
   localStorage.setItem(key,value)
- }catch{toast('Storage unavailable. Changes last for this visit.');return false}
+  if(localStorage.getItem(key)!==value)throw Error('Write not confirmed')
+ }catch{toast('Storage unavailable. Keep this page open and retry.');return false}
  if(['active','saved'].includes(k)){
   try{window.planChanged?.()}catch{toast('Storage full · Export JSON')}
  }
@@ -49,6 +50,7 @@ function write(k,v){
 function normalizeState(s){
  if(!s)return s
  const plan={...s,checks:s.checks??{},week:s.week??1,v:s.v??1}
+ if(s.tests&&typeof sessionStore!=='undefined')plan.evidenceVersion=2
  if(typeof plan.week==='string'&&/^\d+$/.test(plan.week))plan.week=Number(plan.week)
  if(!plan.logs&&!Object.values(plan.checks).some(Boolean))plan.logs={}
  return plan
@@ -60,14 +62,30 @@ let state=read('active',null)
 state=normalizeState(state)??{v:1,c:{...defaults},week:1,checks:{},logs:{}}
 let draft={...state.c},saved=read('saved',[]),openDays=[0]
 function persist(next=state){
- const plan=normalizeState(next)
- if(!write('active',plan))return false
+ if(typeof demoMode!=='undefined'&&demoMode)return false
+ let plan=normalizeState(next)
+ if(typeof sessionStore!=='undefined'){
+  const active=read('active',null)
+  if(active&&!sessionStore.samePlan(active,state))return saveProblem('Another plan revision is open. Reload before editing.')
+  plan=sessionStore.prepare(plan,state)
+ }
+ if(!write('active',plan))return saveProblem('Could not save. Your previous plan is unchanged. Check available storage and retry.')
  state=plan
  return true
 }
+function saveProblem(message){
+ toast(message)
+ const host=typeof document.querySelector==='function'&&document.querySelector('#dialog[open] #modal, #program form')
+ if(host){
+  let box=host.querySelector('.saveError')
+  if(!box){box=document.createElement('p');box.className='saveError caution';box.setAttribute('role','alert');host.append(box)}
+  box.textContent=message
+ }
+ return false
+}
 const name=(c,t)=>goals[t][c[t]][0],stage=(c,t)=>t==='pull'&&c.rehab?'Return to pulling':goals[t][c[t]][t==='push'?c.p:c.q]
 const label=c=>['push','pull'].filter(t=>c[t]!=='none').map(t=>name(c,t)).join(' + ')
-const opt=(k,v,current)=>'<option value="'+k+'" '+(current==k?'selected':'')+'>'+v+'</option>'
+const opt=(k,v,current)=>'<option value="'+esc(k)+'" '+(current==k?'selected':'')+'>'+esc(v)+'</option>'
 function controls(){
  let d=draft,only=d.push==='none'||d.pull==='none'
  const testing=!!$('#assessment')||!!$('#review')
@@ -78,15 +96,19 @@ function controls(){
  $('#error').textContent=d.push==='none'&&d.pull==='none'?'Select at least one goal.':''
  $('#generate').disabled=!!$('#error').textContent
  $('#generate').innerHTML=ic('bolt')+'Baseline tests'
+ if(typeof studio!=='undefined')studio.setupControls(d)
  if(testing&& !$('#generate').disabled)assessment(0,false)
  else if(testing){$('#program').innerHTML='';paintScreen()}
 }
 $('#goals').onchange=e=>{let t=e.target.id;draft[t]=e.target.value;draft[t==='pull'?'q':'p']=1;if(t==='pull')draft.load=0;controls()}
 $('#freq').onclick=e=>{if(e.target.dataset.days){draft.days=+e.target.dataset.days;controls()}}
 function show(title,html){
- $('#modal').innerHTML='<div class="line"><h2>'+esc(title)+'</h2><button class="square" id="close" aria-label="Close">'+ic('close')+'</button></div>'+html
+ $('#dialog').setAttribute('aria-labelledby','dialogHeading')
+ $('#modal').innerHTML='<div class="line"><h2 id="dialogHeading" tabindex="-1">'+esc(title)+'</h2><button class="square" id="close" aria-label="Close">'+ic('close')+'</button></div>'+html
  $('#close').onclick=()=>$('#dialog').close()
- if(!$('#dialog').open)$('#dialog').showModal();$('#dialog').scrollTop=0
+ if(!$('#dialog').open)$('#dialog').showModal()
+ $('#dialog').scrollTop=0
+ $('#dialogHeading')?.focus?.({preventScroll:true})
 }
 function details(profile=false){
  const d=draft,select=(t,k)=>d[t]==='none'?'':'<div class="group"><label for="'+k+'">'+name(d,t)+' level</label><select id="'+k+'">'+goals[t][d[t]].slice(1).map((v,i)=>opt(i+1,v,d[k])).join('')+'</select></div>'
@@ -95,22 +117,29 @@ function details(profile=false){
  const check=(k,t)=>'<label class="field"><input type="checkbox" id="'+k+'" '+(d[k]?'checked':'')+'>'+t+'</label>'
  let wall=['wall','ninety'].includes(d.push),loaded=['pullup','chin'].includes(d.pull)
  const activeStation=state.tests&&loaded&&d.pull===state.c.pull
- show(profile?'Training profile':'Training details','<form id="extras"><p>Choose a variation to test. The result determines your working sets.</p>'+select('push','p')+(d.pull!=='none'?check('rehab','Return to pulling')+'<p>Replaces regular pulls and curls. Choose a stage within your rehab limits. Turn off when ready for regular training.</p>'+rehabStages+'<div id="levels">'+select('pull','q')+'</div>':'')+'<h3>Accessories</h3>'+check('side','Side delts')+check('arms','Direct arm work')+(d.push!=='none'?check('rings','Chest push-up slot'):'')+'<div class="group"><h3>Measurements</h3>'+num('kg','Bodyweight (kg)',30,250,.1)+(loaded?num('target','Target added weight (% of bodyweight)',1,200,1)+num('increment','Smallest load increment (kg)',.25,10,.25)+num('stationKg','Verified combined station limit (kg) · 0 if unknown',0,600,.25):'')+(wall?num('block','Wall head target (cm)')+num('shallow','Volume box deficit (cm)')+num('deep','Strength box deficit (cm)')+num('volumeVest','Volume test vest (kg)',0,40,.25)+num('vest','Strength test vest (kg)',0,40,.25)+num('vestLimit','Vest limit (kg)',0,40,.25)+check('fixedVest','Fixed vest · Only use tested vest loads'):'')+'</div><p>Home setup · Wall, handles, box, rings, cable, dumbbell and a rated pull-up or dip station as needed.</p><button class="primary wide">Apply settings</button></form>')
+ show(profile?'Training profile':'Training details','<form id="extras"><p>Draft for your next baseline. Lower equipment limits also apply to open workouts now. Use Goal settings to raise an active limit.</p>'+select('push','p')+(d.pull!=='none'?check('rehab','Return to pulling')+'<p>Replaces regular pulls and curls. Choose a stage within your rehab limits. Turn off when ready for regular training.</p>'+rehabStages+'<div id="levels">'+select('pull','q')+'</div>':'')+'<h3>Accessories</h3>'+check('side','Side delts')+check('arms','Direct arm work')+(d.push!=='none'?check('rings','Chest push-up slot'):'')+'<div class="group"><h3>Measurements</h3>'+num('kg','Bodyweight (kg)',30,250,.1)+(loaded?num('target','Target added weight (% of bodyweight)',1,200,1)+num('increment','Smallest load increment (kg)',.25,10,.25)+num('stationKg','Verified combined station limit (kg) · 0 if unknown',0,600,.25):'')+(d.push==='dip'?num('dipLimit','Dip station · Combined limit (kg)',0,600,.25)+'<label>Dip setup<input id="dipSetup" type="text" maxlength="80" placeholder="Bar type and spacing" value="'+esc(d.dipSetup||'')+'"></label>':'')+(wall?num('block','Wall head target (cm)')+num('shallow','Volume box deficit (cm)')+num('deep','Strength box deficit (cm)')+num('volumeVest','Volume test vest (kg)',0,40,.25)+num('vest','Strength test vest (kg)',0,40,.25)+num('vestLimit','Vest limit (kg)',0,40,.25)+check('fixedVest','Fixed vest · Only use tested vest loads'):'')+'</div><p>Home setup · Wall, handles, box, rings, cable, dumbbell and a rated pull-up or dip station as needed.</p><button class="primary wide">Apply settings</button></form>')
  if(activeStation)$('#stationKg').closest('.group').insertAdjacentHTML('beforeend',
   '<p class="detail">Active station limit · '+(state.c.stationKg?esc(state.c.stationKg)+' kg':'Unverified')+'. A lower limit also applies to open workouts. For a higher active limit, use More → Goal settings.</p>')
  if($('#rehab')){const toggle=()=>{$('#levels').hidden=$('#rehab').checked;$('#recovery').hidden=!$('#rehab').checked};$('#rehab').onchange=toggle;toggle()}
  $('#extras').onsubmit=e=>{e.preventDefault();if(wall&&+$('#deep').value<+$('#shallow').value){$('#deep').setCustomValidity('Use a depth at least as large as the volume deficit.');$('#deep').reportValidity();$('#deep').oninput=$('#shallow').oninput=()=>$('#deep').setCustomValidity('');return}
- const lower=activeStation&&+$('#stationKg').value<state.c.stationKg
- if(lower&&!persist({...state,c:{...state.c,stationKg:+$('#stationKg').value}})){
-  $('#stationKg').setCustomValidity('Could not save this limit. Check storage before training.')
-  $('#stationKg').reportValidity()
-  $('#stationKg').oninput=()=>$('#stationKg').setCustomValidity('')
+ const limits={}
+ for(const k of ['stationKg','dipLimit','vestLimit']){
+  const input=$('#'+k)
+  if(input&&state.tests&&(k==='stationKg'?activeStation:state.c.push===d.push)&&+input.value<state.c[k])limits[k]=+input.value
+ }
+ if('vestLimit' in limits)limits.vestCapSet=true
+ const lower=!!Object.keys(limits).length
+ if(lower&&!persist({...state,c:{...state.c,...limits}})){
+  const input=$('#'+Object.keys(limits)[0])
+  input.setCustomValidity('Could not save this limit. Check storage before training.')
+  input.reportValidity()
+  input.oninput=()=>input.setCustomValidity('')
   return
  }
- for(let el of e.target.querySelectorAll('input,select'))d[el.id]=el.type==='checkbox'?el.checked:+el.value
+ for(let el of e.target.querySelectorAll('input,select'))d[el.id]=el.type==='checkbox'?el.checked:el.type==='text'?el.value.trim():+el.value
  $('#dialog').close();controls()
  if(lower)render()
- toast(lower?'Updated the active station limit. Other changes apply to your next baseline.':'Settings applied. Review your baseline tests.')}
+ toast(lower?'Updated the active equipment limit. Other changes apply to your next baseline.':'Settings applied. Review your baseline tests.')}
 }
 $('#profile').onclick=()=>details(true);$('#details').onclick=()=>details();$('#goals').onclick=e=>{if(e.target.closest('[data-edit]'))details()}
 function sessionCue(d,print){
@@ -171,7 +200,9 @@ function rowTarget(x){
  return {labels,detail:detail.join(' · ')}
 }
 function dayHTML(d,i,w,print=false){
- const rows=d.list.concat(d.practice||[]).map((x,j)=>{
+ const ordered=d.list.concat(d.practice||[]).map((x,j)=>({x,j}))
+ if(typeof studio!=='undefined')studio.order(ordered,v=>v.x,state.c)
+ const rows=ordered.map(({x,j})=>{
   if(x.replaced||x.optionalOff)return ''
   const id=[w,i,j].join('-'),done=!!state.checks[id],entry=state.logs?.[id]
   const reps=x.s&&!String(x.r).includes('/')?dose(x):x.r,rest=x.rest?x.rest+' min':'–'
@@ -204,11 +235,13 @@ function render(){
  renderTrackHome()
  if(!state.tests&&!hasWork()&&!state.legacy){assessment(0,false);return}
  let {c,week:w}=state
+ if(typeof screenName!=='undefined'&&screenName==='plan'&&browseWeek)w=browseWeek
  let block=state.logs?phase(w):0, weeks=[1,2,3,4].map(n=>n+4*block)
  let days=sessionWeek(state,w),title=['','Foundation','Build','Progress','Deload'][(w-1)%4+1],tgt=['pullup','chin'].includes(c.pull)?'<p><b>Pull target</b> &nbsp; +'+Number((bodyAt(state,w)*c.target/100).toFixed(2))+' kg at '+bodyAt(state,w)+' kg bodyweight ('+c.target+'%). Use a station rated for weighted pulls. This is a long-term target.</p>':''
  let safe=inReturn(state,w)
- $('#program').innerHTML='<section data-page="plan"><div class="line"><h2>Your plan</h2><div class="actions"><button id="save" class="btn" aria-label="Save plan">'+ic('bookmark')+'Save<span class="saveword">plan</span></button><button id="print" class="square" title="Print or save PDF" aria-label="Print or save PDF">'+ic('print')+'</button></div></div><div class="meta">'+(state.logs?'16 weeks':'4 weeks')+'<b></b>'+c.days+' days per week<b></b>'+title+'</div><div class="syncbar">'+(state.tests&&accessoryRows(state,w).length?'<button id="accessoryEdit" class="btn">Accessory slots</button>':'')+(state.tests&&movements(state).some(boxDay)?'<button class="btn" id="boxLoads">Box loads</button>':'')+'</div>'+pendingSync()+(state.tests?roadmap(w):phasePanel(block))+'<div class="weeks">'+weeks.map(n=>'<button data-w="'+n+'" class="'+(w===n?'on':'')+'" aria-pressed="'+(w===n)+'">Week '+n+'</button>').join('')+'</div><button class="wide primary" data-view="train">Open week '+w+' sessions</button><div class="note">'+(state.logs?weekNote(w):'Original four-week plan.')+'</div>'+waveTable(weeks,w)+(state.tests&&movements(state).length?nextAction(w):testBar(w))+'</section><section data-page="train"><div id="sessionHead"></div>'+pathPanel(state,w,days)+'<div id="days">'+days.map((d,i)=>dayHTML(d,i,w)).join('')+'</div><details class="card help"><summary>Progression & recovery '+ic('down')+'</summary><p><b>'+label(c)+'</b></p>'+tgt+'<p>Warm up for five minutes and do two easy practice sets. RIR means clean reps left in reserve. Slashes separate reps for each set. For holds, stop with several seconds left.</p><p>'+(state.logs?'Mainente-inspired progression. Forecasts assume clean sessions. Live targets hold when prior work is missing. Follow an increase only after confirming both. A new block starts from the latest test. Slow reps repeat, missed reps or lost form reduce work, and worse symptoms pause that movement. Stop any other exercise that provokes symptoms. Every fourth week is lighter. Weeks 13–15 adapt to the previous block for each lift. Reassess in week 16.':'Weekly targets are optional.')+' Never add vest weight and wall depth in the same week.</p><p>Use stable equipment and a safe exit for inversions. Stop if anything hurts. If symptoms worsen the next morning, reduce the load and consult your clinician if they persist.</p>'+(safe?'<p>Return to pulling is on. Open More → Recovery to review your pulling stage.</p>':'')+'</details></section><div class="printonly"></div>'
- const tools=$('#program .syncbar'),launch=$('#program [data-page="plan"] .primary')
+ $('#program').innerHTML='<section data-page="plan"><div class="line"><h2>Your plan</h2><div class="actions"><button id="save" class="btn" aria-label="Save plan">'+ic('bookmark')+'Save<span class="saveword">plan</span></button><button id="print" class="square" title="Print or save PDF" aria-label="Print or save PDF">'+ic('print')+'</button></div></div><div class="meta">'+(state.logs?'16 weeks':'4 weeks')+'<b></b>'+c.days+' days per week<b></b>'+title+'</div><div class="syncbar">'+(state.tests&&accessoryRows(state,w).length?'<button id="accessoryEdit" class="btn">Accessory slots</button>':'')+(state.tests&&movements(state).some(boxDay)?'<button class="btn" id="boxLoads">Box loads</button>':'')+'</div>'+pendingSync()+(state.tests?roadmap(w):phasePanel(block))+'<div class="weeks">'+weeks.map(n=>'<button data-w="'+n+'" class="'+(w===n?'on':'')+'" aria-pressed="'+(w===n)+'">Week '+n+'</button>').join('')+'</div><div id="weekPreview"></div><button class="wide primary" data-use-week="'+w+'">'+(w===state.week?'Train this week':blockStart(w)===activeStart(state)?'Make week '+w+' active':'Return to current training')+'</button><div class="note">'+(state.logs?weekNote(w):'Original four-week plan.')+'</div>'+waveTable(weeks,w)+(state.tests&&movements(state).length?nextAction(w):testBar(w))+'</section><section data-page="train"><div id="sessionHead"></div>'+pathPanel(state,w,days)+'<div id="days">'+days.map((d,i)=>dayHTML(d,i,w)).join('')+'</div><details class="card help"><summary>Progression & recovery '+ic('down')+'</summary><p><b>'+label(c)+'</b></p>'+tgt+'<p>Warm up for five minutes and do two easy practice sets. RIR means clean reps left in reserve. Slashes separate reps for each set. For holds, stop with several seconds left.</p><p>'+(state.logs?'Mainente-inspired progression. Forecasts assume clean sessions. Live targets hold when prior work is missing. Follow an increase only after confirming both. A new block starts from the latest test. Slow reps repeat, missed reps or lost form reduce work, and worse symptoms pause that movement. Stop any other exercise that provokes symptoms. Every fourth week is lighter. Weeks 13–15 adapt to the previous block for each lift. Reassess in week 16.':'Weekly targets are optional.')+' Never add vest weight and wall depth in the same week.</p><p>Use stable equipment and a safe exit for inversions. Stop if anything hurts. If symptoms worsen the next morning, reduce the load and consult your clinician if they persist.</p>'+(safe?'<p>Return to pulling is on. Open More → Recovery to review your pulling stage.</p>':'')+'</details></section><div class="printonly"></div>'
+ const tools=$('#program .syncbar'),launch=$('#program [data-use-week]')
+ if(typeof studio!=='undefined'&&screenName==='plan')$('#weekPreview').innerHTML=studio.planView(state,w,days)
  launch.after(tools);tools.hidden=!tools.childElementCount
  const focus=$('#program .focus')
  if(focus)tools.after(focus)
@@ -216,7 +249,7 @@ function render(){
  if(advice&&advice.querySelector('.eyebrow')?.textContent==='Your next step'&&!advice.querySelector('.caution')){
   $('#program [data-page="plan"] .note').before(advice)
  }
- selectSession(days,w,chooseDay(days,w))
+ if(typeof screenName==='undefined'||screenName!=='plan')selectSession(days,w,chooseDay(days,w))
  paintScreen()
  if($('#accessoryEdit'))$('#accessoryEdit').onclick=editAccessories
  $('#save').onclick=savePlan;if($('#boxLoads'))$('#boxLoads').onclick=boxDialog
@@ -229,10 +262,10 @@ $('#program').addEventListener('click',e=>{
  if(el.dataset.path)return ({elbow:elbowDialog,recovery:recoveryDialog,goals:goalSettings,single:singleDialog,box:boxDialog})[el.dataset.path]()
  if(el.dataset.pending){
  const id=el.dataset.pending
- state.week=parseInt(id);openDays=[0,1,2,3];render()
+ openDays=[0,1,2,3]
  return id.split('-').length===2?logTest(id):feedback(id)
  }
- if(el.dataset.discard){delete state.imported[el.dataset.discard];persist();render();return}
+ if(el.dataset.discard){const next=structuredClone(state);delete next.imported[el.dataset.discard];if(persist(next))render();return}
  if(el.dataset.bench)return logTest(el.dataset.bench)
  if(el.dataset.guide)return guide()
  if(el.dataset.map)return mapView()
@@ -245,13 +278,22 @@ $('#program').addEventListener('click',e=>{
  if(el.dataset.log)return feedback(el.dataset.log)
  if(el.dataset.untick){
   const id=el.dataset.untick
-  if(!state.logs?.[id]&&state.checks[id]){delete state.checks[id];persist();render()}
+  if(!state.logs?.[id]&&state.checks[id]){const checks={...state.checks};delete checks[id];if(persist({...state,checks}))render()}
   return
  }
- if(el.dataset.w){state.week=+el.dataset.w;dayPick=null;openDays=[0];persist();render();window.scrollTo(0,0)}
- if(el.dataset.tick){const id=el.dataset.tick,on=state.checks[id]=!state.checks[id];el.setAttribute('aria-pressed',String(on));el.setAttribute('aria-label',(on?'Untick ':'Complete ')+el.closest('.row').querySelector('.exname').textContent);el.querySelector('.mark').innerHTML=on?ic('check',16):'';el.closest('.row').classList.toggle('done',on);persist()}
+ if(el.dataset.w)return openWeek(+el.dataset.w)
+ if(el.dataset.useWeek){
+  const w=+el.dataset.useWeek
+  if(w!==state.week&&(!state.tests||blockStart(w)===activeStart(state))){
+   if(read(liveKey,null))return toast('Finish or discard the current draft first.')
+   if(!persist({...state,week:w}))return
+   dayPick=null;openDays=[0]
+  }
+  browseWeek=null;navigateTo('train')
+ }
+ if(el.dataset.tick){const id=el.dataset.tick,on=!state.checks[id];if(!persist({...state,checks:{...state.checks,[id]:on}}))return;el.setAttribute('aria-pressed',String(on));el.setAttribute('aria-label',(on?'Untick ':'Complete ')+el.closest('.row').querySelector('.exname').textContent);el.querySelector('.mark').innerHTML=on?ic('check',16):'';el.closest('.row').classList.toggle('done',on)}
 })
-function go(){dayPick=null;openDays=[0];controls();render();persist();navigateTo('train')}
+function go(){dayPick=null;browseWeek=null;openDays=[0];controls();render();navigateTo('train')}
 $('#setup').onsubmit=e=>{e.preventDefault();if(draft.push==='none'&&draft.pull==='none')return
  assessment()}
 function archiveCurrent(source=state){
@@ -266,7 +308,17 @@ function savePlan(){
 }
 function library(){
  show('Saved plans','<p>'+(saved.length?'Open a saved copy to replace the active plan.':'No saved plans yet. Use Save plan on your program to keep a copy.')+'</p>'+saved.map((s,i)=>'<div class="saveditem"><h3>'+esc(s?.title||'Saved plan')+'</h3>'+(s?.state?.c?'<p>'+label(s.state.c)+' · '+s.state.c.days+' days/week</p><div class="actions"><button class="btn" data-open="'+i+'">Open plan</button>':'<p>Invalid saved['+i+'] · Export JSON before deleting.</p><div class="actions">')+'<button class="btn" data-del="'+i+'">Delete</button></div></div>').join(''))
- document.querySelectorAll('[data-open]').forEach(x=>x.onclick=()=>{const copy=JSON.parse(JSON.stringify(saved[x.dataset.open].state));if(!archiveCurrent())return;state=normalizeState(copy);if(!copy.tests)state.legacy=true;draft={...state.c};$('#dialog').close();go()})
+ document.querySelectorAll('[data-open]').forEach(x=>x.onclick=()=>{
+  let copy=normalizeState(structuredClone(saved[x.dataset.open].state))
+  if(!copy.tests)copy.legacy=true
+  if(typeof sessionStore!=='undefined'){
+   copy=sessionStore.protect(state,copy)
+   copy.planId=sessionStore.uid()
+   copy.cycleId=sessionStore.uid()
+  }
+  if(!commitBlock({next:copy,archive:state},true))return
+  draft={...state.c};$('#dialog').close();go()
+ })
  document.querySelectorAll('[data-del]').forEach(x=>x.onclick=()=>{if(x.textContent==='Delete'){x.textContent='Confirm delete';return}const next=saved.filter((_,i)=>i!==+x.dataset.del);if(!write('saved',next))return;saved=next;library()})
 }
 $('#saved').onclick=library;
@@ -280,6 +332,7 @@ function weekNote(w){
 function feedback(id){
  const [w,i,j]=id.split('-').map(Number),day=plan(state,w)[i],x=day.list[j],old=state.logs[id]||state.imported?.[id]||{}
  if(old.stopReason==='Pain'&&!old.actual?.trim())return symptomReport(id,old)
+ if(old.split&&id.includes('-part-'))return show('Split workout','<p>'+esc(old.snapshot.n)+' · '+esc(old.workoutDate)+'</p><p>Recorded · '+esc(old.actual)+'</p>'+symptomDetails(old)+'<p>Complete recovery from Train. Split work stays in your history without progression credit.</p>')
  const ask=(k,label,options)=>'<fieldset class="ask"><legend>'+label+'</legend>'+options.map(([v,t])=>'<label><input type="radio" name="'+k+'" value="'+v+'" required '+((old[k]??'')===v?'checked':'')+'><span>'+t+'</span></label>').join('')+'</fieldset>'
  const yn=[['yes','Yes'],['no','No']]
  const resume=x.paused||old.resumed
@@ -289,10 +342,10 @@ function feedback(id){
  (base?'<p>Optional step-up · Review uses '+esc(dose(base))+(base.kg?' at +'+esc(base.kg)+' kg':'')+'. Log the reps you completed.</p>':'')+
  (x.adjustment||x.checkSetup?'<p class="effortNote">'+esc(x.adjustment?.reason||x.checkSetup)+'</p>':'')+
  '<label>Actual '+(String(x.r).endsWith('s')?'seconds':'reps')+' per set '+(x.minSets?'· required for completion':x.modification==='peak'?'· required to progress':'· optional')+'<input type="text" name="actual" pattern="[0-9, ]+" placeholder="e.g. 4, 4, 3" maxlength="80" value="'+esc(old.actual||'')+'"></label><label>Rep speed compared with last time<select name="speed">'+['New setup','Faster','Similar','Slower'].map(v=>opt(v,v,old.speed)).join('')+'</select></label>'+
- extraFields(old,x,id)+
- (x.minSets?'<label>If you stopped before '+x.s+' sets<select name="stopReason">'+
-  [['','Choose a reason if needed'],['Planned','Planned stop at '+x.minSets+' sets'],['Time','Time'],['Interrupted','Interrupted'],['Fatigue','Fatigue'],['Failed','Failed']].map(([k,v])=>opt(k,v,old.stopReason)).join('')+
-  '</select></label><p class="detail">For a planned stop, enter each set, confirm the setup and record at least 2 RIR on the last set. Choose Yes for completion.</p>':'')+
+ extraFields(old,x,id)+(typeof measureUI!=='undefined'?measureUI.manualFields(old,x,!!state.imported?.[id])+measureUI.setSummary(old):'')+(typeof symptomDetails==='function'?symptomDetails(old):'')+
+ (x.s>1||old.stopReason==='Pain'?'<label>Reason for stopping<select name="stopReason">'+
+  [['','Choose a reason if needed'],['Unknown','Unsure'],...(x.minSets?[['Planned','Planned stop at '+x.minSets+' sets']]:[]),['Time','Time'],['Interrupted','Interrupted'],['Equipment','Equipment unavailable'],['Pain','Stopped for pain'],['Fatigue','Fatigue'],['Failed','Failed']].map(([k,v])=>opt(k,v,old.stopReason)).join('')+
+  '</select></label>'+(x.minSets?'<p class="detail">For a planned stop, enter each set, confirm the setup and record at least 2 RIR on the last set. Choose Yes for completion.</p>':'<p class="detail">Time and interruptions hold the target. Leave skipped sets blank.</p>'):'')+
  (x.model&&((state.effortAdjustments===true&&effortLift(state,x))||x.adjustment||old.shortRest)?'<label class="field"><input type="checkbox" name="shortRest" '+(old.shortRest?'checked':'')+'>Rest cut short</label>':'')+
  '<button type="button" class="btn wide" id="allClean">All clean · Target met, good form, no slowing</button>'+
  ask('complete','Completed the target sets and reps?',yn)+ask('form','Kept the intended form and range?',yn)+ask('slow','Significant slowing or loss of control?',yn)+ask('joints','How were your joints the next morning?',[['','Pending'],['ok','No worse'],['worse','Worse']])+
@@ -300,12 +353,17 @@ function feedback(id){
  if(resume&&!old.resumed)$('#ready').checked=false
  const form=$('#feedback')
  const fields=form.elements
+ if(typeof measureUI!=='undefined')measureUI.manualRows(form,old,x)
  for(const input of form.querySelectorAll('details.sessionDate input,details.stepEdit input')){
   input.oninput=()=>{
    input.closest('details').querySelector('summary').textContent=input.name==='loadStep'?
     'Step · '+input.value+' kg · Edit':'Session · '+input.value+' · Edit date'
   }
  }
+ const originalDate=fields.workoutDate?.value
+ fields.workoutDate?.addEventListener('change',()=>{
+  if(fields.workoutDate.value!==originalDate)fields.joints.value=''
+ })
  const originalRir=fields.firstRir?.value
  const conflicting=old.firstRir&&old.lastRir&&old.firstRir!==old.lastRir
  $('#allClean').onclick=()=>{
@@ -318,7 +376,7 @@ function feedback(id){
   const data=Object.fromEntries(new FormData(form))
   const count=data.actual.trim()?data.actual.trim().split(/[, ]+/).length:resume?1:x.s
   if(fields.stopReason){
-   if(!data.stopReason||data.actual.trim()&&count>=x.s)delete data.stopReason
+   if(!data.stopReason||data.stopReason!=='Pain'&&data.actual.trim()&&count>=x.s)delete data.stopReason
   }else if(count<x.s&&old.stopReason)data.stopReason=old.stopReason
   if(old.setupChanged&&!data.standardSet)data.setupChanged=true
   if(fields.firstRir){
@@ -327,11 +385,14 @@ function feedback(id){
    fields.firstRir.closest('label').firstChild.textContent=single?'One set · first & last RIR':'First-set RIR'
    if(single)data.lastRir=data.firstRir
   }
+  if(typeof measureUI!=='undefined')measureUI.manualCollect(data,form,old,x)
   return feedbackRecord(x,{...data,notes:$('#actual').value},old,resume)
  }
  form.querySelector('[name=actual]').oninput=preview
  function feedbackIssue(a){
-  if(a.joints==='ok'&&a.workoutDate>=localDate())return 'Leave recovery pending until the next morning. Report any worsening symptoms now.'
+  if(a.stopReason==='Pain'&&a.complete==='yes'&&!a.actual?.trim())return 'Enter the completed reps or select No for completion.'
+  if(a.stopReason==='Pain'&&!a.during?.location)return 'Select a joint and the discomfort score during training, or correct the reason for stopping.'
+  if(a.joints&&a.workoutDate>=localDate())return 'Leave recovery pending until a later local day. Record symptoms from today under During training.'
   if(a.stopReason==='Planned'&&(a.complete!=='yes'||!rangeMet(x,a)))return 'A planned stop needs '+x.minSets+' clean sets at the prescribed setup, full rest, normal speed, 2 or more RIR and Yes for completion. Otherwise choose the reason you stopped and mark the target incomplete.'
  }
  function preview(){
@@ -358,7 +419,9 @@ function feedback(id){
  const next=plan({...state,logs:{...state.logs,[id]:a}},w+1)[i].list[j]
  msg+=' Week '+(w+1)+(recovery(w+1)?' deload':'')+' · '+(next.s?dose(next):'Paused')
  }
- if(a.snapshot?.model){const reason=observationReason(a,w);msg+=reason?' Model excluded · '+reason:' First set eligible for learning.'}
+ const measured=state.evidenceVersion===2?measuredSetsIssue(a,true):''
+ if(measured)msg+=' · Hold increases · '+measured
+ if(a.snapshot?.model){const reason=observationReason(a,w)||measured;msg+=reason?' Model excluded · '+reason:' First set eligible for learning.'}
  $('#advice').textContent=msg
  }
  bindExtra(form,preview);preview()
@@ -371,13 +434,19 @@ function feedback(id){
  const actual=a.actual.trim().split(/[, ]+/).map(Number)
  const issue=feedbackIssue(a)
  if(issue){$('#advice').textContent=issue;return}
+ if(a.sets?.some(r=>equipmentIssue(state,x.n,w,r))&&!confirm('This exceeds the active equipment limit. Do not repeat this load. Save as a historical attempt excluded from progression?'))return
+ if(a.sets?.length>40){$('#advice').textContent='Use up to 40 sets.';return}
+ if(a.sets?.some(r=>measuredIssue(x.n,r.setup,false)||r.elapsed!=null&&r.reps>r.elapsed)){$('#advice').textContent='Check the set measurements or elapsed time.';return}
  if(x.slot&&a.actual.trim()&&actual.some(n=>!Number.isInteger(n)||n<0)){$('#advice').textContent='Enter whole reps per set.';return}
  if(x.modification==='peak'&&a.complete==='yes'&&(!a.actual.trim()||a.actualLoad===''||!a.standardSet)){$('#advice').textContent='Enter each set and its load, and confirm the setup. If your work differed, mark the target incomplete.';return}
  if(a.standardSet&&x.model?.kind==='depth'&&a.modelValue===''){$('#advice').textContent='Enter the depth used or remove setup confirmation.';return}
  if(!resume&&a.complete==='yes'&&(a.actual.trim()||x.minSets)&&!rangeMet(x,a)&&(actual.length<x.s||actual.slice(0,x.s).some(r=>r<parseInt(x.r)))){$('#advice').textContent='The logged work is below target. Check your sets or choose No for completion.';return}
+ const corrected=(v,n)=>v&&(v.unusual&&!n?.unusual||v.location&&!n?.location||+v.discomfort>+(n?.discomfort||0))
+ if((old.stopReason==='Pain'&&a.stopReason!=='Pain'||corrected(old.during||old,a.during)||corrected(old.morning,a.morning)||highSymptoms(old)&&!highSymptoms(a)||old.joints==='worse'&&a.joints!=='worse')&&!confirm('Correct this symptom report? Related training may become available again.'))return
  const next=structuredClone(state)
  saveExercise(next,id,a);finish(next)}
  if($('#clearLog'))$('#clearLog').onclick=()=>{
+  if((highSymptoms(old)||old.joints==='worse'||old.location)&&!confirm('Delete this set and its symptom reports? Related training may become available again.'))return
   const next=structuredClone(state)
   delete next.logs[id];delete next.checks[id];finish(next)
  }
@@ -415,21 +484,23 @@ function assessment(from=0,scroll=true){
  (items.length?'<div class="tip"><div><b>One clean set per variation</b><br>Use a recent matching result or test on fresh days. Warm up with two easy sets. Rest 3–5 minutes. Stop before grinding, pain or form loss. Never test to failure.</div></div><p>Use secure, rated equipment. Below 2 clean reps or 4 seconds, go easier or skip.</p>':'')+
  (c.rehab&&c.pull!=='none'?'<p class="caution"><b>Pulling rehab is on.</b> No pulling tests or curls. Open More → Recovery for stage instructions.</p>':'')+
  items.map((t,i)=>{
- const old=from?bench(state,from,t):null,locked=previous.some(x=>x.testKey===t.key&&x.paused)
+ const old=from?bench(state,from,t):null,locked=previous.some(x=>x.testKey===t.key&&x.paused)||!!returnStatus(state,recoveryGroup(t.name)).mode||!!elbowHold(state)&&(elbowHold(state)==='all'||recoveryGroup(t.name)==='pull')
  const v=pending[t.key]||(from===1&&old?old:{})
- return '<section class="testitem" data-index="'+i+'"><div class="eyebrow">'+t.day+' · '+(t.seconds?'Hold':'Reps')+'</div><h3>'+t.name+'</h3><span class="detail">'+(isWeightedPull({n:t.name})?'One test for all pulling days · 5–8 clean reps at a fixed added load':t.setup)+'</span><p>'+testCue(t)+'</p>'+
+ return '<section class="testitem" data-index="'+i+'"><div class="eyebrow">'+t.day+' · '+(t.seconds?'Hold':'Reps')+'</div><h3>'+t.name+'</h3><span class="detail">'+(isWeightedPull({n:t.name})?'One test for all pulling days · 5–8 clean reps at a fixed added load':t.name==='Box HSPU'?esc(boxDescription({c},t,v)):esc(t.setup))+'</span><p>'+testCue(t)+'</p>'+
  (old&&!old.skip?'<p>Previous test · '+old.max+(t.seconds?'s':' reps')+(old.kg!=null?' at +'+old.kg+' kg':'')+' on '+old.date+'</p>':'')+
  (locked?'<p>Paused after joint symptoms. Leave this out until cleared.</p>':'')+
  '<div class="testfields"><label>Clean '+(t.seconds?'seconds':'reps')+'<input name="max" type="number" inputmode="numeric" min="'+(isWeightedPull({n:t.name})?5:t.seconds?4:2)+'" max="'+(isWeightedPull({n:t.name})?8:t.seconds?600:100)+'" step="1" value="'+esc(v.max||'')+'" required></label>'+
  (boxDay(t)?vestField(v.vest??boxVest(c,t,old),40):'')+
  gripField(t,v.grip||old?.grip)+(t.weighted?'<label>Added kg<input name="kg" type="number" min=".25" max="200" step=".25" value="'+esc(v.kg||'')+'" required></label>':'')+
  '<label>Test date<input name="date" type="date" max="'+today+'" value="'+esc(v.date||today)+'" required></label></div>'+
+ (typeof measureUI!=='undefined'?measureUI.testFields(from?state:{c},t,from||1,old,v):'')+
  (old&&!old.skip&&!locked&&from>1?'<label class="field"><input name="keep" type="checkbox" '+(v.keep?'checked':'')+'>Keep previous result and progression</label>':'')+
  '<label class="field"><input name="skip" type="checkbox" '+(locked||v.skip?'checked ':'')+(locked?'disabled':'')+'>Skip this variation</label><div class="result" aria-live="polite"></div></section>'
  }).join('')+
  (items.length?'<details class="path"><summary>How the targets are calculated '+ic('down')+'</summary><p>For weighted chin-ups and pull-ups, estimated total maximum = (bodyweight + added kg) × (1 + reps / 30). Block one uses 80% for volume, 70% for light work and 85% for strength. Later blocks shift toward heavier, shorter sets only after review. Subtract bodyweight and round to your available increment. Use assistance when needed. Box HSPUs use 5–8 for volume and 3–5 for strength, leaving two reps in reserve. Other movements start with half your clean result, rounded down. Holds build toward 60%. For two clean reps, train singles. For three, earn doubles after two successful sessions. Sets follow a conservative template, with fewer sets when reps per set rise.</p><p>These are planner rules inspired by Mainente. Accessory ranges stay fixed. Planned increases assume clean form and recovery. Every fourth week cuts sets before a fresh test.</p></details>':'')+
  '<p class="detail">Unfinished tests stay in this browser. '+(!from&&(hasWork()||state.tests)?'Your existing plan will be archived.':'')+'</p><button class="primary wide">'+(from?'Apply tests from week '+from:'Generate plan')+'</button></form>'
  const form=$('#assessment')
+ if(typeof studio!=='undefined')studio.baseline(form,from)
  function update(){
  const results={}
  form.querySelectorAll('.testitem').forEach((el,i)=>{
@@ -442,6 +513,11 @@ function assessment(from=0,scroll=true){
  if(boxDay(t)){a.vest=+get('vest').value;a.bw=c.kg}
  if(get('grip'))a.grip=get('grip').value
  if(t.weighted){a.kg=+get('kg').value;a.bw=from?bodyAt(state,from):c.kg}
+ if(t.name==='Weighted dip')a.dipSetup=c.dipSetup
+ if(typeof measureUI!=='undefined'){
+  el.querySelectorAll('.testMeasure input,.testMeasure select').forEach(x=>x.disabled=skip||keep)
+  measureUI.readTest(el,t,a)
+ }
  const box=el.querySelector('.result')
  if(keep)box.textContent='Continuing from the previous test'
  else if(skip)box.textContent='Excluded from this cycle'
@@ -467,27 +543,41 @@ function assessment(from=0,scroll=true){
  }
  form.oninput=update;update()
  if(!state.tests&&!hasWork()){$('#cancelTest').hidden=true;if(items.length)baselineSteps(form,items,update)}
- $('#cancelTest').onclick=()=>{render()}
+ $('#cancelTest').onclick=()=>{if(typeof studio!=='undefined')studio.closeAssessment();render()}
  form.onsubmit=e=>{
  e.preventDefault()
+ if(typeof studio!=='undefined'&&!studio.requireSetup())return
  const results=update()
  for(const t of items){
   const r=results[t.key]
   if(!r||r.skip||r.keep)continue
-  if(boxDay(t)&&!vestAllowed({c},r.vest)){toast('Set a sufficient vest limit or fixed vest in Training details.');return}
+  if(typeof measureUI!=='undefined'){
+   const issue=measureUI.issue({c},t,r)
+   if(issue){
+    const index=items.indexOf(t)
+    form.resumeStep?.(index+1)
+    const details=form.querySelector('[data-index="'+index+'"] .testMeasure')
+    if(details)details.open=true
+    return saveProblem(t.name+' · '+issue)
+   }
+  }
+  if(t.name==='Weighted dip'&&!dipAllowed({c,evidenceVersion:2},1,r.kg,r.bw))return saveProblem('Enter the bar setup and a verified dip station limit in Training details.')
+  if(boxDay(t)&&!vestAllowed({c,evidenceVersion:2},r.vest)){toast('Set a sufficient vest limit or fixed vest in Training details.');return}
   if(isWeightedPull({n:t.name})&&(!c.stationKg||r.kg+c.kg>c.stationKg||!r.grip)){toast('Verify station capacity in Training details and select the tested grip.');return}
  }
  if(items.length&&Object.values(results).every(t=>t.skip)){toast('Choose an easier variation to test first.');return}
  if(from){
  if(hasWork(from)){toast('Choose a block without logged sessions.');return}
- state.tests[from]={...state.tests[from],...Object.fromEntries(Object.entries(results).filter(([,v])=>!v.keep))};state.week=from;draft={...c}
+ const tests={...state.tests,[from]:{...state.tests[from],...Object.fromEntries(Object.entries(results).filter(([,v])=>!v.keep))}}
+ if(!persist({...state,tests,week:from}))return
+ draft={...c}
  }else{
- if(!archiveCurrent())return
  const enableEffort=state.effortAdjustments!==false
- state=normalizeState({c,...carryLearningPreferences(state),...carryModels(state),...carryRecovery(state),singles:state.singles,boxSetup:state.boxSetup,week:1,checks:{},logs:{},tests:{1:results}})
- if(effortGoals(c))state.effortAdjustments=enableEffort
+ const next=normalizeState({c,...carryLearningPreferences(state),...carryModels(state),...carryRecovery(state),singles:state.singles,boxSetup:state.boxSetup,week:1,checks:{},logs:{},tests:{1:results}})
+ if(effortGoals(c))next.effortAdjustments=enableEffort
+ if(!commitBlock({next,archive:state},true))return
  }
- write(storage,{});go();toast('Program updated from your tests')
+ write(storage,{});panel.replaceChildren();go();if(typeof studio!=='undefined')studio.finish();toast('Program updated from your tests')
  }
  if(scroll){screenName='train';history.replaceState(null,'','#train');window.scrollTo(0,0)}
  paintScreen()
@@ -521,7 +611,7 @@ function readinessBar(w,i,d){
  const current=state.readiness?.[id]||'normal'
  if(locked&&current==='normal')return ''
  const available=budgetAvailable(state,w,i,d)
- const heading=current!=='normal'?'Readiness · '+(current==='rest'?'Rest':'Light'):available?'Time and readiness':'Not feeling 100%?'
+ const heading=current!=='normal'?'Readiness · '+(current==='rest'?'Rest':'Light'):'Readiness · As planned'
  const budget=available?'<label class="readiness">Time available<select data-budget="'+id+'">'+[0,30,45,60].map(n=>opt(n,n?n+' min':'No limit',d.budget?.limit||0)).join('')+'</select></label>'+
   '<p class="detail">Only optional exercises can be removed. Main work and rest stay the same.</p>':''
  return '<details class="readyChoice" '+(current!=='normal'||d.budget?'open':'')+'><summary>'+heading+'</summary>'+budget+
@@ -540,15 +630,20 @@ $('#program').addEventListener('change',e=>{
   else readiness[key]=e.target.value
   next={...state,readiness}
  }
- if(!next||!persist(next))toast('Could not update this session. Check the plan and device storage.')
+ if(!next||!persist(next)){toast('Could not update this session. Check the plan and device storage.');return}
  render()
  const field=$('#program [data-'+(budget?'budget':'ready')+'="'+key+'"]')
  if(field){field.closest('details').open=true;field.focus({preventScroll:true})}
 })
 $('#guide').onclick=guide
-initNavigation();controls();render()
+initNavigation()
+if(typeof studio!=='undefined')studio.init()
+controls();render()
+if(typeof studio!=='undefined')studio.restore()
 
 function extraFields(a,x,id){
+ const am=a.morning||{}
+ if(a.during)a={...a,...a.during,workoutDate:a.workoutDate}
  const options=(values,current)=>values.map(v=>opt(v,v,current)).join('')
  const step=x.slot&&lastIncrement(state,x)
  const model=a.snapshot?.model||x.model
@@ -562,16 +657,19 @@ function extraFields(a,x,id){
  const increment=a.loadStep||step||1
  const stepInput='<label>Load increment (kg)<input type="number" step=".25" min=".25" max="10" name="loadStep" required value="'+esc(increment)+'"></label>'
  const stepField='<details class="stepEdit"><summary>Step · '+esc(increment)+' kg · Edit</summary>'+stepInput+'</details>'
- const load=implementLoad(x)&&!(+(a.actualLoad??x.loadKg)>0)?'':a.actualLoad??(model?.kind!=='depth'?model?.next:undefined)??x.loadKg??(x.modification==='peak'?loadOn(x):'')
+ const load=a.needsReview||a.loggedAt?(a.actualLoad??''):implementLoad(x)&&!(+(a.actualLoad??x.loadKg)>0)?'':a.actualLoad??(model?.kind!=='depth'?model?.next:undefined)??x.loadKg??loadOn(x)??''
  return (x.rehab||x.returning||x.paused||a.resumed?'<label>Support used<input maxlength="100" name="supportUsed" placeholder="Foot position, assistance or cable setting" value="'+esc(a.supportUsed||'')+'"></label>':'')+dateField+calibrationFields(a,x)+(x.slot?'<p>Log all sets at the same weight. '+(implementLoad(x)?'Enter the weight used.':'Use 0 for bodyweight.')+' Reach the rep ceiling on every set with the prescribed reserve and normal recovery to add one step.</p>'+stepField:'')+'<div class="testfields"><label>Last set RIR<select name="lastRir"><option value="">Unknown</option>'+options(['0','1','2','3','4','5+'],a.lastRir)+'</select></label>'+(model?.kind==='depth'?'':'<label>Actual '+(x.slot?'load':model?'first-set added weight':'added weight')+' (kg)<input name="actualLoad" type="number" step=".01" '+(implementLoad(x)?'required min=".01" placeholder="Set weight"':'min="0"')+' max="300" value="'+esc(load)+'"></label>')+'</div>'+
  '<label>Where did it get difficult?<select name="sticking"><option value="">No sticking point</option>'+options(stickingOptions(x),a.sticking)+'</select></label>'+
- '<label>Joint discomfort during or after training<select name="location"><option value="">None reported</option>'+options(['Shoulder','Elbow','Wrist','Other'],a.location)+'</select></label><label class="field"><input type="checkbox" name="unusual" '+(a.unusual?'checked':'')+'>New sharp or unusual symptoms · pause related work</label>'+
- '<div id="painFields" class="testfields"><label>Side<select name="side">'+options(['Unspecified','Left','Right','Both'],a.side)+'</select></label><label>Discomfort 0–10<input name="discomfort" type="number" min="0" max="10" step="1" required value="'+esc(a.discomfort??'')+'"></label></div>'
+ '<label>During training · Joint discomfort<select name="location"><option value="">None reported</option>'+options(['Shoulder','Elbow','Wrist','Other'],a.location)+'</select></label><label class="field"><input type="checkbox" name="unusual" '+(a.unusual?'checked':'')+'>New sharp or unusual symptoms · pause related work</label>'+
+ '<div id="painFields" class="testfields"><label>Side<select name="side">'+options(['Unspecified','Left','Right','Both'],a.side)+'</select></label><label>Discomfort 0–10<input name="discomfort" type="number" min="0" max="10" step="1" required value="'+esc(a.discomfort??'')+'"></label></div>'+
+ '<fieldset id="morningFields" hidden disabled><legend>Next morning · Separate report</legend><label>Joint<select required name="amLocation"><option value="">Select a joint</option>'+options(['Shoulder','Elbow','Wrist','Other'],am.location)+'</select></label><div class="testfields"><label>Side<select name="amSide">'+options(['Unspecified','Left','Right','Both'],am.side)+'</select></label><label>Discomfort 0–10<input name="amDiscomfort" type="number" min="0" max="10" required value="'+esc(am.discomfort??'')+'"></label></div><label class="field"><input type="checkbox" name="amUnusual" '+(am.unusual?'checked':'')+'>Sharp or unusual</label></fieldset>'
 }
 function bindExtra(form,preview){
  function change(){
   const worse=form.querySelector('[name=joints]:checked')?.value==='worse',area=form.elements.location
-  area.required=worse||form.elements.unusual.checked
+  area.required=form.elements.unusual.checked
+  const morning=$('#morningFields')
+  if(morning)morning.disabled=morning.hidden=!worse
   const fields=$('#painFields')
   fields.hidden=!area.value
   fields.querySelectorAll('input,select').forEach(el=>el.disabled=fields.hidden)
@@ -586,7 +684,7 @@ function gripField(t,value){
 }
 
 function editAccessories(){
- const s=state,start=Math.max(activeStart(s),s.week)
+ const s=structuredClone(state),start=Math.max(activeStart(s),s.week)
  function draw(week){
   const rows=accessoryRows(s,week)
   const groups=Object.entries(accessorySlots).map(([slot,group])=>{
@@ -607,7 +705,8 @@ function editAccessories(){
   form.onsubmit=e=>{
    e.preventDefault()
    rows.forEach((r,i)=>setAccessory(s,r,+form.elements['pick'+i].value))
-   persist();$('#dialog').close();render()
+   if(!persist(s))return
+   $('#dialog').close();render()
    toast('Accessory slots saved')
   }
  }
@@ -620,7 +719,7 @@ function calibrationFields(a,x){
  const depth=m.kind==='depth'
  return '<section class="brief"><strong>First set · performance model</strong><p>'+esc(m.summary)+'</p><details class="cue"><summary>How to log the setup</summary>For a harder setup, record every set and confirm the measurement. '+(depth?'Check the distance below.':'Check added weight. Use 0 for bodyweight.')+'</details><label>First-set RIR<select name="firstRir"><option value="">Unknown</option>'+['0','1','2','3','4','5+'].map(n=>opt(n,n,a.firstRir||(a.actual?.trim().match(/^\d+$/)?a.lastRir:''))).join('')+'</select></label>'+
  '<label class="field"><input type="checkbox" name="cleanFirst" '+(a.cleanFirst?'checked':'')+'>If later sets slowed, my first set still had normal speed and clean form.</label>'+
- (depth?'<label>Actual '+(m.partial?'head target':'deficit')+' (cm)<input type="number" min="0" max="60" step=".25" name="modelValue" value="'+esc(a.modelValue??Math.abs(m.next))+'"></label>':'')+
+ (depth?'<label>Actual '+(m.partial?'head target':'deficit')+' (cm)<input type="number" min="0" max="60" step=".25" name="modelValue" value="'+esc(a.modelValue??(a.needsReview||a.loggedAt?'':Math.abs(m.next)))+'"></label>':'')+
  '<label class="field"><input type="checkbox" name="standardSet" '+(a.standardSet?'checked':'')+'>Same setup, grip and support as tested. No extra assistance or other difficulty change.</label></section>'
 }
 
@@ -638,6 +737,9 @@ function baselineSteps(form,items,update){
  let page=0
  function draw(index){
   page=index
+  form.dataset.step=String(index)
+  if($('#baselineActions'))$('#baselineActions').hidden=!!index
+  if(typeof studio!=='undefined')studio.saveDraft(form)
   const final=index===tests.length+1
   const label=final?'3 of 3 · Review':index?'2 of 3 · Test '+index+' of '+tests.length:'1 of 3 · Get ready'
   header.textContent=label
@@ -651,15 +753,35 @@ function baselineSteps(form,items,update){
   review.hidden=!final
   if(final){
    const results=update()
-   review.innerHTML=items.map(t=>'<p><b>'+esc(t.name)+'</b><br>'+esc(resultLabel(t,results[t.key]))+'</p>').join('')
+   review.innerHTML=items.map((t,i)=>{
+    const a=results[t.key],issue=a.skip?'':testEvidenceIssue(t,a)
+    const setup=t.name==='Box HSPU'?boxDescription({c:draft},t,a):typeof measureUI==='undefined'?'':measureUI.brief(t.name,a.setupValues)
+    const label=a.skip?'Skipped':resultLabel(t,a)+' · '+a.date
+    return '<button type="button" class="noteLink" data-review-test="'+i+'"><span><small>'+esc(label)+'</small><b>'+esc(t.name)+'</b>'+
+     (!a.skip&&setup?'<span>'+esc(setup)+'</span>':'')+
+     (issue?'<span class="reviewWarning">Setup unverified · Check before progressing</span>':'')+
+     '</span><span>Edit '+ic('next',16)+'</span></button>'
+   }).join('')
+   for(const link of review.querySelectorAll('[data-review-test]'))link.onclick=()=>{
+    const i=+link.dataset.reviewTest
+    draw(i+1)
+    const details=tests[i].querySelector('.testMeasure')
+    if(details&&testEvidenceIssue(items[i],results[items[i].key]))details.open=true
+    tests[i].querySelector('input:not(:disabled)')?.focus({preventScroll:true})
+   }
   }
   if(index)form.scrollIntoView({block:'start'})
  }
  back.onclick=()=>draw(page-1)
  next.onclick=()=>{
+  if(!page&&typeof studio!=='undefined'&&!studio.requireSetup())return
   update()
   const invalid=tests[page-1]?.querySelector(':invalid')
-  if(invalid)return invalid.reportValidity()
+  if(invalid){
+   const details=invalid.closest('details')
+   if(details)details.open=true
+   return invalid.reportValidity()
+  }
   draw(page+1)
  }
  form.addEventListener('submit',e=>{
@@ -669,5 +791,6 @@ function baselineSteps(form,items,update){
   const i=tests.indexOf(e.target.closest('.testitem'))
   if(i>=0&&i!==page-1)draw(i+1)
  },true)
+ form.resumeStep=n=>draw(Math.max(0,Math.min(+n||0,tests.length+1)))
  draw(0)
 }

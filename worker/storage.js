@@ -13,14 +13,18 @@ function projectPlan(doc){
   const day=id.split('-').slice(0,2).join('-'), log=logs[id]
   const session=sessions[day]??={}
   ;(session.entries??={})[id]={checked:!!a.checks?.[id],movement:log?.snapshot?.n}
-  if(log)recovery[id]={movement:log.snapshot?.n,joints:log.joints||'pending',speed:log.speed,form:log.form,slow:log.slow,location:log.location,side:log.side,discomfort:log.discomfort,lastRir:log.lastRir,sticking:log.sticking}
+  if(log)recovery[id]={movement:log.snapshot?.n,joints:log.joints||'pending',speed:log.speed,form:log.form,slow:log.slow,location:log.location,side:log.side,discomfort:log.discomfort,lastRir:log.lastRir,sticking:log.sticking,during:log.during,morning:log.morning}
  }
  for(const [w,block] of Object.entries(blocks)){
   block.decisions=Object.values(a.choices||{}).filter(r=>r.from>=+w&&r.from<+w+4)
   block.interventions=(a.interventions||[]).filter(r=>r.from>=+w&&r.from<+w+4)
  }
  const measurements={...a.measurements}
- for(const [w,kg] of Object.entries(a.weighIns||{}))measurements[w]={kg,...measurements[w]}
+ for(const [w,kg] of Object.entries(a.weighIns||{}))measurements[w]={kg,...measurements[w],programmingKg:kg,effective:a.weighDates?.[w]}
+ for(const visit of Array.isArray(a.endedVisits)?a.endedVisits:[]){
+  const session=sessions[visit.week+'-'+visit.day]??={}
+  ;(session.visits??=[]).push(visit)
+ }
  const cycles={active:{week:a.week,push:a.c?.push,pull:a.c?.pull}}
  doc.saved.forEach(({title,state},i)=>cycles[i]={title,week:state.week,push:state.c?.push,pull:state.c?.pull})
  return {athlete_profile:{current:a.c||{}},training_cycles:cycles,training_blocks:blocks,

@@ -1,0 +1,66 @@
+{
+  "format": "Setform 1",
+  "v": 1,
+  "saved": [],
+  "active": {
+    "c": {
+      "push": "wall",
+      "pull": "pullup",
+      "p": 2,
+      "q": 3,
+      "days": 3,
+      "rehab": false,
+      "side": true,
+      "arms": true,
+      "rings": true,
+      "kg": 90,
+      "target": 75,
+      "block": 12,
+      "shallow": 11,
+      "deep": 22,
+      "load": 0,
+      "vest": 0,
+      "volumeVest": 0,
+      "vestLimit": 15,
+      "vestStep": 2.5,
+      "kgPerRep": 2.5,
+      "returnStep": 0,
+      "increment": 2.5,
+      "stationKg": 220
+    },
+    "week": 1,
+    "logs": {},
+    "checks": {},
+    "tests": {
+      "1": {
+        "Wall HSPU partials • 12 cm head target · Hands on floor": {
+          "max": 5,
+          "date": "2026-08-03",
+          "depth": 12
+        },
+        "Weighted pull-up • benchmark": {
+          "max": 6,
+          "date": "2026-08-03",
+          "kg": 30,
+          "grip": "Overhand fixed bar",
+          "bw": 90
+        },
+        "Box HSPU • 11 cm deficit": {
+          "max": 9,
+          "date": "2026-08-03",
+          "vest": 0,
+          "bw": 90
+        },
+        "Box HSPU • 22 cm deficit · Start at bodyweight": {
+          "max": 6,
+          "date": "2026-08-03",
+          "vest": 0,
+          "bw": 90
+        }
+      }
+    },
+    "reviews": {},
+    "modelSettings": {},
+    "v": 1
+  }
+}
