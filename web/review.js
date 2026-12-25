@@ -1,12 +1,31 @@
+function effortReview(s,start){
+ if(!s.tests||(!s.effortAdjustments&&!s.timeBudgets&&!Object.values(s.logs||{}).some(a=>a.snapshot?.adjustment)))return ''
+ const rows=[]
+ for(let w=start;w<start+3;w++)for(const [i,d] of plan(s,w).entries()){
+  const where='W'+w+' · Day '+(i+1)
+  for(const x of d.list){
+   const change=x.adjustment
+   if(!change)continue
+   const a=s.logs?.[x.id],kg=change.kind==='load'
+   const prior=kg?'+'+change.kg+' kg':change.base
+   const now=kg?'+'+loadOn(x)+' kg':dose(x)
+   const result=a?.complete==='yes'&&rangeMet(x,a)?'Stopped at '+x.minSets+' sets as planned.':a?.actual?'Logged '+a.actual+' reps.':a?'Logged.':'Planned.'
+   rows.push('<p><b>'+where+' · '+esc(x.n)+'</b><br>'+esc(prior)+' → '+esc(now)+' · '+esc(result)+'<br>'+esc(change.reason)+'</p>')
+  }
+  if(d.budget)rows.push('<p><b>'+where+' · Time available</b><br>'+esc(budgetNote(d))+'</p>')
+ }
+ return rows.length?'<details class="brief"><summary>Plan adjustments ('+rows.length+')</summary>'+rows.join('')+'</details>':''
+}
 function trainingReview(start=blockStart(state.week)){
  const s=state,rows=blockStats(s,start),sum=k=>rows.reduce((n,r)=>n+r[k],0)
  const stats=[['Logs',sum('count')],['Clean',sum('progress')],['Pending',sum('pending')],['Paused',sum('pause')]]
  const notes=[]
  if(sum('pause'))notes.push('Symptoms triggered a pause. Check the affected exercise and its latest recovery feedback before adding load.')
  if(sum('pending'))notes.push('Finish the outstanding morning checks before progressing.')
+ if(sum('hold'))notes.push(sum('hold')+' held. Incomplete work or an optional attempt can keep a target steady.')
  if(sum('reduce')||sum('repeat'))notes.push(sum('reduce')+' reduced and '+sum('repeat')+' repeat decisions. Review the sets that slowed down or lost range.')
  if(!sum('count'))notes.push('Log your main exercises to compare weeks. Planned sets and unreviewed imports are excluded.')
- else if(!notes.length)notes.push('Logged work met the targets with normal recovery. Follow the next planned step when ready.')
+ else if(!notes.length&&sum('progress')===sum('count'))notes.push('Logged work met the targets with normal recovery. Follow the next planned step when ready.')
  const report=s.tests?movements(s,start).map(t=>movementReport(s,t,start)).join(''):''
  const total=sum('count'),clean=sum('progress'),pct=total?Math.round(100*clean/total):0
  const prev=start>1?blockStats(s,start-4).reduce((n,r)=>n+r.count,0):0
@@ -16,7 +35,7 @@ function trainingReview(start=blockStart(state.week)){
  const next=firstPending?'<button id="reviewPending" class="btn wide">Finish W'+parseInt(firstPending)+' morning check</button>':''
  const timeline='<div class="trend">'+rows.map(r=>'<div><b>W'+r.w+'</b><span><i style="width:'+100*r.progress/Math.max(1,r.count)+'%"></i></span><small>'+(r.count?r.progress+' / '+r.count:'No logs')+'</small></div>').join('')+'</div>'
  const measure=s.measurements?.[s.week]||{}
- show('Training review','<div class="reviewPane"><label>Four-week block<select id="reviewRange">'+[1,5,9,13].map(w=>opt(w,'Weeks '+w+'–'+(w+3),start)).join('')+'</select></label>'+banner+'<div class="metrics">'+stats.map(([k,v])=>'<div><b>'+v+'</b>'+k+'</div>').join('')+'</div><div class="tip">'+notes.map(esc).join('<br>')+'</div>'+next+'<h3>Clean work by week</h3>'+timeline+'<p class="detail">Clean means the target, technique, speed and recovery checks passed. Pending checks are included in the total.</p>'+coachPanel(s,start)+'<h3>Movement breakdown</h3>'+(report||'<p>Add your baseline tests for a movement review.</p>')+'<details class="path"><summary>How block decisions work</summary><p>Two clean weeks allow a volume build. Three unchanged comparable tests with clean work shift the focus to capacity. Adjustments in two loading weeks lead to easier conditioning. A form break or missed target reduces the dose. Missing evidence holds progression. Unresolved symptoms pause the movement. The block review applies these decisions.</p></details></div>'+
+ show('Training review','<div class="reviewPane"><label>Four-week block<select id="reviewRange">'+[1,5,9,13].map(w=>opt(w,'Weeks '+w+'–'+(w+3),start)).join('')+'</select></label>'+banner+'<div class="metrics">'+stats.map(([k,v])=>'<div><b>'+v+'</b>'+k+'</div>').join('')+'</div><div class="tip">'+notes.map(esc).join('<br>')+'</div>'+next+effortReview(s,start)+'<h3>Clean work by week</h3>'+timeline+'<p class="detail">Clean means the target, technique, speed and recovery checks passed. Pending checks are included in the total.</p>'+coachPanel(s,start)+'<h3>Movement breakdown</h3>'+(report||'<p>Add your baseline tests for a movement review.</p>')+'<details class="path"><summary>How block decisions work</summary><p>Two clean weeks allow a volume build. Three unchanged comparable tests with clean work shift the focus to capacity. Adjustments in two loading weeks lead to easier conditioning. A form break or missed target reduces the dose. Missing evidence holds progression. Unresolved symptoms pause the movement. The block review applies these decisions.</p></details></div>'+
  '<h3>Measurements</h3>'+Object.entries(s.measurements||{}).map(([w,m])=>'<p>W'+esc(w)+' · '+esc(m.kg)+' kg'+(m.arm?' · Arm '+esc(m.arm)+' cm':'')+(m.waist?' · Waist '+esc(m.waist)+' cm':'')+'</p>').join('')+
  '<form id="measure"><p>Record week '+s.week+' without changing your training loads. Use the planner’s weigh-in to adjust loads.</p><div class="testfields">'+[['kg','Weight (kg)',30,250],['arm','Arm (cm)',10,80],['waist','Waist (cm)',30,220]].map(([k,l,min,max])=>'<label>'+l+'<input type="number" step=".1" min="'+min+'" max="'+max+'" name="'+k+'" '+(k==='kg'?'required':'')+' value="'+esc(measure[k]??(k==='kg'?bodyAt(s,s.week):''))+'"></label>').join('')+'</div><button class="btn wide">Save measurements</button></form>')
  bindCoach(start)
@@ -41,7 +60,7 @@ function movementReport(s,t,start){
   for(const d of sessionWeek(s,w))for(const x of d.list){
    if(x.key!==t.key||x.replaced||!x.s)continue
    const reps=parseInt(x.r)
-   if(Number.isFinite(reps))target+=x.s*reps
+   if(Number.isFinite(reps))target+=targetSets(x,s.logs?.[x.id])*reps
   }
   for(const {a} of entries){
    if(!a.actual?.trim())continue
@@ -52,7 +71,7 @@ function movementReport(s,t,start){
  const max=Math.max(1,...bars.flatMap(r=>[r.target,r.actual]))
  const graph='<div class="repLegend"><span>Target</span><span>Logged '+unit+'</span></div><div class="repBars">'+bars.map(r=>'<div><strong>W'+r.w+'</strong><div><i style="width:'+r.target*100/max+'%"></i><i style="width:'+r.actual*100/max+'%"></i></div><small>'+(r.target||'—')+' / '+(r.known?r.actual+(r.partial?'*':''):'—')+'</small></div>').join('')+'</div>'
  let call=e.pause?'Pause':e.pending?'Review recovery':e.failed?'Reduce':e.slow?'Repeat':e.good?'Ready to build':'Gather evidence'
- let why=e.pause||e.pending||e.failed||e.slow?e.msg:e.good?'Two clean weeks recorded. Confirm the next step at block review.':'Log two clean weeks with steady speed and normal recovery.'
+ let why=e.good?'Two clean weeks recorded. Confirm the next step at block review.':e.msg
  if(start===9||start===13&&!history.length){
   const route=fourthRule(s,t)
   call=(s.reviews?.[13]?'Block 4 · ':'Provisional · ')+route.action;why=route.reason

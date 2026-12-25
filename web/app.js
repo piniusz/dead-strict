@@ -94,11 +94,23 @@ function details(profile=false){
  const rehabStages='<div class="group" id="recovery"><label for="returnStep">Current rehab stage</label><select id="returnStep">'+returnLabels.map((v,i)=>opt(i,v,d.returnStep)).join('')+'</select></div>'
  const check=(k,t)=>'<label class="field"><input type="checkbox" id="'+k+'" '+(d[k]?'checked':'')+'>'+t+'</label>'
  let wall=['wall','ninety'].includes(d.push),loaded=['pullup','chin'].includes(d.pull)
+ const activeStation=state.tests&&loaded&&d.pull===state.c.pull
  show(profile?'Training profile':'Training details','<form id="extras"><p>Choose a variation to test. The result determines your working sets.</p>'+select('push','p')+(d.pull!=='none'?check('rehab','Return to pulling')+'<p>Replaces regular pulls and curls. Choose a stage within your rehab limits. Turn off when ready for regular training.</p>'+rehabStages+'<div id="levels">'+select('pull','q')+'</div>':'')+'<h3>Accessories</h3>'+check('side','Side delts')+check('arms','Direct arm work')+(d.push!=='none'?check('rings','Chest push-up slot'):'')+'<div class="group"><h3>Measurements</h3>'+num('kg','Bodyweight (kg)',30,250,.1)+(loaded?num('target','Target added weight (% of bodyweight)',1,200,1)+num('increment','Smallest load increment (kg)',.25,10,.25)+num('stationKg','Verified combined station limit (kg) · 0 if unknown',0,600,.25):'')+(wall?num('block','Wall head target (cm)')+num('shallow','Volume box deficit (cm)')+num('deep','Strength box deficit (cm)')+num('volumeVest','Volume test vest (kg)',0,40,.25)+num('vest','Strength test vest (kg)',0,40,.25)+num('vestLimit','Vest limit (kg)',0,40,.25)+check('fixedVest','Fixed vest · Only use tested vest loads'):'')+'</div><p>Home setup · Wall, handles, box, rings, cable, dumbbell and a rated pull-up or dip station as needed.</p><button class="primary wide">Apply settings</button></form>')
+ if(activeStation)$('#stationKg').closest('.group').insertAdjacentHTML('beforeend',
+  '<p class="detail">Active station limit · '+(state.c.stationKg?esc(state.c.stationKg)+' kg':'Unverified')+'. A lower limit also applies to open workouts. For a higher active limit, use More → Goal settings.</p>')
  if($('#rehab')){const toggle=()=>{$('#levels').hidden=$('#rehab').checked;$('#recovery').hidden=!$('#rehab').checked};$('#rehab').onchange=toggle;toggle()}
  $('#extras').onsubmit=e=>{e.preventDefault();if(wall&&+$('#deep').value<+$('#shallow').value){$('#deep').setCustomValidity('Use a depth at least as large as the volume deficit.');$('#deep').reportValidity();$('#deep').oninput=$('#shallow').oninput=()=>$('#deep').setCustomValidity('');return}
+ const lower=activeStation&&+$('#stationKg').value<state.c.stationKg
+ if(lower&&!persist({...state,c:{...state.c,stationKg:+$('#stationKg').value}})){
+  $('#stationKg').setCustomValidity('Could not save this limit. Check storage before training.')
+  $('#stationKg').reportValidity()
+  $('#stationKg').oninput=()=>$('#stationKg').setCustomValidity('')
+  return
+ }
  for(let el of e.target.querySelectorAll('input,select'))d[el.id]=el.type==='checkbox'?el.checked:+el.value
- $('#dialog').close();controls();toast('Settings applied. Review your baseline tests.')}
+ $('#dialog').close();controls()
+ if(lower)render()
+ toast(lower?'Updated the active station limit. Other changes apply to your next baseline.':'Settings applied. Review your baseline tests.')}
 }
 $('#profile').onclick=()=>details(true);$('#details').onclick=()=>details();$('#goals').onclick=e=>{if(e.target.closest('[data-edit]'))details()}
 function sessionCue(d,print){
@@ -162,7 +174,7 @@ function dayHTML(d,i,w,print=false){
  const rows=d.list.concat(d.practice||[]).map((x,j)=>{
   if(x.replaced||x.optionalOff)return ''
   const id=[w,i,j].join('-'),done=!!state.checks[id],entry=state.logs?.[id]
-  const reps=(x.s&&!String(x.r).includes('/')?x.s+' × ':'')+x.r,rest=x.rest?x.rest+' min':'–'
+  const reps=x.s&&!String(x.r).includes('/')?dose(x):x.r,rest=x.rest?x.rest+' min':'–'
   const setup=x.n==='Box HSPU'&&x.boxSetup?'<span class="detail">'+esc(x.boxSetup)+'</span>':''
   if(print)return '<div class="row"><div><b class="exname">'+esc(x.n)+'</b><span class="detail">'+esc(x.note)+'</span>'+setup+sessionBasis(x,true)+'</div><div class="dose">'+esc(reps)+'</div><div>'+x.rir+'</div><div>'+rest+'</div></div>'
   const locked=j>=d.list.length||previewing(state,w)||x.untested||state.readiness?.[w+'-'+i]==='rest'
@@ -182,11 +194,11 @@ function dayHTML(d,i,w,print=false){
   return '<div class="row liftRow'+(done?' done':'')+'">'+circle+
    '<div class="liftBody"><b class="exname">'+esc(x.n)+'</b>'+
    '<div class="prescription"><span class="dose">'+esc(reps)+'</span>'+target.labels.map(v=>'<span class="loadTarget">'+esc(v)+'</span>').join('')+'</div>'+
-   (detail?'<span class="detail">'+esc(detail)+'</span>':'')+setup+(explainable?'':sessionBasis(x,false))+
+   (detail?'<span class="detail">'+esc(detail)+'</span>':'')+setup+(x.adjustment||x.checkSetup?'<span class="effortNote">'+esc(x.adjustment?.reason||x.checkSetup)+'</span>':explainable?'':sessionBasis(x,false))+
    (actions?'<div class="liftActions">'+actions+'</div>':'')+'</div>'+
    '<div class="setInfo"><span><small>RIR</small>'+esc(x.rir)+'</span><span><small>Rest</small>'+esc(rest)+'</span></div></div>'
  }).join('')
- return '<details class="day" '+(openDays.includes(i)||print?'open':'')+'><summary><div class="date">'+d.day.toUpperCase()+'</div><div><h3>'+d.title+'</h3><div class="meta">'+(d.count??d.list.length)+' '+((d.count??d.list.length)===1?'exercise':'exercises')+'<b></b>'+ic('clock',14)+' ~'+d.time+' min</div></div>'+ic('down')+'</summary>'+(!print&&state.tests&&!previewing(state,w)?trackButton(d,w,i)+readinessBar(w,i):'')+(d.benchmarks||[]).map(b=>benchmarkCard(b,w,print)).join('')+(print&&rows?'<div class="row heading"><div>Exercise</div><div>Sets × reps</div><div>RIR</div><div>Rest</div></div>':'')+rows+sessionCue(d,print)+'</details>'
+ return '<details class="day" '+(openDays.includes(i)||print?'open':'')+'><summary><div class="date">'+d.day.toUpperCase()+'</div><div><h3>'+d.title+'</h3><div class="meta">'+(d.count??d.list.length)+' '+((d.count??d.list.length)===1?'exercise':'exercises')+'<b></b>'+ic('clock',14)+' ~'+sessionDuration(d)+' min</div></div>'+ic('down')+'</summary>'+(!print&&state.tests&&!previewing(state,w)?trackButton(d,w,i)+readinessBar(w,i,d):'')+(d.budget?'<p role="status" class="budgetNote '+(d.budget.over?'caution':'effortNote')+'">'+esc(budgetNote(d))+'</p>':'')+(d.benchmarks||[]).map(b=>benchmarkCard(b,w,print)).join('')+(print&&rows?'<div class="row heading"><div>Exercise</div><div>Sets × reps</div><div>RIR</div><div>Rest</div></div>':'')+rows+sessionCue(d,print)+'</details>'
 }
 function render(){
  renderTrackHome()
@@ -267,6 +279,7 @@ function weekNote(w){
 }
 function feedback(id){
  const [w,i,j]=id.split('-').map(Number),day=plan(state,w)[i],x=day.list[j],old=state.logs[id]||state.imported?.[id]||{}
+ if(old.stopReason==='Pain'&&!old.actual?.trim())return symptomReport(id,old)
  const ask=(k,label,options)=>'<fieldset class="ask"><legend>'+label+'</legend>'+options.map(([v,t])=>'<label><input type="radio" name="'+k+'" value="'+v+'" required '+((old[k]??'')===v?'checked':'')+'><span>'+t+'</span></label>').join('')+'</fieldset>'
  const yn=[['yes','Yes'],['no','No']]
  const resume=x.paused||old.resumed
@@ -274,8 +287,13 @@ function feedback(id){
  show(x.n,'<form id="feedback"><p>Week '+w+' · '+day.day+' · '+(resume?'Return with one easy assisted set only if cleared.':dose(x)+' · '+esc(x.note))+'</p>'+
  (resume?'<label class="field"><input type="checkbox" required checked id="ready">Comfortable and cleared to resume</label>':'')+
  (base?'<p>Optional step-up · Review uses '+esc(dose(base))+(base.kg?' at +'+esc(base.kg)+' kg':'')+'. Log the reps you completed.</p>':'')+
- '<label>Actual '+(String(x.r).endsWith('s')?'seconds':'reps')+' per set '+(x.modification==='peak'?'· required to progress':'· optional')+'<input type="text" name="actual" pattern="[0-9, ]+" placeholder="e.g. 4, 4, 3" maxlength="80" value="'+esc(old.actual||'')+'"></label><label>Rep speed compared with last time<select name="speed">'+['New setup','Faster','Similar','Slower'].map(v=>opt(v,v,old.speed)).join('')+'</select></label>'+
+ (x.adjustment||x.checkSetup?'<p class="effortNote">'+esc(x.adjustment?.reason||x.checkSetup)+'</p>':'')+
+ '<label>Actual '+(String(x.r).endsWith('s')?'seconds':'reps')+' per set '+(x.minSets?'· required for completion':x.modification==='peak'?'· required to progress':'· optional')+'<input type="text" name="actual" pattern="[0-9, ]+" placeholder="e.g. 4, 4, 3" maxlength="80" value="'+esc(old.actual||'')+'"></label><label>Rep speed compared with last time<select name="speed">'+['New setup','Faster','Similar','Slower'].map(v=>opt(v,v,old.speed)).join('')+'</select></label>'+
  extraFields(old,x,id)+
+ (x.minSets?'<label>If you stopped before '+x.s+' sets<select name="stopReason">'+
+  [['','Choose a reason if needed'],['Planned','Planned stop at '+x.minSets+' sets'],['Time','Time'],['Interrupted','Interrupted'],['Fatigue','Fatigue'],['Failed','Failed']].map(([k,v])=>opt(k,v,old.stopReason)).join('')+
+  '</select></label><p class="detail">For a planned stop, enter each set, confirm the setup and record at least 2 RIR on the last set. Choose Yes for completion.</p>':'')+
+ (x.model&&((state.effortAdjustments===true&&effortLift(state,x))||x.adjustment||old.shortRest)?'<label class="field"><input type="checkbox" name="shortRest" '+(old.shortRest?'checked':'')+'>Rest cut short</label>':'')+
  '<button type="button" class="btn wide" id="allClean">All clean · Target met, good form, no slowing</button>'+
  ask('complete','Completed the target sets and reps?',yn)+ask('form','Kept the intended form and range?',yn)+ask('slow','Significant slowing or loss of control?',yn)+ask('joints','How were your joints the next morning?',[['','Pending'],['ok','No worse'],['worse','Worse']])+
  '<label for="actual">Training notes (optional)</label><input id="actual" maxlength="180" placeholder="Reps, depth, load or hold time" value="'+esc(old.notes||'')+'"><div id="advice" class="tip" aria-live="polite"></div><button class="primary wide">Save feedback</button>'+(state.logs[id]?'<button type="button" class="wide" id="clearLog">Remove entry</button>':'')+'<details class="path"><summary>Progression targets</summary><p>'+(x.steps||[[x.s,x.r]]).map(a=>a.join(' × ')).join(' &nbsp; / &nbsp; ')+'</p><p>Keep the same setup. Repeat a target whenever you need more practice. Recovery weeks do not advance these targets.</p></details></form>')
@@ -299,7 +317,10 @@ function feedback(id){
  function collect(){
   const data=Object.fromEntries(new FormData(form))
   const count=data.actual.trim()?data.actual.trim().split(/[, ]+/).length:resume?1:x.s
-  if(count<x.s&&old.stopReason)data.stopReason=old.stopReason
+  if(fields.stopReason){
+   if(!data.stopReason||data.actual.trim()&&count>=x.s)delete data.stopReason
+  }else if(count<x.s&&old.stopReason)data.stopReason=old.stopReason
+  if(old.setupChanged&&!data.standardSet)data.setupChanged=true
   if(fields.firstRir){
    const single=count===1&&(!conflicting||fields.firstRir.value!==originalRir)
    fields.lastRir.closest('label').hidden=single
@@ -309,8 +330,14 @@ function feedback(id){
   return feedbackRecord(x,{...data,notes:$('#actual').value},old,resume)
  }
  form.querySelector('[name=actual]').oninput=preview
+ function feedbackIssue(a){
+  if(a.joints==='ok'&&a.workoutDate>=localDate())return 'Leave recovery pending until the next morning. Report any worsening symptoms now.'
+  if(a.stopReason==='Planned'&&(a.complete!=='yes'||!rangeMet(x,a)))return 'A planned stop needs '+x.minSets+' clean sets at the prescribed setup, full rest, normal speed, 2 or more RIR and Yes for completion. Otherwise choose the reason you stopped and mark the target incomplete.'
+ }
  function preview(){
  const a=collect(),v=verdict(a,state,id)
+ const issue=feedbackIssue(a)
+ if(issue&&!highSymptoms(a)){$('#advice').textContent=issue;return}
 
  const messages={Hold:'Keep the same target without progression.',Pause:'Skip this movement. Review symptoms before resuming.',Reduce:'Use less work and an easier variation.',Repeat:'Repeat the target with steady speed.','Morning check':'Come back tomorrow to confirm recovery.',Progress:recovery(w)||w>=13?'Recovery logged. Reassess after this block.':'Clean session. Check the next target after saving.'}
  let msg=verdictLabel(a,state,id)+' · '+messages[v]
@@ -335,16 +362,25 @@ function feedback(id){
  $('#advice').textContent=msg
  }
  bindExtra(form,preview);preview()
- function finish(){persist();$('#dialog').close();render()}
+ function finish(next){
+  if(!persist(next)){$('#advice').textContent='Could not save. Check device storage and try again.';return}
+  $('#dialog').close();render()
+ }
  form.onsubmit=e=>{e.preventDefault()
  const a=collect()
  const actual=a.actual.trim().split(/[, ]+/).map(Number)
+ const issue=feedbackIssue(a)
+ if(issue){$('#advice').textContent=issue;return}
  if(x.slot&&a.actual.trim()&&actual.some(n=>!Number.isInteger(n)||n<0)){$('#advice').textContent='Enter whole reps per set.';return}
  if(x.modification==='peak'&&a.complete==='yes'&&(!a.actual.trim()||a.actualLoad===''||!a.standardSet)){$('#advice').textContent='Enter each set and its load, and confirm the setup. If your work differed, mark the target incomplete.';return}
  if(a.standardSet&&x.model?.kind==='depth'&&a.modelValue===''){$('#advice').textContent='Enter the depth used or remove setup confirmation.';return}
- if(!resume&&a.actual.trim()&&a.complete==='yes'&&(actual.length<x.s||actual.slice(0,x.s).some(r=>r<parseInt(x.r)))){$('#advice').textContent='The logged work is below target. Check your sets or choose No for completion.';return}
- saveExercise(state,id,a);finish()}
- if($('#clearLog'))$('#clearLog').onclick=()=>{delete state.logs[id];delete state.checks[id];finish()}
+ if(!resume&&a.complete==='yes'&&(a.actual.trim()||x.minSets)&&!rangeMet(x,a)&&(actual.length<x.s||actual.slice(0,x.s).some(r=>r<parseInt(x.r)))){$('#advice').textContent='The logged work is below target. Check your sets or choose No for completion.';return}
+ const next=structuredClone(state)
+ saveExercise(next,id,a);finish(next)}
+ if($('#clearLog'))$('#clearLog').onclick=()=>{
+  const next=structuredClone(state)
+  delete next.logs[id];delete next.checks[id];finish(next)
+ }
 }
 function hasWork(from=1){
  return [...Object.keys(state.imported||{}),...Object.keys(state.logs||{}),...Object.keys(state.checks).filter(k=>state.checks[k])].some(k=>parseInt(k)>=from)
@@ -447,7 +483,9 @@ function assessment(from=0,scroll=true){
  state.tests[from]={...state.tests[from],...Object.fromEntries(Object.entries(results).filter(([,v])=>!v.keep))};state.week=from;draft={...c}
  }else{
  if(!archiveCurrent())return
+ const enableEffort=state.effortAdjustments!==false
  state=normalizeState({c,...carryLearningPreferences(state),...carryModels(state),...carryRecovery(state),singles:state.singles,boxSetup:state.boxSetup,week:1,checks:{},logs:{},tests:{1:results}})
+ if(effortGoals(c))state.effortAdjustments=enableEffort
  }
  write(storage,{});go();toast('Program updated from your tests')
  }
@@ -469,27 +507,43 @@ function waveTable(weeks,w){
  }
  const kg=y.note.match(/(?:^|· )([+][0-9.]+ kg|Bodyweight|Assist ~[0-9.]+ kg)/)?.[1]
  const extra=y.model?.applied&&y.model.kind==='depth'?Math.abs(y.model.next)+' cm':kg&&kg!=='Bodyweight'?kg:(kg?'BW':recovery(weeks[k])?'Easy':'')
- return '<td class="'+(weeks[k]===w?'current':'')+'">'+(y.s?y.s+'×'+y.r:y.r)+(extra&&y.s?'<small>'+esc(extra)+'</small>':'')+'</td>'
+ return '<td class="'+(weeks[k]===w?'current':'')+'">'+(y.s?esc(setCount(y))+'×'+y.r:y.r)+(extra&&y.s?'<small>'+esc(extra)+'</small>':'')+'</td>'
  })
  rows.push('<tr><th scope="row"><small>'+d.day+'</small>'+esc(x.n)+(depth?'<small>'+esc(depth)+'</small>':'')+'</th>'+cells.join('')+'</tr>')
  }))
  if(!rows.length)return ''
  return '<p class="detail">Forecast · Assumes clean work. Use the day card below for confirmed targets.</p><div class="wave"><table aria-label="Four-week targets"><thead><tr><th scope="col">Sets × reps</th>'+weeks.map(n=>'<th scope="col" class="'+(n===w?'current':'')+'">W'+n+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>'
 }
-function readinessBar(w,i){
+function readinessBar(w,i,d){
  const id=w+'-'+i
- const locked=Object.values(state.benchmarks||{}).some(b=>b.day===i&&b.week===w&&!b.skip)||Object.keys(state.logs).some(k=>k.startsWith(id+'-'))||Object.keys(state.checks).some(k=>k.startsWith(id+'-')&&state.checks[k])
+ const saved=read(liveKey,null)
+ const locked=dayHasWork(state,id)||saved?.w===w&&saved.i===i
  const current=state.readiness?.[id]||'normal'
  if(locked&&current==='normal')return ''
- return '<details class="readyChoice" '+(current==='normal'?'':'open')+'><summary>'+(current==='normal'?'Not feeling 100%?':'Readiness · '+(current==='rest'?'Rest':'Light'))+'</summary><label class="readiness">Readiness<select data-ready="'+id+'" '+(locked?'disabled':'')+'>'+[['normal','As planned'],['light','Poor sleep or fatigue · Light'],['rest','Rest today']].map(([k,v])=>opt(k,v,state.readiness?.[id]||'normal')).join('')+'</select></label></details>'
+ const available=budgetAvailable(state,w,i,d)
+ const heading=current!=='normal'?'Readiness · '+(current==='rest'?'Rest':'Light'):available?'Time and readiness':'Not feeling 100%?'
+ const budget=available?'<label class="readiness">Time available<select data-budget="'+id+'">'+[0,30,45,60].map(n=>opt(n,n?n+' min':'No limit',d.budget?.limit||0)).join('')+'</select></label>'+
+  '<p class="detail">Only optional exercises can be removed. Main work and rest stay the same.</p>':''
+ return '<details class="readyChoice" '+(current!=='normal'||d.budget?'open':'')+'><summary>'+heading+'</summary>'+budget+
+  '<label class="readiness">Readiness<select data-ready="'+id+'" '+(locked?'disabled':'')+'>'+[['normal','As planned'],['light','Poor sleep or fatigue · Light'],['rest','Rest today']].map(([k,v])=>opt(k,v,current)).join('')+'</select></label></details>'
 }
 $('#program').addEventListener('change',e=>{
- if(e.target.dataset.ready){
- state.readiness??={}
- if(e.target.value==='normal')delete state.readiness[e.target.dataset.ready]
- else state.readiness[e.target.dataset.ready]=e.target.value
- persist();render()
+ const {ready,budget}=e.target.dataset,key=ready||budget
+ if(!key)return
+ const [w,i]=key.split('-').map(Number),saved=read(liveKey,null)
+ if(dayHasWork(state,key)||saved?.w===w&&saved.i===i){render();toast('Session already started. Keep your saved targets.');return}
+ let next
+ if(budget)next=setTimeBudget(state,w,i,+e.target.value)
+ else{
+  const readiness={...state.readiness}
+  if(e.target.value==='normal')delete readiness[key]
+  else readiness[key]=e.target.value
+  next={...state,readiness}
  }
+ if(!next||!persist(next))toast('Could not update this session. Check the plan and device storage.')
+ render()
+ const field=$('#program [data-'+(budget?'budget':'ready')+'="'+key+'"]')
+ if(field){field.closest('details').open=true;field.focus({preventScroll:true})}
 })
 $('#guide').onclick=guide
 initNavigation();controls();render()

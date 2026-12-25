@@ -343,6 +343,22 @@ main.wrap #sessionHead .hero{min-height:84px;padding:10px 14px;margin:9px 0}
 .readyChoice summary{justify-content:center;min-height:38px;cursor:pointer;color:#11674e;text-decoration:underline;font-size:14px}
 #days .readyChoice{margin-top:-10px}
 #days .readyChoice .readiness{margin:0}
+#days .readyChoice summary{min-height:44px;font-size:.94rem}
+#days .readyChoice .detail{padding:0 20px 6px;font-size:.875rem;line-height:1.45}
+#days .readyChoice select{min-height:44px;font-size:1rem}
+.effortNote,.budgetNote{display:block;line-height:1.45;font-size:.9rem;overflow-wrap:anywhere}
+.effortNote,.rangeFinish{border-radius:11px;background:#e9f5ef;color:#14523f;padding:10px 12px;margin:9px 0}
+.budgetNote{margin:5px 16px 12px}
+.effortSettings p{font-size:1rem;line-height:1.45}
+.effortSettings label{margin:0;font-size:1rem}
+.rangeFinish button{width:100%;margin-bottom:5px}
+#track .trackCard .effortNote,#track .rangeFinish small{color:inherit;font-size:.9rem}
+[data-theme=dark] :is(.effortNote,.rangeFinish){background:#1b332f;color:#d0e7de}
+@media(max-width:480px){
+ #days .readyChoice .readiness{display:grid;grid-template-columns:1fr;gap:4px;padding:8px 14px}
+ #days .readyChoice select{min-width:0;max-width:100%;width:100%}
+ #days .readyChoice .detail{padding-inline:14px}
+}
 #track .tbar [data-do=discard]{color:#923d30;font-size:13px;padding:5px}
 #track .tbar{font-size:13px;gap:4px}
 #track .tbar button{padding-inline:6px}

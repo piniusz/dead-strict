@@ -50,10 +50,18 @@ function trackItems(s,w,i){
  return cards
 }
 function trackSignature(cards){
- return JSON.stringify(cards.map(({id,x,b,val,cap,next})=>[id,x.n,x.s,x.r,x.note,x.rir,x.modification,x.model?.key,x.testKey,x.handHeight,x.grip,x.boxSetup,b?.a,val,cap,next]))
+ // Keep signatures identical for pre-update drafts without an adjustment.
+ return JSON.stringify(cards.map(({id,x,b,val,cap,next})=>[id,x.n,x.s,x.r,x.note,x.rir,x.modification,x.model?.key,x.testKey,x.handHeight,x.grip,x.boxSetup,b?.a,val,cap,next,...(x.adjustment?[x.adjustment.kind,x.minSets]:[])]))
 }
 function trackFeedback(c,date){
  const {x,f}=c,rows=c.rows.filter(r=>r.done),first=rows[0]
+ if(f.pain&&(!f.location||!f.painScore))throw Error(x.n+' · Select a joint and discomfort score.')
+ if(!first&&f.pain&&(x.id||x.auxId)){
+  // Undoing a set changes the work count. Keep the symptom report separate.
+  return feedbackRecord(x,{workoutDate:date,actual:'',complete:'no',joints:'',stopReason:'Pain',
+   location:f.location,side:f.side||'Unspecified',discomfort:f.painScore,unusual:f.unusual?'on':'',
+   notes:'Stopped for joint symptoms before completing a set.'})
+ }
  if(!first)return
  if(rows.some(r=>!Number.isInteger(r.reps)||r.reps<0||!Number.isFinite(r.value)||r.value<0||r.value>(c.depth?60:300)))throw Error(x.n+' · Check reps, load or depth.')
  if(implementLoad(x)&&rows.some(r=>!(r.value>0)))throw Error(x.n+' · Set weight in kg before logging.')
@@ -62,6 +70,8 @@ function trackFeedback(c,date){
  const a={workoutDate:date,actual:rows.map(r=>r.reps).join(', '),complete:complete?'yes':'no',joints:'',form:f.form?'no':'yes',speed:f.slow?'Slower':'Similar',slow:f.slow?'yes':'no',lastRir:f.last||'',location:f.pain?f.location:'',sticking:f.stick?f.point||'':'',notes:[f.changed&&f.note,mixed&&'Per set · '+rows.map(r=>r.value).join(', ')+' '+c.unit].filter(Boolean).join(' · ')}
  if(x.originalTarget&&mixed&&!c.depth)a.stepUpLoads=rows.map(r=>r.value)
  if(rows.length<x.s&&f.stop)a.stopReason=f.stop
+ if(f.changed)a.setupChanged=true
+ if(f.shortRest)a.shortRest=true
  if(c.depth)a.modelValue=String(first.value)
  else a.actualLoad=mixed&&x.slot?'':String(first.value)
  if(x.slot)a.loadStep=String(c.step)
@@ -73,10 +83,13 @@ function trackFeedback(c,date){
   }
  }
  if(!f.changed&&!mixed&&!f.form&&(x.model||x.n==='Box HSPU'||x.modification==='peak'))a.standardSet='on'
+ if(a.stopReason==='Planned'){
+  if(!f.pain&&rangeMet(x,a))a.complete='yes'
+  else delete a.stopReason
+ }
  if(f.slow&&f.cleanFirst&&x.model)a.cleanFirst='on'
  if(x.rehab||x.returning)a.supportUsed=f.note||''
  if(f.pain){
-  if(!f.location||!f.painScore)throw Error(x.n+' · Select a joint and discomfort score.')
   a.side=f.side||'Unspecified';a.discomfort=f.painScore
   if(f.unusual)a.unusual='on'
  }
@@ -111,7 +124,7 @@ function trackResult(s,d){
  let changes=Object.entries(s.benchmarks||{}).filter(([k,b])=>parseInt(k)===d.w&&b.change).length
  let saved=0
  for(const c of d.cards){
-  if(!c.rows.some(r=>r.done))continue
+  if(!c.rows.some(r=>r.done)&&!(c.f?.pain&&(c.x.id||c.x.auxId)))continue
   if(c.b){
    const r=trackBenchmark(s,c,d.date,d.w)
    if(r.change&&++changes>1)throw Error('Use just one harder setup at review.')
@@ -179,14 +192,28 @@ function morningSheet(date){
  show('Morning check','<form id="morningForm"><p>Flag only the exercises that felt worse. The rest will be marked no worse.</p>'+ids.map((id,i)=>{
   const a=state.logs[id]
   return '<section class="brief"><label class="field"><input type="checkbox" name="flag'+i+'">'+esc(a.snapshot?.n||id)+' · '+esc(a.snapshot?.note||'')+'</label><fieldset hidden disabled><label>Location<select required name="area'+i+'"><option value="">Choose joint</option>'+['Shoulder','Elbow','Wrist','Other'].map(v=>opt(v,v,a.location)).join('')+'</select></label><label>Discomfort 0–10<input required type="number" min="0" max="10" name="pain'+i+'" value="'+esc(a.discomfort||'')+'"></label><label>Side<select name="side'+i+'">'+['Unspecified','Left','Right','Both'].map(v=>opt(v,v,a.side)).join('')+'</select></label><label class="field"><input type="checkbox" name="sharp'+i+'">Sharp or unusual</label></fieldset></section>'
- }).join('')+'<button class="primary wide">Save morning check</button></form>')
+ }).join('')+'<p role="alert" id="morningError"></p><button class="primary wide">Save morning check</button></form>')
  const form=$('#morningForm')
  form.onchange=e=>{if(e.target.name.startsWith('flag')){const group=e.target.closest('section').querySelector('fieldset');group.disabled=group.hidden=!e.target.checked}}
  form.onsubmit=e=>{
   e.preventDefault()
   const data=new FormData(form),flags={}
   ids.forEach((id,i)=>{if(data.has('flag'+i))flags[id]={location:data.get('area'+i),discomfort:data.get('pain'+i),side:data.get('side'+i),unusual:data.has('sharp'+i)}})
+  if(!Object.keys(flags).length){$('#morningError').textContent='Select the exercises that felt worse, or close and choose All good if none did.';return}
   if(trackCommit(morningResult(state,date,flags))){$('#dialog').close();render()}
+ }
+}
+function symptomReport(id,a){
+ const date=a.workoutDate,today=localDate()
+ show('Joint report','<p>'+esc(a.snapshot.n)+' · '+esc(date)+' · 0 sets</p><p>'+esc(a.location)+' · '+esc(a.side)+' · '+esc(a.discomfort)+'/10'+(a.unusual?' · Sharp or unusual':'')+'</p>'+
+  '<p>'+esc(verdictLabel(a,state,id))+'</p>'+
+  (!a.joints&&date<today?'<p>Use the morning check on Train to update recovery for this workout.</p>':'')+
+  '<button class="btn wide" id="clearReport">Remove report</button>')
+ $('#clearReport').onclick=()=>{
+  if(!confirm('Remove this symptom report? Related training may become available again.'))return
+  const next=structuredClone(state)
+  delete next.logs[id];delete next.checks[id]
+  if(trackCommit(next)){$('#dialog').close();render()}
  }
 }
 
@@ -269,18 +296,31 @@ function trackCard(c,i){
    if(f.first&&+f.first<+x.rir)feedback+='<p class="twarn">Reserve below target — ease back on next set.</p>'
   }
   if(completed&&detail){
-   if(!single&&(rows.at(-1).done||completed<rows.length&&f.early))feedback+=chips('last','Last-set RIR',rir)
+   const atMinimum=x.minSets&&completed===x.minSets
+   if(!single&&(rows.at(-1).done||completed<rows.length&&f.early||atMinimum))feedback+=chips('last','Last-set RIR',rir)
    else if(!single||rows.length>1)feedback+=trackBtn('toggle:early',f.early?'Continue sets':'Ended early?',!!f.early)
-   if(completed<x.s&&(f.early||rows.at(-1).done||rows.length<x.s))feedback+=chips('stop','Skipped sets · defaults to hold',['Time','Interrupted','Fatigue','Failed'])
+   if(atMinimum){
+    const canFinish=!f.changed&&!f.form&&!f.slow&&!f.pain&&!f.shortRest&&['2','3','4','5+'].includes(f.last)&&rows.filter(r=>r.done).every(r=>r.reps>=c.target&&r.value===c.val)
+    if(canFinish)feedback+='<div class="rangeFinish">'+trackBtn('pick:stop:Planned',f.stop==='Planned'?'Planned stop selected · Undo':'Finish at '+x.minSets+' sets',f.stop==='Planned')+
+     '<small>'+(f.stop==='Planned'?'Lower target met. Save with Finish workout.':'Keep the last set only if you can maintain 2 RIR after full rest.')+'</small></div>'
+    else feedback+='<small>At the lower target, record your last-set RIR. Stop for pain, a form break or slowing.</small>'
+   }
+   if(completed<x.s&&(f.early||atMinimum||rows.at(-1).done||rows.length<x.s))feedback+=chips('stop',atMinimum?'Other reasons to stop':'Skipped sets · defaults to hold',['Time','Interrupted','Fatigue','Failed'])
+   if(typeof state!=='undefined'&&state?.effortAdjustments===true&&effortLift(state,x)&&x.model)feedback+=toggle('shortRest','Rest cut short')
    feedback+='<div class="tflex">'+trackBtn('clean','Clean & standard ✓',!['slow','form','changed','pain','stick'].some(k=>f[k]))+toggle('slow','Slower / grind')+toggle('form','Form break')+toggle('changed','Changed setup')+toggle('pain','Joint pain')+toggle('stick','Sticking point')+'</div>'
    if(f.slow&&x.model)feedback+='<label class="field"><input type="checkbox" data-field="cleanFirst" '+(f.cleanFirst?'checked':'')+'>First set was clean and at normal speed</label>'
    if(f.changed)feedback+='<label>Setup or support<input maxlength="120" data-field="note" value="'+esc(f.note||'')+'" placeholder="Depth, load or assistance"></label>'
    if(f.stick)feedback+=chips('point','Sticking point',stickingOptions(x))
-   if(f.pain)feedback+=chips('location','Joint',['Shoulder','Elbow','Wrist','Other'])+chips('side','Side',['Left','Right','Both'])+chips('painScore','Discomfort',Array.from({length:11},(_,n)=>String(n)))+toggle('unusual','Sharp or unusual')
    if(new Set(rows.filter(r=>r.done).map(r=>r.value)).size>1)feedback+='<small>Mixed loads or depths · Saved in notes. Standard setup confirmation is off.</small>'
   }
+  if(!completed&&detail)feedback+=toggle('pain',f.pain?'Clear joint report':'Stop for joint pain')
+  if(f.pain){
+   if(!completed)feedback+='<small>Finish workout to save this report with zero sets. You can also save other completed exercises.</small>'
+   feedback+=chips('location','Joint',['Shoulder','Elbow','Wrist','Other'])+chips('side','Side',['Left','Right','Both'])+chips('painScore','Discomfort',Array.from({length:11},(_,n)=>String(n)))+toggle('unusual','Sharp or unusual')
+  }
  }
- return '<section class="trackCard" data-card="'+i+'"><div class="tflex"><b>'+(b?'Retest · ':'')+esc(x.n)+'</b>'+labCardAction(c)+'<small>'+completed+'/'+rows.length+'</small></div><p>'+esc(f.deeper?wallGuide(state,c.next):x.note)+(x.rir!=null?' · '+esc(x.rir)+' RIR':'')+' · '+x.rest+' min rest</p>'+(x.boxSetup?'<p>'+esc(x.boxSetup)+'</p>':'')+(c.previous&&!prior.length?'<small>Last · '+esc(c.previous)+'</small>':'')+(!detail&&!b?'<small>'+(c.id?'Completion only':'Easy practice · Timer only')+'</small>':'')+status+'<div class="trow thead"><span>#</span><span>Goal</span><span>'+(c.timed?'Sec':'Reps')+'</span><span>'+(f.deeper?(c.next<0?'Deficit cm':'Target cm'):c.unit)+'</span><span>Done</span></div>'+fields+labStrip(globalThis.trackLab?.completedLabs(c),c)+feedback+'</section>'
+ const change=x.adjustment||x.checkSetup?'<p class="effortNote"><b>'+esc(dose(x))+'</b> · '+esc(x.adjustment?.reason||x.checkSetup)+'</p>':''
+ return '<section class="trackCard" data-card="'+i+'"><div class="tflex"><b>'+(b?'Retest · ':'')+esc(x.n)+'</b>'+labCardAction(c)+'<small>'+completed+'/'+rows.length+'</small></div><p>'+esc(f.deeper?wallGuide(state,c.next):x.note)+(x.rir!=null?' · '+esc(x.rir)+' RIR':'')+' · '+x.rest+' min rest</p>'+change+(x.boxSetup?'<p>'+esc(x.boxSetup)+'</p>':'')+(c.previous&&!prior.length?'<small>Last · '+esc(c.previous)+'</small>':'')+(!detail&&!b?'<small>'+(c.id?'Completion only':'Easy practice · Timer only')+'</small>':'')+status+'<div class="trow thead"><span>#</span><span>Goal</span><span>'+(c.timed?'Sec':'Reps')+'</span><span>'+(f.deeper?(c.next<0?'Deficit cm':'Target cm'):c.unit)+'</span><span>Done</span></div>'+fields+labStrip(globalThis.trackLab?.completedLabs(c),c)+feedback+'</section>'
 }
 function screenToggle(on){
  const unavailable=on&&wakeUnavailable
@@ -523,6 +563,7 @@ function trackInput(e){
  const c=live.cards[+input.closest('[data-card]').dataset.card],row=input.closest('[data-row]')
  if(row){
   const r=c.rows[+row.dataset.row]
+  if(c.f.stop==='Planned'&&r.done)delete c.f.stop
   if(k==='value'&&implementLoad(c.x)&&input.value===''){
    r.value=''
    if(r.done)input.setCustomValidity('Enter the weight in kg.')
@@ -587,6 +628,7 @@ function trackClick(e){
  const i=act==='stop'?d.hold.i:+btn.closest('[data-card]')?.dataset.card
  const j=act==='stop'?d.hold.j:+btn.closest('[data-row]')?.dataset.row
  const c=d.cards[i],r=c?.rows[j],f=c?.f
+ if(f?.stop==='Planned'&&(['add','remove','done','plus','minus','clean'].includes(act)||act==='pick'&&key==='last'||act==='toggle'&&['changed','form','slow','pain','shortRest'].includes(key)))delete f.stop
  if(act==='lab')return launchTrackLab(c)
  if(act==='detach'){
   const row=c.rows.filter(r=>r.done)[+key]
@@ -595,7 +637,7 @@ function trackClick(e){
  }
  if(act==='done'&&!r.done&&!d.hold){
   const g=recoveryGroup(c.x.n)
-  if(g&&d.cards.some(o=>o.rows.some(z=>z.done)&&o.f.pain&&(o.f.unusual||+o.f.painScore>=5)&&recoveryGroup(o.x.n)===g))return alert('Stop related work. Save the session and review Recovery.')
+  if(g&&d.cards.some(o=>o.f.pain&&(o.f.unusual||+o.f.painScore>=5)&&recoveryGroup(o.x.n)===g))return alert('Stop related work. Save the session and review Recovery.')
  }
  if(act==='wake')d.wake=!d.wake
  changeRest(d,act)
@@ -605,6 +647,7 @@ function trackClick(e){
   if(key==='first'&&c.rows.filter(r=>r.done).length===1)delete f.last
  }
  if(act==='toggle'){
+  if(key==='pain'&&f.pain&&!confirm('Clear the joint symptom report for this exercise?'))return
   f[key]=!f[key]
   if(key==='deeper')delete f.full
  }
@@ -630,7 +673,7 @@ function trackClick(e){
    r.done=false
    if(d.rest?.i===i&&d.rest.j===j)d.rest=null
    if(!j)delete f.first
-   if(!c.rows.some(z=>z.done))c.f={}
+   if(!c.rows.some(z=>z.done))c.f=f.pain?{pain:true,location:f.location,side:f.side,painScore:f.painScore,unusual:f.unusual}:{}
    delete f.last
   }else{
    if(c.timed&&!d.hold){d.hold={startedAt:Date.now(),i,j};d.rest=null}
@@ -664,12 +707,13 @@ window.addEventListener('DOMContentLoaded',()=>{
 
 function verdictLabel(a,s,id){
  const v=verdict(a,s,id),z=assessmentSignals(a)
+ if(rangeMet(a.snapshot,a)&&['Progress','Morning check'].includes(v))return v+' · Planned range met at '+a.snapshot.minSets+' sets'
  if(stepUpOutcome(a)&&v==='Progress')return 'Progress · Original target met'
  if(stepUpOutcome(a)&&v==='Hold')return 'Hold · Optional attempt excluded from review'
  const reason={
   Progress:'Target met with steady form and recovery',
   Reduce:z.technique==='no'?'Form or range broke down':'Target missed',
-  Hold:'Interrupted · keep the same target',
+  Hold:a.stopReason==='Pain'?'No sets completed · review symptoms before returning':'Interrupted · keep the same target',
   Repeat:missedWork(a)?'Short of target · repeat the dose':z.recovery==='monitor'?'Monitor joint discomfort':a.slow==='yes'||a.speed==='Slower'?'Reps slowed down':'Less reserve than planned',
   Pause:'Stop related work and review symptoms',
   'Morning check':'Recovery still pending'
@@ -705,18 +749,18 @@ function workoutSummary(d){
  const count=fn=>planned.reduce((n,c)=>n+fn(c),0)
  const done=count(c=>Math.min(c.x.s,c.rows.filter(r=>r.done).length))
  const extra=count(c=>c.rows.filter(r=>r.done).length)-done
- const total=count(c=>c.x.s)
+ const total=count(c=>targetSets(c.x,state.logs[c.id]))
  const rows=planned.map(c=>{
   const sets=c.rows.filter(r=>r.done)
-  if(!sets.length)return ''
   const a=state.logs[c.id]
+  if(!sets.length)return a?.stopReason==='Pain'?'<div class="recap"><b>'+esc(c.x.n)+'</b><p>Joint report saved · 0 sets · '+esc(verdictLabel(a,state,c.id))+'</p></div>':''
   return '<div class="recap"><b>'+esc(c.x.n)+'</b>'+recapSets(state,c,sets)+labStrip(globalThis.trackLab?.labEntries(a),c,a)+
    (a?'<p>'+verdictLabel(a,state,c.id)+'</p>':'')+'</div>'
  }).join('')
  let preview='Review your block before the next session.'
  for(let w=d.w;w<=blockStart(d.w)+3;w++){
   const days=sessionWeek(state,w)
-  const i=days.findIndex((day,i)=>(w>d.w||i>d.i)&&trackButton(day,w,i))
+  const i=days.findIndex((day,i)=>trackButton(day,w,i))
   if(i<0)continue
   preview='Week '+w+' · '+days[i].day+' · '+days[i].title
   break

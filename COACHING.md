@@ -2,13 +2,30 @@
 
 ## UI freeze for the athlete’s 16-week block
 
-Keep the interface and logging flow stable throughout this block. Only ship UI bug fixes. Defer feature and layout changes until the block ends.
+Keep existing prescriptions and completed work stable throughout this block. An existing cycle keeps its original programming until the athlete enables effort adjustments. The optional time limit applies to one session. Defer unrelated changes to the layout and logging flow until the block ends.
 
 ## Daily use
 
 Use the day card for your live prescription. The four-week table, multi-week exports and Liftosaur block sync assume successful work in future weeks. An unlogged exposure holds live progression and the single-week export. Accessory eligibility uses the two most recent loading weeks. A normal deload preserves that evidence. Mark a missed day Rest. Log every set, then return for the next-morning check.
 
 Open **Why this target?** for the last session in that slot, the reason for the dose, and what earns the next step. Open **Training review** for trends, interventions, volume, test history and optional changes to the performance model. Estimates start in advice mode. Model confidence and strength confidence describe different evidence.
+
+## Effort adjustments
+
+Use **More → Goal settings → Effort adjustments**. New eligible cycles start with this on unless you previously opted out. Finish a saved workout before switching. Changes apply to open sessions. Each adjusted log keeps the original target and the reason for the change. See **Progress → Training review → Plan adjustments**.
+
+The regular three loading weeks and fourth-week review stay in place. These rules use the same exercise and day within the active block, with a 2 RIR target. They apply to measured wall partials, Box HSPU and weighted pull-ups. Easy pulls, recovery weeks, active returns, untested work, targeted interventions and automatically calibrated lifts retain their own rules.
+
+- If the head target or foot support changed, repeat the previous press prescription only when the tested setup is comfortable. Check unverified pulling loads and grip before progressing.
+- Log actual reps, first- and last-set reps in reserve (RIR), load or depth, and the next morning’s response. Mark **Rest cut short** when appropriate. Two comparable, recovered sessions at least seven days apart with a drop from 3 or 4 RIR to 1 make the final set optional. A range of 3–4 × 5 means three sets of five with one more set available if you can keep 2 RIR.
+- To finish at the low end, log a last-set RIR of at least 2, keep the same setup, take full rests and select **Finish at 3 sets** (or the number shown). Confirm with **Finish workout**. In the manual form enter each set and choose **Planned stop**. A clean planned stop meets the lower target. Only completed sets count toward volume. A harder setup still needs full qualifying work.
+- Two strength pull-up sessions that both start and end at 1 RIR trigger a trial one increment lighter. Keep the reps and check the first set again. The verified station limit and recovery rules always apply.
+
+Block review checks actual work on separate dates. For weighted pull-ups both volume and strength days need two comparable weeks. For a harder press setup, confirm the tested depth or vest and support. A new measured benchmark remains available at the appropriate review. Liftosaur receives the lower set count and a note describing the optional set. Re-export if a target changes.
+
+## Time available
+
+Before starting a regular loading session, open **Train → Time and readiness**. Choose 30, 45 or 60 minutes, or **No limit**. Dead Strict reserves time for the upper end of any set range. It can omit whole optional exercises and keeps the most accessory sets that fit. If the main work alone exceeds the limit, the app shows the time needed and keeps the full workout. Rest times, main work, warm-up allowance and readiness stay independent. The choice locks when the session starts.
 
 ## Block review
 
@@ -77,6 +94,7 @@ node check.cjs
 node tests/graded.mjs
 node tests/block-review.cjs
 node tests/step-up.mjs
+node tests/effort.mjs
 node tests/ui-progress.cjs
 node tests/ui-mobile.cjs
 node scripts/test-elbow.cjs
@@ -105,6 +123,8 @@ The 17-case runner preserves the review scenarios from 7d2e393. Loaded examples 
 Liftosaur gets a snapshot of the program. It cannot apply later Setform decisions by itself. When you see **Update due**, review the changes in Liftosaur sync before using the linked copy.
 
 ## Track a workout
+
+If symptoms stop you before the first set, use **Stop for joint pain**, record the location and score and finish the workout. Undoing your only set keeps the report. A report without reps contributes zero sets. A current pause applies to earlier open days as well. A morning check can be cleared on a later local date. Use **All good** for an explicit all-clear or identify the exercises that felt worse.
 
 Open a day in the active block and select Start workout. Tap each checkmark after completing the set. Adjust the suggested values to what you did. The lower end of a range is prefilled. For holds, tap Start and wait through five seconds of prep. Stop & log records the elapsed hold. Use the Plan button to leave a local draft and Resume to continue on this device.
 

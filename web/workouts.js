@@ -109,7 +109,10 @@ function liftLine(x,tag,rest){
  const timer=time?r.split('-')[0]+'s'+(x.test?'+':'')+'|'+pause:pause
  const reps=x.test?(time?'1':x.weighted?'5-8':'1+'):time?'1':r
  const detail=[n,x.note,isWeightedPull(x)&&x.grip&&!x.note.includes(x.grip)?x.grip:'',x.missingWeek?'Earlier work unlogged. Check Dead Strict before training.':'',x.test?'One clean test. Stop before a grind or form loss. Enter result in Dead Strict.':x.rir!=='–'?x.rir+' RIR':'',time?(x.test?'Stop the count-up at your clean limit.':'Hold '+r+' seconds.'):''].filter(Boolean).join(' · ')
- return '// '+plain(detail)+'\n'+title+': '+liftName(n)+equipment+' / '+x.s+'x'+reps+load+' '+timer+' / warmup: none'
+ const adjustment=x.adjustment?' · '+dose(x)+' · '+x.adjustment.reason:x.checkSetup?' · '+x.checkSetup:''
+ // Liftosaur has no conditional last set. Export the earned minimum and
+ // keep the optional set and stop rule in the exercise instructions.
+ return '// '+plain(detail+adjustment)+'\n'+title+': '+liftName(n)+equipment+' / '+(x.minSets||x.s)+'x'+reps+load+' '+timer+' / warmup: none'
 }
 function liftScript(s,weeks,forecast=weeks.length>1){
  let chunks=[],manifest=[],skipped=[],aliases=new Set(),total=0
@@ -117,6 +120,7 @@ function liftScript(s,weeks,forecast=weeks.length>1){
  const parts=[]
  for(const d of sessionWeek(s,w,forecast)){
  const lines=[],notes=[],extra=[]
+ if(d.budget)notes.push(plain(budgetNote(d)))
  function emit(x,tag,rest,to=lines){
  if(/planche|front lever|90°|shrug|heel pulls|scapular|ring push|one-arm|assisted|close-grip|box hspu/i.test(x.n))aliases.add(x.n+' → '+liftName(x.n))
  if(x.id||x.auxId)manifest.push({week:chunks.length+1,w,day:to===extra?'Separate test '+(extra.length+1)+' after '+d.day:d.day+' '+plain(d.title),id:x.id||x.auxId,label:tag+liftLabel(x.n),name:liftName(x.n),n:x.n,test:!!x.test,time:String(x.r).endsWith('s'),note:x.note})

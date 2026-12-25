@@ -1,6 +1,10 @@
 function feedbackRecord(x,fields,old={},resume=x.paused||old.resumed){
  const a={...fields,aux:!!x.auxId,loggedAt:old.loggedAt||new Date().toISOString(),updatedAt:new Date().toISOString(),easy:x.light||old.easy,resumed:resume,snapshot:old.snapshot||{focus:x.focus,testKey:x.testKey,boxSetup:x.boxSetup,rehab:x.rehab,step:x.step,returning:x.returning||resume,handHeight:x.handHeight,grip:x.grip,stage:x.stage,loadKg:x.loadKg,model:x.model,modification:x.modification,modified:!!(x.modification||x.light||resume),basis:x.basis||'',n:x.n,s:resume?1:x.s,r:resume?'easy set':x.r,rir:x.rir,note:resume?'Assisted return':x.note}}
  if(!old.snapshot&&x.originalTarget)a.snapshot.originalTarget={...x.originalTarget}
+ if(!old.snapshot&&x.adjustment&&!resume){
+  a.snapshot.adjustment={...x.adjustment}
+  if(x.minSets)a.snapshot.minSets=x.minSets
+ }
  if(old.stepUpLoads&&a.actualLoad===old.actualLoad)a.stepUpLoads=old.stepUpLoads
  if(old.lab)a.lab=old.lab
  if(old.labs)a.labs=old.labs
@@ -59,6 +63,12 @@ function exerciseIdentity(s,id,x){
  return slot(goal==='wall'?'wall':'skill','primary')
 }
 function saveExercise(s,id,a){
+ const [week,day]=id.split('-').map(Number),key=week+'-'+day
+ if(s.timeBudgets?.[key]&&!dayHasWork(s,key)){
+  const d=plan(s,week)[day]
+  if(d?.budget)s.timeBudgets[key]={...s.timeBudgets[key],omitted:d.list.filter(x=>x.optionalOff&&x.slot&&x.auxId).map(x=>x.auxId)}
+  else delete s.timeBudgets[key]
+ }
  // Manual feedback and older Track drafts have no precomputed identity.
  // Never infer an identity for an edit or a reviewed import.
  if(!s.logs[id]&&!s.imported?.[id]&&!a.resumed&&a.snapshot&&!a.snapshot.slotId){

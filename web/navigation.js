@@ -1,10 +1,11 @@
 function blockStats(s,start){
  const weeks=[start,start+1,start+2,start+3]
  return weeks.map(w=>{
-  const rows=Object.entries(s.logs||{}).filter(([id])=>parseInt(id)===w).map(([,v])=>v)
-  return {w,count:rows.length,progress:rows.filter(v=>verdict(v)==='Progress').length,pending:rows.filter(v=>!v.joints).length,
-   reduce:rows.filter(v=>verdict(v)==='Reduce').length,pause:rows.filter(v=>verdict(v)==='Pause').length,
-   repeat:rows.filter(v=>verdict(v)==='Repeat').length,
+  const entries=Object.entries(s.logs||{}).filter(([id])=>parseInt(id)===w)
+  const rows=entries.map(([,v])=>v),results=entries.map(([id,v])=>verdict(v,s,id))
+  const count=decision=>results.filter(v=>v===decision).length
+  return {w,count:rows.length,progress:count('Progress'),pending:rows.filter(v=>!v.joints).length,
+   reduce:count('Reduce'),pause:count('Pause'),repeat:count('Repeat'),hold:count('Hold'),
    reps:rows.reduce((n,v)=>n+(v.actual&&!String(v.snapshot?.r).includes('s')?v.actual.split(/[, ]+/).reduce((a,r)=>a+(Number(r)||0),0):0),0)}
  })
 }
@@ -72,7 +73,7 @@ function sessionHeader(days,w,i){
  const done=day.list.some((x,k)=>state.checks[w+'-'+j+'-'+k])&&!trackButton(day,w,j)&&blockStart(w)===active
  return '<button data-session="'+j+'" aria-pressed="'+(i===j)+'">'+esc(day.day)+(done?ic('check',15):'')+'</button>'
  }).join('')+'</div>'+
- '<section class="hero"><div><div class="eyebrow">'+(state.tests&&blockStart(w)!==active?(blockStart(w)>active?'Forecast':'History'):recovery(w)?'Recovery week':esc(d.day))+'</div><h1>'+esc(d.title)+'</h1><div class="duration">'+ic('clock',16)+' ~'+d.time+' min · '+(d.count??d.list.length)+' exercises</div></div><img src="athlete.svg" alt=""></section>'
+ '<section class="hero"><div><div class="eyebrow">'+(state.tests&&blockStart(w)!==active?(blockStart(w)>active?'Forecast':'History'):recovery(w)?'Recovery week':esc(d.day))+'</div><h1>'+esc(d.title)+'</h1><div class="duration">'+ic('clock',16)+' ~'+sessionDuration(d)+' min · '+(d.count??d.list.length)+' exercises</div></div><img src="athlete.svg" alt=""></section>'
 }
 function selectSession(days,w,i){
  dayPick={w,i}

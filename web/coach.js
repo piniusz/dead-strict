@@ -36,7 +36,10 @@ function mapView(){
  blocks[0].forEach((d,i)=>d.list.forEach((x,j)=>{
  if(!x.id)return
  const cells=blocks.map(days=>days[i].list[j])
- rows+='<div class="maprow"><b>'+d.day+' · '+x.n+'</b><span>'+esc(x.note)+'</span><div>'+cells.map((y,q)=>'<span><small>W'+(start+q)+'</small>'+(y.replaced?'Retest':y.s?y.s+'×'+y.r:y.r)+'</span>').join('')+'</div></div>'
+ rows+='<div class="maprow"><b>'+d.day+' · '+x.n+'</b><span>'+esc(x.note)+'</span><div>'+cells.map((y,q)=>{
+  const extra=y.s&&!y.replaced&&y.note!==x.note&&loadOn(y)!==loadOn(x)?'<small>'+(loadOn(y)?'+'+loadOn(y)+' kg':'Unloaded')+'</small>':''
+  return '<span><small>W'+(start+q)+'</small>'+(y.replaced?'Retest':y.s?esc(setCount(y))+'×'+y.r:y.r)+extra+'</span>'
+ }).join('')+'</div></div>'
  }))
  return '<section class="roaditem"><div class="eyebrow">'+label+' · '+(start>active?'Preview':start===active?'Active':'History')+'</div><h3>'+focus+'</h3><p>'+esc(testScheduleText(state,start+3))+'</p>'+rows+'<button class="wide btn" data-jump="'+start+'">Open weeks '+start+'–'+(start+3)+'</button></section>'
  }).join(''))
@@ -80,7 +83,7 @@ function explain(id){
  if(x.stage>=3)math=esc(x.basis)+(x.stage===5?'. One set below the base prescription. Log clean sessions to unlock the next step.':'. Use assistance as needed. Keep the prescribed reserve throughout.')
  const prev=historyFor(state,t,Math.max(1,w-4),w).filter(r=>r.tr===x.track&&!recovery(r.n)&&!r.a.easy&&!r.a.resumed&&r.a.snapshot?.n===x.n&&(!x.grip||r.a.snapshot?.grip===x.grip)).at(-1)
  const prior=prev?'W'+prev.n+' · '+(prev.a.actual||'Reps unrecorded')+' · '+prev.v+' · '+prev.a.snapshot.note:'No recent training log for this slot. Use the measured baseline.'
- const why=x.returning?'Protected return. Record the morning response before your next assisted day.':x.missingWeek?'W'+x.missingWeek+' is still open. Record it or mark the day Rest.':x.light||recovery(w)||x.modification==='peak'?x.basis:x.status||x.reason||themes[phase(w)][2]
+ const why=x.adjustment?'Original target · '+x.adjustment.base+(x.adjustment.kg?' at +'+x.adjustment.kg+' kg':'')+'. '+x.adjustment.reason:x.returning?'Protected return. Record the morning response before your next assisted day.':x.missingWeek?'W'+x.missingWeek+' is still open. Record it or mark the day Rest.':x.light||recovery(w)||x.modification==='peak'?x.basis:x.status||x.reason||themes[phase(w)][2]
  show(x.n,'<div class="reading"><h3>Week '+w+' · '+(x.s?dose(x):x.r)+'</h3><p>'+esc(x.note)+'</p>'+sessionBasis(x,false)+'<h3>Last session on this day</h3><p>'+esc(prior)+'</p><h3>Why this dose?</h3><p>'+esc(why)+'</p><h3>When to progress</h3><p>'+esc(milestone(state,t,w))+'</p><details class="path"><summary>Calculation and planned steps</summary><p>'+math+'</p><p>Planned steps · '+x.steps.map(z=>z.join(' × ')).join(' / ')+'. Repeats, low readiness and deloads can lower today’s dose.</p></details><h3>Technique check</h3><p>'+technique(x.n)+'</p></div>')
 }
 function testHistory(){
@@ -105,6 +108,9 @@ function guide(){
  <p>Choose one push and one pull at most. Only main movements need testing. Planks, rows, shrugs and other supporting work use easy ranges. Use a familiar variation that gives repeatable clean reps. If you only have one rep, make it easier before testing. Match range, grip, support and equipment. A slow or shortened rep ends the test.</p>
  <h3>Train with a buffer</h3><p>Warm up, then practice two easy sets. Leave the listed number of clean reps in reserve (RIR). Lower under control, then try to move up quickly. For holds, end before your position changes. A faster rep at identical depth is progress. Record that in your log.</p>
  <h3>Before training</h3><p>Use the readiness control if sleep, soreness or stress affect performance. Light cuts sets and removes accessories. Rest removes that session. Never cram missed work into tomorrow. See More → Recovery for pulling stages.</p>
+ <p>Short on time? Open Time and readiness before starting. Set a limit for this session. The plan keeps main work and full rest. It can drop optional exercises if that makes the workout fit.</p>
+ <h3>Effort adjustments</h3><p>For wall partials, Box HSPU and weighted pull-ups, choose More → Goal settings. Log each set, confirm the setup and record first and last RIR. Flag shorter rests. Check your joints the next morning.</p>
+ <p>A changed press setup can call for a repeat. Two hard starts on strength pull-ups can lower the load one step. If reserve falls late twice, you may see a range such as 3–4 × 5. After three clean sets with at least 2 RIR, select Finish at 3 sets or do the fourth only if you can keep 2 RIR. See Training review for the reason.</p>
  <h3>After each session</h3><p>Log actual reps or seconds and technique. Check joints tomorrow. Slow reps repeat. Missed reps or form loss reduce work. A worse morning, new unusual symptoms or discomfort at 5/10 or above pause related work. Open Recovery before returning. Two comfortable assisted days with morning checks and your explicit confirmation lead to one lighter session. Stop any painful exercise. Seek clinical guidance for persistent or worsening symptoms.</p>
  <h3>How progress is decided</h3><p>Each training day progresses independently. Two later clean loading weeks on that track clear an isolated setback. Unresolved pauses and missing recovery checks still apply across the lift. The last set is compared with the listed RIR. Zero reserve or missing the buffer by two or more reps calls for a repeat.</p>
  <p>Box work builds reps, then adds sets in Development. Intensification uses the latest tested load and longer rests. Enable calibrated targets to try one small increase across both box days per block when capacity allows. A reviewed setup change uses that allowance. For harder retests, log all reps and confirm actual load or depth on two qualifying weeks. Forecasts assume clean work. An open session waits for the previous log.</p>
@@ -362,6 +368,7 @@ function prepareBlockReview(current,start,items,modes,result,weakChoices){
  }
  })
  next={c:renewed,...carryLearningPreferences(s),...carryRecovery(s),singles:s.singles,boxSetup:s.boxSetup,...carryModels(s),accessories:carryAccessories(s),week:1,checks:{},logs:{},tests:{1:base},reviews:{1:reviews}}
+ if(effortGoals(renewed))next.effortAdjustments=s.effortAdjustments!==false
  if(s.recoveredWorkouts?.length)next.recoveredWorkouts=[...s.recoveredWorkouts]
  s.athleteMemory=structuredClone(next.athleteMemory)
  }else{

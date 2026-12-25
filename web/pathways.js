@@ -51,12 +51,18 @@ function pathPanel(s,w,days){
   '<button data-path="recovery">Recovery</button><button data-path="goals">Goal settings</button>'+(pull?'<button data-path="single">Pull-up goal</button>':'')+'</div></section>'
 }
 function goalSettings(){
- const s=state,c=s.c,wall=['wall','ninety'].includes(c.push),pull=['pullup','chin'].includes(c.pull)
+ const original=state,s=structuredClone(state),c=s.c,wall=['wall','ninety'].includes(c.push),pull=['pullup','chin'].includes(c.pull)
  const wt=pull&&movements(s,activeStart(s)+3).find(t=>isWeightedPull({n:t.name}))
  const current=wt&&bench(s,activeStart(s)+3,wt)
  const confirmGrip=current&&!current.skip&&safeGrip(current.grip)==='Grip unconfirmed'
  const num=(k,t,max)=>pathNumber(k,t,c[k]||0,max)
+ const adjustable=effortGoals(c,s.pullStart)
+ const tracking=adjustable&&!!read(liveKey,null)
  show('Goal settings','<form id="goalSettings">'+
+ (adjustable?'<section class="brief effortSettings"><label class="field"><input type="checkbox" name="effortAdjustments" '+(s.effortAdjustments===true?'checked ':'')+(tracking?'disabled ':'')+'>Effort adjustments</label>'+
+  '<p>Use your recent sets to adjust open HSPU and weighted pull-up sessions. Repeat an unconfirmed setup, make the last set optional after two late fades, or lower a heavy start by one step.</p>'+
+  '<p>Log first and last reps in reserve (RIR) and confirm recovery. Effort changes need two comparable workouts at least seven days apart. Your completed workouts stay intact.</p>'+
+  (tracking?'<p role="status">Finish your saved workout before changing this setting.</p>':'')+'</section>':'')+
  (wall?'<h3>Wall depth</h3><p>Measure from your hand surface to the head target. After the floor, use a stable elevated hand position. Enter only a height with full lockout clearance and a safe exit. Leave both at 0 to stop at the floor.</p><div class="testfields">'+num('handHeight','Hand surface above floor (cm)',60)+num('wallLimit','Maximum usable deficit (cm)',60)+'</div><p>Example · On 10 cm handles a 9 cm head target gives a 1 cm deficit. Progress at most 1 cm per review. Shoulder level must be verified separately.</p>'+
  '<h3>Box setup</h3><p>Keep foot position, hand spacing and the bottom target consistent. Editing these notes changes which logged box sessions count for progression. Leave setup confirmation unchecked when they differ.</p><label>Repeatable setup notes<input name="boxSetup" maxlength="160" placeholder="Foot height and position, hand spacing, scale reference" value="'+esc(s.boxSetup||'')+'"></label>':'')+
  (pull?'<h3>Pulling station</h3>'+(confirmGrip?'<p>Identify the setup actually used for your current test. Leave blank if unsure.</p>'+gripField(wt,''):'')+num('stationKg','Verified combined working limit (kg)',600)+'<p>Use a limit confirmed for weighted pulling on this installed setup. This includes bodyweight. Set 0 if unverified. Weighted work stays on hold until confirmed.</p>':'')+
@@ -66,14 +72,21 @@ function goalSettings(){
   e.preventDefault()
   const z=Object.fromEntries(new FormData(e.target))
   if(+z.wallLimit>+z.handHeight){$('#goalError').textContent='The usable deficit cannot exceed hand height.';return}
-  for(const key of ['handHeight','wallLimit','stationKg'])if(key in z)c[key]=draft[key]=+z[key]
+  if(state!==original){$('#goalError').textContent='Your plan changed. Reopen Goal settings.';return}
+  if(adjustable&&!tracking){
+   if(read(liveKey,null)){$('#goalError').textContent='Finish your saved workout before changing settings.';return}
+   if(s.effortAdjustments!=null||'effortAdjustments' in z)s.effortAdjustments='effortAdjustments' in z
+  }
+  for(const key of ['handHeight','wallLimit','stationKg'])if(key in z)c[key]=+z[key]
   if(confirmGrip&&z.grip){
    const log=s.tests[current.week],key=log[wt.key]?wt.key:wt.name+' • '+wt.setup
    if(log[key])log[key].grip=z.grip
   }
-  c.accessoryVolume=draft.accessoryVolume=z.accessoryVolume
+  c.accessoryVolume=z.accessoryVolume
   if('boxSetup' in z)s.boxSetup=z.boxSetup.trim()
-  savePath('Updated open sessions')
+  if(!persist(s)){$('#goalError').textContent='Could not save. Check device storage before trying again.';return}
+  for(const key of ['handHeight','wallLimit','stationKg','accessoryVolume'])if(key in z)draft[key]=c[key]
+  $('#dialog').close();render();toast('Updated open sessions')
  }
 }
 function returnEvidence(s,next){
