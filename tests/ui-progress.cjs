@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const code=['engine','navigation'].map(name=>fs.readFileSync('web/'+name+'.js','utf8')).join('\n')
-const api=new Function('window',code+'\nconst esc=String;return {defaults,movements,liftSeries,strengthPanel,trainingPoints,boxDay}')({})
+const api=new Function('window',code+'\nconst esc=String;return {defaults,movements,liftSeries,strengthPanel,trainingPoints,boxDay,pullTrend}')({})
 const s={c:{...api.defaults,kg:112,rehab:false,q:3},week:5,tests:{1:{},5:{}},logs:{},checks:{}}
 const lifts=api.movements(s,1)
 const pull=lifts.find(t=>t.name==='Weighted pull-up'),index=lifts.indexOf(pull)
@@ -30,7 +30,40 @@ assert.deepEqual([...grips.keys()],[grip,'Neutral handles'])
 assert.deepEqual(grips.get(grip).map(r=>[r.test,r.total.toFixed(1)]),[[true,'132.0'],[true,'134.4'],[false,'127.2']])
 const html=api.strengthPanel(s)
 assert.equal(html.match(/class="pullTrend"/g).length,2)
-assert.match(html,/134\.4 kg.*<polyline.*<rect .*<circle .*<rect /)
+const trend=html.split('<section class="pullTrend">')[1].split('</section>')[0]
+assert.match(trend,/W4 best.*134\.4 kg.*\+44\.9 kg added at 89\.5 kg bodyweight/)
+assert.equal(trend.match(/<rect /g).length,2)
+assert.equal(trend.match(/<polyline points="([^"]+)"/)[1].split(' ').length,2)
+assert.match(trend,/Results · 3/)
+// A lower test is still visible. The latest week's best beats its later, lighter set,
+// even though both are below the previous week's best.
+const weekly=api.pullTrend(grip,[
+ {w:2,date:'2027-01-09',bw:90,kg:15,max:6,total:126,test:false},
+ {w:1,date:'2027-01-01',bw:90,kg:30,max:5,total:140,test:false},
+ {w:2,date:'2027-01-07',bw:89,kg:20,max:6,total:130.8,test:false},
+ {w:2,date:'2027-01-08',bw:90,kg:10,max:6,total:120,test:true}
+])
+assert.match(weekly,/W2 best.*130\.8 kg.*\+41\.8 kg added at 89 kg bodyweight/)
+assert.equal(weekly.match(/<polyline points="([^"]+)"/)[1].split(' ').length,2)
+assert.equal(weekly.match(/<circle /g).length,2)
+assert.equal(weekly.match(/<rect /g).length,1)
+assert.match(weekly,/Results · 4/)
+assert.equal(weekly.match(/class="pullPoint"/g).length,4)
+assert.match(weekly,/W2 · 2027-01-08 · Test.*120\.0 kg/)
+// Keep an equal test on top of a training estimate. Never invent
+// intermediate points for skipped weeks or reorder the source history.
+const one=Object.freeze([{w:1,date:'2027-01-01',bw:90,kg:20,max:6,total:132,test:true},
+ {w:1,date:'2027-01-02',bw:90,kg:20,max:6,total:132,test:false}])
+const single=api.pullTrend(grip,one)
+assert.equal(single.match(/<polyline points="([^"]+)"/)[1].split(' ').length,1)
+assert.match(single,/<rect .*W1<\/text>.*Results · 2/)
+assert.doesNotMatch(single,/<circle |NaN|undefined/)
+const sparse=api.pullTrend(grip,[16,8,7,6,1].map(w=>({...one[1],w})))
+assert.equal(sparse.match(/<polyline points="([^"]+)"/)[1].split(' ').length,5)
+const ticks=Array.from(sparse.matchAll(/<text x="([\d.]+)" y="115" text-anchor="middle">W(\d+)<\/text>/g))
+assert.equal(ticks[0][2],'1')
+assert.equal(ticks.at(-1)[2],'16')
+assert(ticks.slice(1).every((m,i)=>+m[1]-ticks[i][1]>=26))
 assert.match(html,/<details class="pullDetails"><summary>By added weight<\/summary>.*\+22\.5 kg.*\+15 kg/)
 assert.doesNotMatch(html,/undefined|NaN/)
 assert.deepEqual(s,before)

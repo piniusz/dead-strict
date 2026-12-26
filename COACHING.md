@@ -51,6 +51,7 @@ Enter your actual reps or clean seconds. Work logged as prescribed counts automa
 
 - **Wall HSPU and Box HSPU** use distinct surfaces, depth, contact and hand positions. A raised target and a deficit have opposite directions. Shallow volume and deep strength work have separate records.
 - **Weighted pull-ups, chin-ups and dips** use actual added mass, implement and bodyweight at that time. Keep each grip distinct. Dips have an independent station limit and bar setup. **Weekly bodyweight** changes future open targets from the indicated week. The bodyweight in **Training review** records a measurement only. Past prescriptions keep their original mass.
+- The pull-up trend connects the best estimated total for each training week. A diamond marks each test, even when it falls below that week’s best. **Results** keeps individual estimates. A retest carried into the next block appears once in its original week.
 - **One-arm pulling** records both sides and assistance type, direction and amount. The lower clean count controls a comparison.
 - **Planche and front lever** use clean time at a fixed leg shape and assistance. Record lean and toe contact where applicable. Stop counting when the line breaks. A new leverage needs separate evidence.
 - **Handstand** includes attempts, stable entries, controlled exits and best clean time. **90° push-ups** separate the lowering, transition and return. A change of assistance starts a separate comparison.
