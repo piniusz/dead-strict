@@ -168,7 +168,7 @@ function easierSetIssue(a){
    if(depth){
     const direction=z.direction||(r.unit==='Deficit cm'||!r.unit&&!x.model.partial?'Deficit':'Raised target')
     if(distance(r.value,direction)<target)return 'Easier wall depth than prescribed'
-   }else if(+r.value<target)return lighter
+   }else if(+r.value<target)return lighter+' ('+(Number.isInteger(r.number)?'set '+r.number+', ':'')+Number(r.value)+' kg instead of '+Number(target)+' kg)'
   }
   if(specified(z.boxDepth)&&+z.boxDepth<+ref.boxDepth)return 'Box depth below the prescribed deficit'
   if(specified(z.fullDepth)&&specified(ref.fullDepth)&&distance(z.fullDepth,z.direction)<distance(ref.fullDepth,ref.direction))return 'Shorter wall range than prescribed'
@@ -441,10 +441,15 @@ function movements(s,w=activeStart(s)){
  if(!t){t={key:x.key,name:x.n,setup:x.note,seconds:String(x.r).endsWith('s'),weighted:/^Weighted/.test(x.n),day:d.day,tracks:[]};items.push(t)}
  t.tracks.push(x.track)
  }
- return items.map(t=>asWall(t,bench(s,w,t)))
+ return items.map(t=>asWall(t,prescribedTest(s,w,t)))
 }
 function bench(s,w,t){
  return latestTest(s,w,t.key)||latestTest(s,w,t.name+' • '+t.setup)
+}
+// A rejected retest remains in history. Judge subsequent work and schedule
+// the next retest against the benchmark the review actually prescribed.
+function prescribedTest(s,w,t){
+ return s.reviews?.[blockStart(w)]?.[t.key]?.doseTest||bench(s,w,t)
 }
 function historyFor(s,t,from,until){
  const rows=[]
@@ -490,7 +495,7 @@ function reviewEvidence(s,t,from,start=Math.max(1,from-4)){
  const matched=checked?clean.filter(({a,n})=>{
   const z=a.snapshot
   if(!z||z.testKey!==t.key||z.n!==t.name||!measuredAsPlanned(a)||!fullWork(a)||a.shortRest||z.modified||z.modification)return false
-  if(shared)return z.grip===bench(s,n,t)?.grip&&z.model.bw===(s.evidenceVersion===2?+z.reference?.bw:bodyAt(s,n))
+  if(shared)return z.grip===prescribedTest(s,n,t)?.grip&&z.model.bw===(s.evidenceVersion===2?+z.reference?.bw:bodyAt(s,n))
   return recordedSetup(s,t,{a,n},true)
  }):clean
  const exposure=checked?required.every(tr=>twoTrainingWeeks(matched.filter(r=>r.tr===tr))):
@@ -503,7 +508,12 @@ function reviewEvidence(s,t,from,start=Math.max(1,from-4)){
  const msg=pause?'Joint symptoms reported. Pause until cleared.':path.mode==='return'?'Protected return. Review the next step in Recovery.':pending?'Finish the morning checks before increasing effort.':failed?'A missed target or form break calls for an easier start.':slow?'Repeat the last comfortable workload after slowing or fatigue.':good?'At least two clean training weeks with recovery confirmed.':!exposure?'Log both volume and strength work before increasing load, or enter a fresh benchmark.':'Fewer than two clean weeks recorded. Carry the last safe dose or enter a fresh benchmark.'
  const evidence=checked&&!exposure&&!pause&&!pending&&!failed&&!slow?
   'Need two recovered weeks at least seven days apart with the prescribed '+(shared?'weight and grip on both volume and strength days.':'range, support and load.')+' Review the logs or enter a fresh test.':msg
- return {pause,pending,failed,slow,good,eligible,qualifying,verified,returning:path.mode==='return',msg:proof?.reason&&!pause&&!pending&&!failed&&!slow?proof.reason+'. '+(checked?evidence:'Keep the last verified dose.'):evidence,clean:clean.length,total:work.length,...(proof?{proof}:{})}
+ // A mismatched final session can hold a lift even after two clean weeks.
+ // Point to that visit instead of claiming there wasn't enough training.
+ const [week,day]=proof?.issueId?.split('-')||[]
+ const where=week?'W'+week+' · Day '+(+day+1)+' · ':''
+ const reason=proof?.reason&&!pause&&!pending&&!failed&&!slow?where+proof.reason+'. Keep the last verified dose.':evidence
+ return {pause,pending,failed,slow,good,eligible,qualifying,verified,returning:path.mode==='return',msg:reason,clean:clean.length,total:work.length,...(proof?{proof}:{})}
 }
 function estimated(t,bw){return ((t.bw||bw)+t.kg)*(1+t.max/30)}
 const reviewTolerance={reps:1,weighted:0.03}
@@ -533,11 +543,12 @@ function compareTest(old,a,c,applyTolerance=true){
 // in the preceding block, including when a review kept an older result.
 function reviewComparison(s,t,start,fresh){
  const measured=bench(s,start-1,t)
- const base=s.reviews?.[start-4]?.[t.key]?.doseTest||measured
+ const base=prescribedTest(s,start-1,t)
  const c={...s.c,kg:fresh?.bw||bodyAt(s,start)}
- const raw=compareTest(base,fresh,c,false)
+ const comparable=a=>a&&s.evidenceVersion===2&&retestIssue(t,base,a)?null:compareTest(base,a,c,false)
+ const raw=comparable(fresh)
  const lower=raw<0
- const previousLower=compareTest(base,measured,c,false)<0
+ const previousLower=comparable(measured)<0
  const outside=lower&&compareTest(base,fresh,c)<0
  const difficulty=lower&&historyFor(s,t,start-4,start).some(({n,a,v})=>!recovery(n)&&!a.aux&&v!=='Hold'&&!stepUpOutcome(a)&&
   (a.complete==='no'||a.slow==='yes'||a.speed==='Slower'))
@@ -579,11 +590,11 @@ function decision(s,t,start,fresh,mode){
  return rule
 }
 function blockDecision(s,t,start,fresh,comparison){
- if(fresh?.wallSlot&&!bench(s,start-1,t)?.wallSlot&&fresh.wallSlot===boxDay(t)&&fresh.wallDeficit===parseFloat(t.setup)&&fresh.max>=(fresh.wallSlot==='volume'?7:3)&&canSwitch(s,t,start))return {action:'Transition',reason:'Confirmed wall benchmark at the same deficit. Start with the wall-specific dose.',stage:0,adaptive:true,delta:null}
+ if(fresh?.wallSlot&&!comparison.base?.wallSlot&&fresh.wallSlot===boxDay(t)&&fresh.wallDeficit===parseFloat(t.setup)&&fresh.max>=(fresh.wallSlot==='volume'?7:3)&&canSwitch(s,t,start))return {action:'Transition',reason:'Confirmed wall benchmark at the same deficit. Start with the wall-specific dose.',stage:0,adaptive:true,delta:null}
  const route=transitionRule(s,t,start,fresh,comparison)
  if(route)return route
  if(start===13)return {...fourthChoice(s,t,fresh),adaptive:true}
- const e=reviewEvidence(s,t,start),old=bench(s,start-1,t)
+ const e=reviewEvidence(s,t,start),old=comparison.base
  const stable=plateauReview(s,t,start,fresh,e)
  if(stable)return stable
  const {delta}=comparison
@@ -760,9 +771,8 @@ function adjustFromLogs(s,w,days){
     const changed=last.setupChanged||!standardWork(last)&&last.notes?.trim()||
      last.modelValue!=null&&last.modelValue!==''&&+last.modelValue!==Math.abs(z.model.next)
     if(!pull&&changed&&z.s*+z.r<=x.s*+x.r&&+z.r<=+x.r&&(z.s!==x.s||z.r!==x.r)){
-     const cue=x.n==='Box HSPU'?'Restore the foot marks, support, depth and vest.':'Restore the tested hand position and head target.'
      const issue=measuredSetsIssue(last,true)||'Check the previous setup'
-     adjust('setup','W'+(w-1)+' · '+issue+'. '+cue+' Repeat only if the original setup is comfortable.')
+     adjust('setup','W'+(w-1)+' · '+issue+'. Repeat only if the original setup is comfortable.')
      x.s=z.s;x.r=z.r
     }else x.checkSetup=(s.evidenceVersion===2&&measuredSetsIssue(last,true))||
      (pull?'Confirm the grip, actual weight and assistance before progressing.':'Confirm the tested range, support and load before progressing.')
@@ -933,7 +943,7 @@ function basePlan(s,w,forecast=false){
   const m=a.snapshot?.model
   if(blockStart(parseInt(id))!==first||parseInt(id)>w||m?.kind!=='box')return false
   const t=items.find(z=>z.key===a.snapshot.testKey||z.tracks.includes(id.split('-').slice(1).join('-')))
-  return t&&(+(a.actualLoad??a.modelValue??m.next)>boxVest(s.c,t,bench(s,w,t)))
+  return t&&(+(a.actualLoad??a.modelValue??m.next)>boxVest(s.c,t,prescribedTest(s,w,t)))
  })}
 
  return days.map((d,i)=>{
@@ -1159,7 +1169,7 @@ function boxDose(s,t,w,a,stage=boxStage(s,t,w)){
 
 // Week 12 is a review, not a mandatory reset. Decide separately for each test.
 function fourthChoice(s,t,fresh){
- const e=reviewEvidence(s,t,13),test=bench(s,12,t)
+ const e=reviewEvidence(s,t,13),test=prescribedTest(s,12,t)
  const pick=(action,stage,reason)=>({action,stage,reason,delta:null})
  if(!test||test.skip)return pick('Skip',0,'No active benchmark.')
  if(e.pause)return pick('Pause',3,'Symptoms worsened. Leave this movement out until cleared to resume.')
@@ -1293,7 +1303,7 @@ function formReview(s,t,start,fresh,e){
   delta,formHold:true,doseTest:{...base,bw:fresh.bw||bodyAt(s,start)}}
 }
 function transitionRule(s,t,start,fresh,comparison=reviewComparison(s,t,start,fresh)){
- const e=reviewEvidence(s,t,start),old=bench(s,start-1,t)
+ const e=reviewEvidence(s,t,start),old=comparison.base
  if(e.pause||fresh?.skip||(!fresh&&(!old||old.skip)))return null
  const select=(action,stage,reason)=>({action,stage,reason,adaptive:true,delta:comparison.delta})
  if(e.pending)return select('Hold',5,'Finish recovery checks before reviewing the next block.')
@@ -1327,7 +1337,7 @@ function canSwitch(s,t,start){
  const wall=movements(s,start-1).find(x=>['Full-ROM wall HSPU','Wall HSPU partials'].includes(x.name))
  if(!wall||!reviewEvidence(s,wall,start).good||reviewEvidence(s,t,start).verified<2)return false
  if(wall.name==='Wall HSPU partials'&&reviewEvidence(s,wall,start).verified<2)return false
- const q=bench(s,start-1,wall)
+ const q=prescribedTest(s,start-1,wall)
  if(!q||q.skip||q.max<2||wall.name==='Wall HSPU partials'&&(q.depth??s.c.block)>0)return false
  if(transitionRule(s,wall,start)&&transitionRule(s,wall,start).action!=='Capacity')return false
  const choice=transitionRule(s,t,start)
@@ -1650,7 +1660,7 @@ function benchmarkRecord(s,t,w,result,previous){
  return record
 }
 function testPoint(s,t,r,w){
- if(s.evidenceVersion===2&&r&&retestIssue(t,s.reviews?.[blockStart(w)]?.[t.key]?.doseTest||bench(s,w,t),r))return null
+ if(s.evidenceVersion===2&&r&&retestIssue(t,prescribedTest(s,w,t),r))return null
  if(!r?.confirmed||r.skip||r.testRir==null||r.testRir===''||!Number.isInteger(+r.testRir)||+r.testRir<0||+r.testRir>4||!r.date||!(r.max>0&&r.max<=20))return null
  const spec=modelSpec(s,t,r)
  if(!spec||spec.kind==='pull'&&!r.grip||wallLimitConflict(s,t,r))return null
@@ -2058,7 +2068,7 @@ function wallNext(s,t,a){
 function recordedSetup(s,t,r,verifyOnly=false){
  const {a,n}=r,x=a.snapshot
  if(!x||!x.s)return false
- const test=bench(s,n,t)
+ const test=prescribedTest(s,n,t)
  const depth=t.name==='Wall HSPU partials',box=boxDay(t)
  if(!depth&&!box)return false
  // Historical snapshots without measured fields cannot prove a new setup.
@@ -2198,11 +2208,12 @@ function weakHits(rows,limiter){
  return rows.filter(r=>limiter==='fatigue-drop'?reserveDrop(r)||r.a.sticking==='General fatigue':r.a.sticking===limiter).length
 }
 function weakBenchmark(s,t,start,index){
- const end=start+3,old=bench(s,start,t)
+ const end=start+3,old=prescribedTest(s,start,t)
  const record=s.benchmarks?.[end+'-'+index]
  const fresh=record?record.confirmed&&!record.skip&&record.mode==='test'?record:null:s.tests?.[end+1]?.[t.key]
  if(!old||old.skip||!fresh||fresh.skip||fresh.confirmed===false||!(fresh.max>0&&old.max>0)||fresh.wallSlot!==old.wallSlot||
     old.date&&fresh.date&&fresh.date<=old.date||effortMismatch(old,fresh))return null
+ if(s.evidenceVersion===2&&retestIssue(t,old,fresh))return null
  // Diagnostics still use measured gains, even inside the programming tolerance.
  const delta=compareTest(old,fresh,s.c,false)
  if(boxDay(t)){
@@ -2677,7 +2688,7 @@ function evidenceIssue(s,t,a,n,includeRecovery=true){
  const setup=measuredSetsIssue(a,s.evidenceVersion===2)
  if(setup)return setup
  if(t&&s.evidenceVersion===2){
-  const test=bench(s,n,t)
+  const test=prescribedTest(s,n,t)
   if(a.sets.some(r=>equipmentIssue(s,x.n,n,r)))return 'Review active equipment and measured mass'
   if(x.grip&&x.grip!==test?.grip)return 'Restore the tested grip'
   if(x.n==='Weighted dip'&&x.reference?.dipSetup!==s.c.dipSetup)return 'Check the dip setup'

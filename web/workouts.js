@@ -8,7 +8,7 @@ function sessionWeek(s,w,forecast=false){
  const wallMode=c.push==='wall'&&c.p!==1||c.push==='ninety'&&c.p===1
  const slots=days.map(()=>0)
  for(const [index,t] of items.entries()){
- const a=bench(s,w,t),e=reviewEvidence(s,t,w+1)
+ const a=prescribedTest(s,w,t),e=reviewEvidence(s,t,w+1)
  if(!a||a.skip)continue
  const primary=/Wall HSPU|Full-ROM wall/.test(t.name)
  const pull=/pull-up|chin-up|front lever|ring row/i.test(t.name)

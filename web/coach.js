@@ -56,7 +56,7 @@ function technique(n){
  return 'Use the same starting position, range and tempo every time. Stop before your line or speed changes. Compare a side video of the first and last set.'
 }
 function milestone(s,t,w){
- const a=bench(s,w,t),e=reviewEvidence(s,t,blockStart(w)+4)
+ const a=prescribedTest(s,w,t),e=reviewEvidence(s,t,blockStart(w)+4)
  if(!a||a.skip)return 'Reintroduce only with a fresh comfortable test.'
  if(e.pause)return 'Pause this movement. Resolve symptoms before testing again.'
  if(t.name==='Wall HSPU partials'){
@@ -71,7 +71,7 @@ function milestone(s,t,w){
 }
 function explain(id){
  const [w,i,j]=id.split('-').map(Number),x=plan(state,w)[i].list[j]
- const t=movements(state,w).find(t=>t.key===x.key),a=state.reviews?.[blockStart(w)]?.[t.key]?.doseTest||bench(state,w,t)
+ const t=movements(state,w).find(t=>t.key===x.key),a=prescribedTest(state,w,t)
  let math=a.max+(t.seconds?' clean seconds':' clean reps')+' on '+esc(a.date)+'. '+(t.seconds?'Hold durations are fractions of a clean timed hold.':'Start with roughly half your clean reps. Sets and rep grouping vary by block.')
  if(boxDay(t)){const p=boxDose(state,t,w,a,x.stage);math=p.basis+'. Leave two reps in reserve. Build sets before raising reps. '+boxMath(p)}
  if(isWeightedPull(x)&&a.kg){
@@ -176,9 +176,10 @@ function updateReviewVests(cards,items,tests){
   box.querySelector('.vestLock').hidden=!locked
  })
 }
-function reviewHeadline(t,{action,delta}){
+function reviewHeadline(t,{action,delta,reviewHold}){
+ if(action==='Repeat'&&reviewHold)return 'Repeat · keep the prescribed '+(t.weighted?'load':'target')
  if(action==='Repeat'&&t.weighted&&delta===0)return 'Repeat · no load change'
- return action+(delta!=null?' · '+(delta>0?'+':'')+delta+(t.weighted?' kg estimated total':t.seconds?'s':' reps'):'')
+ return action+(delta!=null?' · '+(delta>0?'+':'')+delta+(t.weighted?' kg estimated total':t.seconds?'s':Math.abs(delta)===1?' rep':' reps'):'')
 }
 function reviewBlock(start){
  const s=state,c=s.c,items=movements(s,start-1),finish=start===17,condition=start===13
@@ -189,7 +190,7 @@ function reviewBlock(start){
  const logged=s.benchmarks?.[end+'-'+i]
  if(logged)drafts[i]=logged.cluster?{...logged,mode:'keep',confirmed:false}:logged
  })
- const old=items.map(t=>bench(s,end,t))
+ const old=items.map(t=>prescribedTest(s,end,t))
  const evidence=items.map(t=>reviewEvidence(s,t,start))
  const title=finish?'Close this cycle':'Prepare weeks '+start+'–'+(start+3)
  const formIntro=condition?'Review weeks 9–12 for each lift.<br>Keep your tests until week 16.':'Week '+end+' results are filled in.<br>Confirm recovery for each new test.'
@@ -396,7 +397,7 @@ function prepareBlockReview(current,start,items,modes,result,weakChoices){
  for(const t of items){
  // Discard stale overrides. A form hold was just prescribed for the new block.
  if(reviews[t.key]&&!reviews[t.key].formHold&&!reviews[t.key].reviewHold)delete reviews[t.key].doseTest
- const a=tests[t.key]||bench(s,end,t)
+ const a=reviews[t.key]?.doseTest||tests[t.key]||prescribedTest(s,end,t)
  if(a){const {week,...v}=a;base[t.key]={...v,bw:v.bw||c.kg}}
  }
  const renewed={...c,kg:bw}

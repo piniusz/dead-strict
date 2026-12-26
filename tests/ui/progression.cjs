@@ -71,6 +71,11 @@ async function block(lighter){
  }
  for(const b of Object.values(before.benchmarks))assert(!b.cluster)
  click('[data-review="5"]')
+ const pullReview=all('#review .testitem').find(el=>el.querySelector('h3').textContent==='Weighted pull-up')
+ if(lighter){
+  assert.equal(pullReview.querySelector('.result strong').textContent,'Repeat · keep the prescribed load')
+  assert.match(pullReview.querySelector('.reviewReason').textContent,/W3 · Day \d · Load below.*kg instead of .*kg/)
+ }else assert.match(pullReview.querySelector('.result strong').textContent,/^Advance/)
  for(const el of all('#review [name=confirmed]')){
   assert(!el.disabled)
   el.click()

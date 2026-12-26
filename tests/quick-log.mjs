@@ -1,7 +1,7 @@
 // Read-time regression. Old v2 logs have measurements and reference values
 // but no standardSet, and a false setupVerified even for perfect matches.
 import assert from 'node:assert/strict'
-import {api,fixture,progress} from './helpers/training.mjs'
+import {api,fixture,logweek,progress,review} from './helpers/training.mjs'
 import {doseLedger,outcomeLedger} from '../scripts/learning-node.mjs'
 
 const options={push:'wall',pull:'pullup',p:2,q:3,days:3,side:false,arms:false,rings:false}
@@ -53,6 +53,8 @@ for(const [t,k,other,reason] of [[wall,'hands','wide',/hand/i],[box,'feet','high
  a.sets.at(-1).setup[k]=other
  assert.match(api.measuredSetsIssue(a,true),reason)
  assert.doesNotMatch(decision(s,t).reason,/restore the tested load/i)
+ assert.doesNotMatch(decision(s,t).reason,/fewer than two|need two recovered weeks/i)
+ assert.match(decision(s,t).reason,/W3 · Day \d/)
  assert.equal(decision(s,t).action,'Repeat')
  assert.match(ledgerRow(s,key).capacity.reason,reason)
  assert.match(point(s,key).reason,reason)
@@ -124,6 +126,36 @@ console.log('All-set and mixed load and depth deviations, assistance, setup chan
  assert(!cards().adjustment)
 }
 console.log('Cached retests, dose ledger, effort changes and step-ups all read the measured sets')
+
+// A mismatched W4 retest is history, not the setup for W5–8. A clean
+// follow-up block must be able to advance without editing that old result.
+for(const [t,change,reason] of [
+ [pull,a=>{a.grip=a.setupValues.grip='Underhand fixed bar'},/grip/i],
+ [pull,a=>{a.kg-=5},/load/i],
+ [pull,a=>{a.setupValues.implement='Vest'},/implement/i],
+ [wall,a=>{a.depth+=2},/depth/i],
+ [box,a=>{a.vest+=5},/vest/i]
+]){
+ const r=review(structuredClone(saved),5,(a,lift)=>{
+  if(lift.key===t.key){a.setupValues={...a.setupValues};change(a)}
+ })
+ const held=r.reviews[t.key]
+ assert.equal(held.action,'Repeat')
+ assert.equal(held.delta,null)
+ assert.match(held.reason,reason)
+ let s=r.next
+ const unverified=structuredClone(s.tests[5][t.key])
+ const base=saved.tests[1][t.key]
+ assert.notDeepEqual(unverified,base)
+ for(let w=5;w<=7;w++)s=logweek(s,w,c=>{c.f={}})
+ const scheduled=api.sessionWeek(s,8).flatMap(d=>d.benchmarks).find(b=>b.t.key===t.key)
+ for(const field of ['grip','kg','depth','vest','setupValues'])assert.deepEqual(scheduled.a[field],base[field])
+ const again={...structuredClone(base),date:'2026-10-25',max:base.max+1}
+ const result=api.decision(s,t,9,again,'test')
+ assert.equal(result.action,'Advance',result.reason)
+ assert.deepEqual(s.tests[5][t.key],unverified)
+}
+console.log('After a mismatched retest, the retained setup counts in the next block and week 9 can advance')
 
 {
  const grade=(a,v)=>assert.equal(api.verdict(a),v,api.verdictLabel(a))

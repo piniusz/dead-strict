@@ -198,10 +198,10 @@ function modelCards(s,start){
   }
  }
  const html=all.map((t,index)=>{
-  const spec=modelSpec(s,t,bench(s,start,t))
+  const spec=modelSpec(s,t,prescribedTest(s,start,t))
   if(!spec)return ''
   const f=fitModel(s,spec,(start+4)*10),z=f.settings
-  const conflict=wallLimitConflict(s,t,bench(s,start,t))
+  const conflict=wallLimitConflict(s,t,prescribedTest(s,start,t))
   const trials=upcoming.filter(y=>y.x.model.key===spec.key)
   const rows=f.rows.slice(-12).reverse().map(r=>'<p>'+esc((r.cycle?'Cycle '+r.cycle+' · ':'')+'W'+r.w+' · '+(r.date||'Date unknown')+' · '+(r.reason||Math.abs(r.value)+' '+spec.unit+' · '+r.capacity+' reps capacity'+(r.benchmark?' · Confirmed retest':' · error '+(r.error>0?'+':'')+r.error+' reps')))+'</p>').join('')
   const config=start===activeStart(s)?'<form data-fit="'+index+'"><label>Override '+spec.unit+' per rep (blank to learn)<input name="override" type="number" step=".01" min=".25" max="10" value="'+esc(z.override||'')+'"></label>'+
@@ -219,7 +219,7 @@ function modelCards(s,start){
 }
 function bindModels(start){
  document.querySelectorAll('[data-fit]').forEach(form=>{
-  const t=movements(state,start)[+form.dataset.fit],spec=modelSpec(state,t,bench(state,start,t))
+  const t=movements(state,start)[+form.dataset.fit],spec=modelSpec(state,t,prescribedTest(state,start,t))
   function update(reset){
    const store={...state.modelSettings}
    const f=new FormData(form)
