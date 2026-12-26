@@ -113,9 +113,11 @@ function jointExposure(entry, sets, bw, reference, load, mixed) {
 export function weeklyContext(state, week, pattern, rules) {
   const info = state.learning?.weeks?.[week] ?? {}
   const pulling = pullingPattern(pattern) || pattern === 'rehab'
-  const hold = rules.elbowHold(state)
-  const returning = Boolean(pulling && (info.returnToPull || rules.inReturn(state, week)))
-  const rehab = Boolean(hold === 'all' || (pulling && (info.rehab || hold || rules.inReturn(state, week))))
+  // Context explicitly recorded in an old training diary only.
+  const historical = pulling && (info.returnToPull || info.rehab) &&
+    Object.keys(state.logs ?? {}).some(id => parseInt(id) >= week)
+  const returning = Boolean(historical && info.returnToPull)
+  const rehab = Boolean(historical && info.rehab)
   return {
     rehab, returning, protect: rehab || returning,
     deficit: info.deficit ?? null, setupChange: Boolean(info.setupChange)
@@ -129,9 +131,8 @@ function logContext(state, week, day, entry, log, rules) {
   // Only events before this session can put it into post-pause protection.
   const paused = group && rules.returnStatus(state, group, week * 10 + day).mode
   const reentry = group && rules.needsReentry(state, week, day, group)
-  const bridge = group === 'pull' && rules.needsPullBridge(state, week, day)
   const returning = Boolean(flags.returning || entry?.returnOnly || snapshot.returning ||
-    log.resumed || paused || bridge || reentry || snapshot.modification === 'bridge')
+    log.resumed || paused || reentry || snapshot.modification === 'bridge')
   const rehab = Boolean(flags.rehab || snapshot.rehab || entry?.pattern === 'rehab')
   const deload = rules.recovery(week)
   const modified = Boolean(log.easy || snapshot.modified || snapshot.modification || snapshot.light)

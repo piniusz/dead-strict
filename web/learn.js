@@ -131,7 +131,6 @@ function weeklyDoses(state, rows, rules) {
   for (const [week, info] of Object.entries(state.learning?.weeks ?? {})) {
     if (!validWeek(week) || !info) continue
     const patterns = Object.keys(info.dose ?? {})
-    if (!patterns.length && (info.returnToPull || info.rehab)) patterns.push('vertical-pull')
     if (!patterns.length && (info.deficit || info.setupChange) && !rows.some(row => row.week === Number(week))) {
       patterns.push('unassigned')
     }

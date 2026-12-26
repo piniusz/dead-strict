@@ -62,14 +62,16 @@ for(const change of [
  c=>c.readiness={'3-0':'light'},
  c=>c.checks[pull.id]=true,
  c=>c.imported={[pull.id]:{}},
- c=>c.pullStart=2,
- c=>c.c.rehab=true,
  c=>c.carryPauses={pull:true}
 ]){
  const copy=structuredClone(accepted)
  change(copy)
  assert.ok(!pair(copy)[1]?.stepUp,String(change))
 }
+const legacy=structuredClone(accepted)
+legacy.pullStart=2
+legacy.c.rehab=true
+assert.deepEqual(pair(legacy)[1].stepUp,pair(accepted)[1].stepUp)
 const capped=structuredClone(accepted)
 capped.c.stationKg=106
 assert.equal(pair(capped)[1].stepUp.load,null)

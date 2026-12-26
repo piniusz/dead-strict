@@ -303,8 +303,6 @@ main.wrap #sessionHead .hero{min-height:84px;padding:10px 14px;margin:9px 0}
 #sessionHead .hero h1{font-size:1.28rem;margin:2px 0}
 #sessionHead .hero>div{width:70%}
 #sessionHead .hero img{max-width:33%}
-.elbowShort{padding:10px 12px;margin:8px 0;font-size:13px}
-.elbowShort button{margin-top:8px}
 .cue summary,.series summary{cursor:pointer;color:#11674e}
 .cue{font-size:13px;margin:4px 0}
 #track[open]{margin:0 auto}
@@ -325,11 +323,10 @@ main.wrap #sessionHead .hero{min-height:84px;padding:10px 14px;margin:9px 0}
 .series p{font-size:13px;margin:5px 0}
 .series+.series{border-top:1px solid var(--line);padding-top:8px}
 .series summary{display:block}
-.series summary::after,.elbowShort summary::after,.cue summary::after{content:'＋';margin-left:auto;color:var(--green)}
+.series summary::after,.cue summary::after{content:'＋';margin-left:auto;color:var(--green)}
 .series summary::after{position:absolute;right:0;top:0}
 .series summary{position:relative;padding-right:16px}
-.series[open] summary::after,.elbowShort[open] summary::after,.cue[open] summary::after{content:'−'}
-.elbowShort summary{gap:4px;min-height:24px}
+.series[open] summary::after,.cue[open] summary::after{content:'−'}
 .day .cue summary{padding:5px 0;border:none;font-weight:bold}
 .tip .cue{flex:1}
 .sessionDate summary,.stepEdit summary{padding:7px 0;font-size:13px;color:#11674e;text-decoration:underline}

@@ -326,7 +326,6 @@ const workoutUI=(()=>{
    '<div id="workContent"><div class="trackWrap"><div class="shortTools">'+nav+'</div>'+quickLog.modes(d)+
    '<div class="jumpLine"'+(d.quick?' hidden':'')+'>'+jump+'</div><div class="shortJump"'+(d.quick?' hidden':'')+'>'+jump.replace('id="jumpLift"','id="smallJump"')+'</div>'+
    (restoreReport?'<p class="twarn">Finish the pain report before saving. Choose Stop for pain to reopen it.</p>':'')+
-   (d.elbowCheck?'<p class="twarn">No pulls or curls. Follow your clinician’s plan.</p>':'')+
    (d.quick?quickLog.list(d):d.overview?d.cards.map(trackCard).join(''):current(c,i,j))+draftDate+
    '<p class="sessionFoot">W'+d.w+' · Day '+(d.i+1)+' · '+
    (JSON.stringify(read(liveKey,null))===JSON.stringify(d)?'Draft saved on this device':'Changes awaiting save')+'</p></div></div>'+

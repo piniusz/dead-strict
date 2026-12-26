@@ -52,9 +52,9 @@ export function calibrationEvidence(doses, reports) {
 export function calibrationCleared(s) {
   if (!s) return false
   if (s.cleared!==true || s.normal!==true || s.jointsOK!==true || s.scheduleOK!==true ||
-      s.equipmentOK!==true || s.exposureOK!==true || s.protected!==false || s.rehab!==false ||
+      s.equipmentOK!==true || s.exposureOK!==true || s.protected!==false ||
       s.paused || s.unusual || s.worse || s.discomfort>0 || s.returning ||
-      s.elbowHold || s.deload || s.cramming || s.morningPending) return false
+      s.deload || s.cramming || s.morningPending) return false
   return true
 }
 

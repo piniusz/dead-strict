@@ -168,7 +168,6 @@ const prevent=[
  s=>s.imported={'3-0-1':{}},
  s=>s.checks['3-0-1']=true,
  s=>s.c.stationKg=100,
- s=>s.c.rehab=true,
  s=>s.modelSettings[s.logs['1-0-1'].snapshot.model.key]={enabled:true,from:3},
  s=>s.interventions=[{kind:'cut',after:0,from:3,until:3,target:s.logs['1-0-1'].snapshot.testKey}]
 ]
@@ -290,7 +289,7 @@ for(const i of [0,2]){
 }
 for(const [w,i,limit] of [[14,2,35],[0,2,45],[16,2,45],[14,3,45],[14,-1,30],[10,2,30]])assert.equal(setTimeBudget(w14,w,i,limit),null)
 for(const changes of [{readiness:{'14-2':'light'}},{readiness:{'14-2':'rest'}},{checks:{'14-2-0':true}},
- {imported:{'14-2-0':{}}},{carryPauses:{pull:true}},{c:{...w14.c,rehab:true}}]){
+ {imported:{'14-2-0':{}}},{carryPauses:{pull:true}},{carryPauses:{push:true}}]){
  assert.equal(setTimeBudget({...w14,...changes},14,2,45),null)
 }
 const started=trackResult(cap,{w:14,i:2,date:date(14,2),cards:[fill(trackItems(cap,14,2)[0])]})

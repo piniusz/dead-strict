@@ -9,9 +9,9 @@ const studio=(()=>{
   const previous=read(key,null)
   if(previous?.source===liveBinding()&&previous?.draft)restored=previous
   if(!state.tests&&!state.legacy&&!hasWork()){
-   draft={...draft,rehab:false,p:1,q:1,kg:'',personalSetup:false}
+   draft={...draft,p:1,q:1,kg:'',personalSetup:false}
   }
-  if(restored)draft={...restored.draft}
+  if(restored)draft=trainingConfig(restored.draft)
   document.addEventListener('click',click)
   document.addEventListener('change',onchange)
   document.addEventListener('input',e=>{
@@ -72,8 +72,8 @@ const studio=(()=>{
     '<div class="measureGrid" id="levelsFirst"></div>'+
     '<label id="priorityFirstLabel">Shared days<select name="priority">'+[['balanced','Follow the training day'],['push','Pressing first'],['pull','Pulling first']].map(([v,k])=>opt(v,k,c.priority||'balanced')).join('')+'</select></label>'+
     '<div class="measureGrid"><label>Training days<select name="days">'+[2,3,4].map(v=>opt(v,v,c.days)).join('')+'</select></label><label>Bodyweight (kg)<input type="number" step=".1" min="30" max="250" required name="kg" value="'+esc(c.kg||'')+'"></label></div>'+
-    '<label>Current restrictions<select name="constraint" required><option value="">Choose one</option><option value="none">No current restriction</option><option value="pull">Protected return to pulling</option><option value="push">Avoid pressing for now</option><option value="both">Unsure or avoiding both</option></select></label>'+
-    '<p class="detail">Keep any existing recovery holds. Choose protected return only within your clinician’s guidance.</p>'+
+    '<label>Current restrictions<select name="constraint" required><option value="">Choose one</option><option value="none">No current restriction</option><option value="push">Avoid pressing for now</option><option value="both">Unsure or avoiding both</option></select></label>'+
+    '<p class="detail">To leave out a goal, choose No push goal or No pull goal above.</p>'+
     '<fieldset><legend>Available equipment</legend>'+
     [['arms','Cable or dumbbell arm work'],['side','Dumbbell or cable raises'],['rings','Rings or floor push-ups']].map(([k,v])=>'<label class="field"><input type="checkbox" name="'+k+'" '+(c[k]?'checked':'')+'>'+v+'</label>').join('')+'</fieldset>'+
     '<p id="personalError" role="alert"></p><button class="primary wide">Save setup</button></form>')
@@ -90,14 +90,14 @@ const studio=(()=>{
    e.preventDefault()
    const f=new FormData(form),constraint=f.get('constraint')
    const update={push:constraint==='push'?'none':f.get('push'),pull:f.get('pull'),p:+f.get('p')||1,q:+f.get('q')||1,kg:+f.get('kg'),
-    rehab:constraint==='pull',priority:$('#priorityFirstLabel').hidden||constraint==='push'?'balanced':f.get('priority'),days:+f.get('days'),arms:f.has('arms'),side:f.has('side'),rings:f.has('rings'),personalSetup:true}
+    priority:$('#priorityFirstLabel').hidden||constraint==='push'?'balanced':f.get('priority'),days:+f.get('days'),arms:f.has('arms'),side:f.has('side'),rings:f.has('rings'),personalSetup:true}
    if(constraint==='both'){$('#personalError').textContent='Hold testing until you have guidance. You can still explore the example or use Form Lab.';return}
    if(update.push==='none'&&update.pull==='none'){$('#personalError').textContent='Choose at least one available goal.';return}
    Object.assign(draft,update)
    $('#dialog').close()
    controls();saveDraft($('#assessment'))
    if(next)next()
-   if(update.push==='dip'&&update.p===3||['pullup','chin'].includes(update.pull)&&update.q===3&&!update.rehab||['wall','ninety'].includes(update.push)&&update.p>1)details()
+   if(update.push==='dip'&&update.p===3||['pullup','chin'].includes(update.pull)&&update.q===3||['wall','ninety'].includes(update.push)&&update.p>1)details()
   }
  }
  function requireSetup(){
@@ -190,11 +190,11 @@ const studio=(()=>{
    const chosen=+form.elements.schedule?.value||initial
    $('#comparison').innerHTML=[2,3,4].map(days=>{
     const c={...draft,days}
-    const unsupported=days===4&&(c.push==='none'||c.pull==='none')||days>2&&c.push==='none'&&c.rehab
-    if(unsupported)return '<div class="frequencyRow"><b>'+days+' visits</b><p>This split needs another goal or a different return stage.</p></div>'
+    const unsupported=days===4&&(c.push==='none'||c.pull==='none')
+    if(unsupported)return '<div class="frequencyRow"><b>'+days+' visits</b><p>Four days requires a push goal and a pull goal.</p></div>'
     const s=fake(c,state.tests?state:null)
     const sessions=[1,2,3].flatMap(w=>sessionWeek(s,w,true))
-    const blocked=sessions.some(d=>d.list.some(x=>x.untested||x.paused||x.rehab))
+    const blocked=sessions.some(d=>d.list.some(x=>x.untested||x.paused))
     const minutes=Math.round(sessions.reduce((n,d)=>n+d.time,0)/3)
     const tooLong=sessions.filter(d=>d.time>limit)
     const fit=tooLong.filter(d=>!timeBudget(d.list,limit).over).length
@@ -216,7 +216,7 @@ const studio=(()=>{
  }
  function example(){
   // No call to persist(), write(), sync, notifications or the real tracker.
-  const s=fake({...defaults,kg:80,p:2,q:3,days:3,rehab:false,arms:false,rings:false,side:false})
+  const s=fake({...defaults,kg:80,p:2,q:3,days:3,arms:false,rings:false,side:false})
   const cards=trackItems(s,1,0).filter(c=>c.x.key)
   let i=0,steps=[]
   function view(){
@@ -315,7 +315,7 @@ const studio=(()=>{
   const focus=rows.find(({e})=>e.failed||e.slow)||rows.find(({e})=>e.proof?.issueId)||rows.find(({e})=>e.good)||rows[0]
   const headline=groups.length?'Review recovery first':pending.length?'Check recovery':focus?.e.good?'Ready for block review':focus?.e.failed?'Start easier':'Keep the current target'
   const reason=groups.length?'Related '+groups.join(' and ')+' work is paused. Review before returning.':pending.length?pending.length+' exercise checks outstanding. Confirm on a later day.':
-   focus?focus.t.name+' · '+focus.e.msg:'Work within your current return stage.'
+   focus?focus.t.name+' · '+focus.e.msg:'Add a baseline to see targets for this cycle.'
   return '<section class="decisionCard"><div class="eyebrow">Next decision</div><h2>'+esc(headline)+'</h2><p>'+esc(reason)+'</p>'+
    (groups.length?'<button class="btn" data-open-recovery>Open Recovery</button>':pending.length?'<button class="btn" data-view="train">Go to Train</button>':
     focus?'<button class="btn" data-evidence="'+esc(focus.t.key)+'">See the evidence</button>':'')+'</section>'+
@@ -394,7 +394,7 @@ const studio=(()=>{
   if(k.openRecovery!=null)return recoveryDialog()
   if(k.continue!=null){
    restored=read(key,null)
-   if(restored?.source===liveBinding()){booting=true;draft={...restored.draft};restored.editing=true;restore()}
+   if(restored?.source===liveBinding()){booting=true;draft=trainingConfig(restored.draft);restored.editing=true;restore()}
    return
   }
   if(k.timeChoice!=null){

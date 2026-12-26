@@ -70,11 +70,9 @@ export function reviewModel(input,rules,date,answers={}) {
   const keep=reason=>({...result,decision:{status:'keep',reason,proposal:null}})
   if(!last || !rows.length) return keep('No completed training blocks.')
   const c=s.c
-  if(periods.some(p=>p.costs.pending) ||
-      s.elbow?.rows?.some(r=>!r.morning)) return keep('Finish pending morning checks before reviewing a swap.')
-  if(rules.elbowHold(s) || rules.inReturn(s,nextWeek) || rules.needsPullBridge(s,nextWeek,0) ||
-      ['push','pull'].some(g=>rules.returnStatus(s,g).mode || rules.needsReentry(s,nextWeek,0,g)))
-    return keep('A pause, elbow hold or protected return is active.')
+  if(periods.some(p=>p.costs.pending)) return keep('Finish pending morning checks before reviewing a swap.')
+  if(['push','pull'].some(g=>rules.returnStatus(s,g).mode || rules.needsReentry(s,nextWeek,0,g)))
+    return keep('Review your recovery pause first.')
   if(recent.some(p=>p.costs.budget!=='within budget' || p.costs.jointFlags || p.costs.reserveDrops ||
       p.costs.widespread || p.costs.strainDays || p.costs.reduces || p.lifts.some(l=>l.protected)))
     return keep('Resolve symptoms, recovery or the weekly budget first.')
@@ -91,7 +89,7 @@ export function reviewModel(input,rules,date,answers={}) {
   if(s.athleteMemory?.trials?.some(t=>t.cycle===(s.modelCycle||0) && (!t.outcome || t.start+8>nextWeek)))
     return keep('Complete the trial, exit review and cooldown before another swap.')
   const history=rules.weakSafety(s,last.start)
-  if(history.elbow || history.banned.size) return keep('Review unresolved exercise or elbow symptoms first.')
+  if(history.banned.size) return keep('Review unresolved exercise symptoms first.')
   const candidates=new Map()
   for(const row of rows) {
     const v=row.variation
@@ -117,7 +115,7 @@ export function reviewModel(input,rules,date,answers={}) {
   const review={date,nextWeek,bw,options,
     trial:{active:answers.trial!==true,exitReviewed:answers.trial===true,cooldownBlocks:0},
     safety:{cleared,normal:cleared,jointsOK:cleared,symptomsClear:cleared,recovered:cleared,
-      protected:false,rehab:false,overBudget:false,scheduleOK:fixed,fixedSchedule:fixed,
+      protected:false,overBudget:false,scheduleOK:fixed,fixedSchedule:fixed,
       equipmentOK:answers.equipment===true,cableAvailable:answers.equipment===true,exposureOK:fixed,
       stationKg:c.stationKg,vestKg:c.fixedVest?Math.max(c.vest||0,c.volumeVest||0):c.vestLimit??0,
       wallLimit:rules.wallCeiling(s)}}

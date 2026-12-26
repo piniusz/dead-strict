@@ -133,7 +133,7 @@ function goalPath(s,start){
    if(a&&!a.skip&&a.kg!=null){
     const body=a.bw||bw
     out+='<p>'+esc(a.grip||'Grip unconfirmed')+' · +'+a.kg+' kg × '+a.max+' at '+body+' kg<br>Estimated single · +'+(estimated(a,body)-body).toFixed(1)+' kg ('+Math.round((estimated(a,body)/body-1)*100)+'%) for that setup only. Confirm the goal with an actual strict single.</p>'
-   }else out+='<p>'+(c.rehab?'Return to pulling is active. Stay with tolerated work.':'Awaiting a weighted benchmark.')+'</p>'
+   }else out+='<p>Awaiting a weighted benchmark.</p>'
   }
   out+='</section>'
  }
@@ -163,7 +163,7 @@ function bindCoach(start){
  bindModels(start)
  const reset=$('#resetIrritants')
  if(reset)reset.onclick=()=>{
-  if(!confirm('Clear all remembered exercise and elbow exclusions? Logs, past results and current recovery restrictions will stay in place.'))return
+  if(!confirm('Clear all remembered exercise exclusions? Logs, past results and current recovery restrictions will stay in place.'))return
   const next={...state,athleteMemory:structuredClone(state.athleteMemory||{trials:[]})}
   resetIrritants(next)
   if(!persist(next))return
@@ -259,10 +259,9 @@ function weakPanel(s,start,preview,choices){
    (r?'<p>'+r.cleanWeeks+' clean focus weeks'+(t.slot?' · '+r.exposure+' accessory weeks':'')+' · '+r.hits+'/'+r.total+' flagged sessions · '+(r.delta==null?'No comparable test':'Test change '+r.delta)+'</p>':'')+'</section>'
  }).join('')
  return '<h3>Weak points</h3><p class="detail">'+(preview?'Optional trials for the next block. Sets, ranges and RIR stay on your existing plan. Your usual accessory returns at deload. Choose one per lift and slot. Apply stages a choice until you submit this review. A manual focus takes priority.':'These are possible limiters. Choose trials in Plan → Review block or Cycle review at the end of the block.')+'</p>'+
- (safety.elbow?'<p class="caution">Elbow history · Overhead extensions and supinated curl options excluded.</p>':'')+
  (cards||'<p>No repeated signal or comparable cross-lift gap yet.</p>')+
- '<details class="brief"><summary>How the scores work</summary><p>Two reports this block, or three over two blocks with at least one now. Exclude deloads, rehab and light work. Two clean equal-rep sessions falling from 3+ to 0–1 RIR also flag fatigue.</p><p>Low means one week. Medium means at least two weeks. High requires three current reports or repeated fatigue plus two reserve drops. A flat or falling wall or deep test alongside improving box or shallow reps is Medium, or High with a good block review. Changed range, lower vest loads and missing tests do not count as gains.</p>'+
- '<p>Default exercise order scores 3, 2, 1. Cue only starts at 0. Each improvement adds 4 and each unsuccessful trial subtracts 2 for that movement, limiter and choice. Ties follow the listed order. Only existing slots qualify. A pause, two discomfort days or a trial swap with discomfort of 3/10 or higher excludes that exercise. A worse morning counts as a pause. Two elbow days in eight weeks or an elbow pause block overhead extensions. Even one recent shoulder or elbow report, or active pulling rehab, excludes overhead options. These are selection rules, not a medical assessment.</p>'+
+ '<details class="brief"><summary>How the scores work</summary><p>Two reports this block, or three over two blocks with at least one now. Exclude deloads and light work. Two clean equal-rep sessions falling from 3+ to 0–1 RIR also flag fatigue.</p><p>Low means one week. Medium means at least two weeks. High requires three current reports or repeated fatigue plus two reserve drops. A flat or falling wall or deep test alongside improving box or shallow reps is Medium, or High with a good block review. Changed range, lower vest loads and missing tests do not count as gains.</p>'+
+ '<p>Default exercise order scores 3, 2, 1. Cue only starts at 0. Each improvement adds 4 and each unsuccessful trial subtracts 2 for that movement, limiter and choice. Ties follow the listed order. Only existing slots qualify. A pause, two discomfort days or a trial swap with discomfort of 3/10 or higher excludes that exercise. A worse morning counts as a pause. Recent shoulder symptoms exclude overhead options.</p>'+
  '<p>A trial needs a good review, two clean weeks with the focus and two recovered weeks using any selected swap. A lower share of flagged sessions without a worse test counts as improvement. Cross-lift trials require an improved comparable target test. Week 8 skips those trials because Week 12 has no retest. Side-delt selection stays manual. Reserve-drop trials need two more weeks with recorded RIR. Missing evidence and joint concerns earn no points. These are associations, not proof.</p>'+
  Object.entries(weakMap).map(([k,[cue,slot,order]])=>'<p><b>'+esc(labels[k]||k)+'</b> · '+esc(focusOptions[cue])+'<br>'+esc(slot?order.map(i=>accessorySlots[slot].choices[i][0]).join(' → '):'Cue only')+'</p>').join('')+'</details>'+
  '<details id="memoryHistory" class="brief" '+(preview&&trials?'open':'')+'><summary>Athlete memory · '+(memory.trials||[]).length+((memory.trials||[]).length===1?' trial':' trials')+'</summary><p>Excluded from suggestions · '+esc([...safety.banned].join(', ')||'None')+'</p>'+

@@ -54,10 +54,22 @@ function paintScreen(){
  if(active&&screenName==='progress')$('#numbers').innerHTML=progressSummary(state.week)
  if(typeof studio!=='undefined')studio.paint(page,active)
 }
+function pastTraining(s){
+ const past=s.pastSessions
+ if(!past)return ''
+ const reports=Array.isArray(past.rows)?past.rows:[]
+ const logged=Object.entries(past.logs||{}).map(([id,a])=>{
+  const date=a.workoutDate||a.date||'Week '+parseInt(id)
+  return [date,a.snapshot?.n||'Recorded work',a.actual,a.notes].filter(Boolean).map(esc).join(' · ')
+ })
+ const items=logged.concat(reports.map(a=>[a.date,a.side,a.effort,a.pain!=null?'Discomfort '+a.pain+'/10':'',a.morning].filter(Boolean).map(esc).join(' · ')))
+ return items.length?'<details class="brief"><summary>Archived entries · '+items.length+'</summary><p>These records are separate from your current targets.</p>'+
+  items.map(label=>'<p>'+label+'</p>').join('')+'</details>':''
+}
 function progressSummary(w){
  const start=blockStart(w),rows=blockStats(state,start)
  const sum=k=>rows.reduce((n,r)=>n+r[k],0)
- return '<div class="eyebrow">Block '+(phase(w)+1)+' · Weeks '+start+'–'+(start+3)+'</div><h1>Progress</h1>'+(typeof studio!=='undefined'?studio.progress(state,w):'')+strengthPanel(state)+'<h3>Block activity</h3><div class="score">'+
+ return '<div class="eyebrow">Block '+(phase(w)+1)+' · Weeks '+start+'–'+(start+3)+'</div><h1>Progress</h1>'+(typeof studio!=='undefined'?studio.progress(state,w):'')+strengthPanel(state)+pastTraining(state)+'<h3>Block activity</h3><div class="score">'+
  [['count','Logs'],['progress','Clean'],['pending','Pending'],['pause','Paused']].map(([k,v])=>'<div><strong>'+sum(k)+'</strong>'+v+'</div>').join('')+
  '</div><h3>Clean logs by week</h3>'+rows.map(r=>'<button class="statline" data-week-link="'+r.w+'">Week '+r.w+'<span><i style="width:'+(100*r.progress/Math.max(1,r.count))+'%"></i></span>'+(r.count?r.progress+' / '+r.count:'—')+ic('next',16)+'</button>').join('')
 }
@@ -224,8 +236,7 @@ function strengthPanel(s){
    index=index===0?-1:index===2?3:!a||a.skip?-1:a.full?3:a.depth<0?2:a.depth===0?1:0
    if(index<0){steps.unshift(s.c.p===1?'Pike':'Baseline');index=0}
   }
-  const returning=side==='pull'&&inReturn(s,s.week)
-  return '<div class="goalPath"><b>'+esc(levels[0])+'</b>'+(returning?' · Return to pulling':'')+'<div>'+steps.map((v,i)=>i===index&&!returning?'<strong aria-current="step">'+esc(v)+'</strong>':esc(v)).join(' → ')+'</div></div>'
+  return '<div class="goalPath"><b>'+esc(levels[0])+'</b>'+'<div>'+steps.map((v,i)=>i===index?'<strong aria-current="step">'+esc(v)+'</strong>':esc(v)).join(' → ')+'</div></div>'
  }).join('')
  return goalHeadline(s,lifts,points)+'<h3>Milestones</h3>'+paths+'<h3>Strength · This cycle</h3><p class="detail">Training estimates include first-set reps in reserve.</p>'+
  lifts.map(t=>{

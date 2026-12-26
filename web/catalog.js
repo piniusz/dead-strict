@@ -102,7 +102,7 @@ export const catalog = Object.freeze([
     aliases: ['Strict chin-up', 'Weighted chin-up', 'Easy chin-up', 'Two-arm chin-up']
   }),
 
-  // Return work and the separate elbow protocol must retain their context.
+  // Read-only labels for historical imports, never selectable exercises.
   exercise('return-unloaded', 'Pulling rehab', 'rehab', 'accessory', 'none', 0, 0.25, 0, {
     family: 'pull-up', stage: 0, returnOnly: true
   }),

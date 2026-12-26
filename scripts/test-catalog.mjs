@@ -8,7 +8,7 @@ const workouts = readFileSync('web/workouts.js', 'utf8')
 const api = new Function(engine + '\n' + workouts + `
   return {
     goals, defaults, make, priorPlan, sessionWeek, testsFor, boxDay, movements, targetGrip,
-    accessorySlots, returnNames, sportPulls, elbowDoses, supportDose
+    accessorySlots, supportDose
   }
 `)()
 
@@ -214,44 +214,11 @@ for (const [slot, group] of Object.entries(api.accessorySlots)) {
   }
 }
 
-const returnIds = ['return-unloaded', 'return-cable', 'return-rings', 'return-bar', 'return-bodyweight']
-assert.equal(api.returnNames.length, returnIds.length)
-for (const [step, expected] of returnIds.entries()) {
-  assert.equal(byId.get(expected).returnOnly, true)
-  assert.equal(byId.get(expected).family, 'pull-up')
-  assert.equal(byId.get(expected).stage, step)
-  const state = athlete({ rehab: true, returnStep: step })
-  checkWeek(api.make(state.c, 1))
-  checkWeek(api.priorPlan(state, 1))
-  state.c.returnStep = 0
-  state.returnStages = { 2: step }
-  const rows = api.sessionWeek(state, 2).flatMap(day => day.list).filter(row => row.rehab)
-  assert.ok(rows.length)
-  for (const row of rows) assert.equal(checkRow(row), expected)
-}
-for (const [name, , note] of [...api.sportPulls, ...api.elbowDoses]) {
-  const id = checkRow({ n: name, note })
-  assert.equal(byId.get(id).role, 'accessory')
-}
-
-// The first return slot can later host weighted work without re-keying a log.
-for (const pull of ['pullup', 'chin']) {
-  const state = athlete({ pull, rehab: true, returnStep: 4 })
-  const before = api.sessionWeek(state, 1)[0].list
-  const index = before.findIndex(row => row.rehab)
-  assert.equal(checkRow(before[index]), 'return-bodyweight')
-  const id = '1-0-' + index
-  state.logs[id] = { aux: true, snapshot: before[index], joints: 'ok' }
-  const saved = structuredClone(state.logs)
-  state.pullStart = 2
-  const lift = api.movements(state, 2).find(item => item.weighted)
-  state.tests[2] = {
-    [lift.key]: { kg: 20, max: 6, grip: api.targetGrip(state.c), bw: state.c.kg }
-  }
-  const current = api.sessionWeek(state, 2)[0].list[index]
-  assert.equal(checkRow(current), pull === 'chin' ? 'chin-up' : 'pull-up')
-  assert.equal(checkRow(api.sessionWeek(state, 1)[0].list[index]), 'return-bodyweight')
-  assert.deepEqual(state.logs, saved)
+// Historical exports still resolve. None of these rows are prescribed.
+for (const item of catalog.filter(x => x.returnOnly || x.pattern === 'rehab')) {
+  assert.ok(!seen.has(item.id))
+  assert.equal(checkRow({n:item.name}),item.id)
+  assert.equal(item.role,'accessory')
 }
 
 const wall = athlete({ pull: 'none', rehab: false, handHeight: 12, wallLimit: 10 })

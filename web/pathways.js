@@ -40,13 +40,13 @@ function pathPanel(s,w,days){
  const hint=push&&test&&!test.skip?reviewEvidence(s,push,active+4):null
  const status=paths.length?'Recovery active · '+paths.join(' and '):preview?'Viewing '+(w<active?'history':'a forecast'):pending.length?'Morning check due':blocked?'Check your equipment':missing.length?'Earlier work unlogged':recovery(w)?'Recovery week':'Your next step'
  const first=days.flatMap(d=>d.list.filter(x=>x.s&&x.id&&!s.logs[x.id]&&!x.replaced).map(x=>d.day+' · '+x.n+' · '+dose(x)))[0]
- const message=paths.length?'Review symptoms before loading. A return set cannot restore heavy targets.':
+ const message=paths.length?'Review symptoms before loading.':
   preview?'Week '+active+' starts the current block. Open it for live targets.':
   pending.length?'Finish the recovery check before increasing the workload.':
   blocked?blocked.note:missing.length?'W'+Math.min(...missing)+' is missing. Log the work or mark the missed day as Rest. The dose stays on hold.':
   recovery(w)?testScheduleText(s,w):first||'Main work logged or held. Check the recovery notes below.'
  const badge=!preview&&hint&&!paths.length&&!recovery(w)?'<div class="depthTrack"><span>Wall HSPU · '+esc(signedWall(test.depth??s.c.block))+' · '+(test.full?'Full ROM confirmed':hint.qualifying+'/2 qualifying weeks')+'</span><span class="meter"><i style="width:'+Math.min(100,hint.qualifying*50)+'%"></i></span></div>':''
- return (preview?'':equipmentNotice(s,w)+elbowBanner(s))+'<section class="nextStep'+(paths.length||blocked?' attention':'')+'"><div class="eyebrow">'+status+'</div><strong>'+esc(message)+'</strong>'+badge+
+ return (preview?'':equipmentNotice(s,w)+pullNotice(s,w))+'<section class="nextStep'+(paths.length||blocked?' attention':'')+'"><div class="eyebrow">'+status+'</div><strong>'+esc(message)+'</strong>'+badge+
   '<div class="coachActions">'+(preview?'<button data-w="'+active+'">Active block</button>':pending.length?'<button data-log="'+pending[0]+'">Morning check</button>':missing.length?'<button data-w="'+Math.min(...missing)+'">Open W'+Math.min(...missing)+'</button>':'')+
   '<button data-path="recovery">Recovery</button><button data-path="goals">Goal settings</button>'+(pull?'<button data-path="single">Pull-up goal</button>':'')+'</div></section>'
 }
@@ -56,7 +56,7 @@ function goalSettings(){
  const current=wt&&bench(s,activeStart(s)+3,wt)
  const confirmGrip=current&&!current.skip&&safeGrip(current.grip)==='Grip unconfirmed'
  const num=(k,t,max)=>pathNumber(k,t,c[k]||0,max)
- const adjustable=effortGoals(c,s.pullStart)
+ const adjustable=effortGoals(c)
  const tracking=adjustable&&!!read(liveKey,null)
  show('Goal settings','<form id="goalSettings">'+
  (typeof studio!=='undefined'?studio.priorityPicker(s):'')+
@@ -69,7 +69,7 @@ function goalSettings(){
  (pull?'<h3>Pulling station</h3>'+(confirmGrip?'<p>Identify the setup actually used for your current test. Leave blank if unsure.</p>'+gripField(wt,''):'')+num('stationKg','Verified combined working limit (kg)',600)+'<p>Use a limit confirmed for weighted pulling on this installed setup. This includes bodyweight. Set 0 if unverified. Weighted work stays on hold until confirmed.</p>':'')+
  (wall?'<h3>Vest</h3>'+num('vestLimit','Active vest limit in kg · Enter 0 for bodyweight only',40):'')+
  (c.push==='dip'?'<h3>Dip station</h3><label>Bar type and width<textarea rows="1" class="expandField" maxlength="80" name="dipSetup" placeholder="Parallel bars, 55 cm">'+esc(c.dipSetup||'')+'</textarea></label>'+num('dipLimit','Verified dip limit, bodyweight plus load (kg)',600)+'<p>This limit is independent of the pull-up station. Leave 0 to pause weighted dips.</p>':'')+
- '<h3>Accessory volume</h3><label>Weekly approach<select name="accessoryVolume">'+[['smart','Adaptive · Start lower, earn extra sets'],['low','Lower · Keep the starting volume'],['full','Full · Use the original allocation']].map(([k,v])=>opt(k,v,c.accessoryVolume||'smart')).join('')+'</select></label><p>'+(c.days>=3?'Days 1 and 3 each start with up to 2 lateral sets, 2 triceps sets and 1 curl set when enabled. Curls stay off during pulling rehab. ':'')+'Two recovered weeks of each slot and its main work unlock extra volume in Adaptive. Recovery overrides still apply.</p>'+
+ '<h3>Accessory volume</h3><label>Weekly approach<select name="accessoryVolume">'+[['smart','Adaptive · Start lower, earn extra sets'],['low','Lower · Keep the starting volume'],['full','Full · Use the original allocation']].map(([k,v])=>opt(k,v,c.accessoryVolume||'smart')).join('')+'</select></label><p>'+(c.days>=3?'Days 1 and 3 each start with up to 2 lateral sets, 2 triceps sets and 1 curl set when enabled. ':'')+'Two recovered weeks of each slot and its main work unlock extra volume in Adaptive. Recovery overrides still apply.</p>'+
  '<p role="alert" id="goalError"></p><button class="primary wide">Save settings</button></form>')
  if(typeof studio!=='undefined')studio.previewPriority(s)
  $('#goalSettings').onsubmit=e=>{
@@ -99,82 +99,87 @@ function goalSettings(){
   $('#dialog').close();render();toast('Updated open sessions')
  }
 }
-function returnEvidence(s,next){
- const stage=returnStepAt(s,next)
- let start=1
- for(const n of Object.keys(s.returnStages||{}))if(+n<=next)start=Math.max(start,+n)
- const history=facts(s,start,next-1)
- const pause=history.findLastIndex(r=>r.v==='Pause'&&recoveryGroup(r.n)==='pull')
- const rows=history.slice(pause+1).filter(r=>r.a.snapshot?.rehab&&r.a.snapshot.step===stage)
- const days=new Set()
- for(const r of rows){
-  if(r.v!=='Progress'||r.a.easy||r.a.resumed||s.evidenceVersion===2&&(!recoveryConfirmed(r.a)||!r.a.actual?.trim()))days.clear()
-  else days.add(r.a.workoutDate||r.day)
+// A saved cycle can have a pull goal without any result for it. Add only
+// the missing test at the current week, leaving all other tracks intact.
+function missingPull(s,w){
+ if(!s.tests||s.c.pull==='none'||blockStart(w)!==activeStart(s))return
+ return movements(s,w).find(t=>recoveryGroup(t.name)==='pull'&&!bench(s,activeStart(s)+3,t))
+}
+function pullNotice(s,w){
+ const t=missingPull(s,w)
+ if(!t||returnStatus(s,'pull').mode)return ''
+ return '<section class="nextStep attention"><strong>'+esc(t.name)+' · Add a baseline</strong><p>Enter one matching result to set your pulling targets. Your current week and other lifts stay in place.</p>'+
+  '<div class="coachActions"><button data-path="pullTest">Add pulling baseline</button></div></section>'
+}
+function pullTestDialog(){
+ const original=state,s=structuredClone(state),w=s.week,start=activeStart(s),t=missingPull(s,w)
+ if(!t||returnStatus(s,'pull').mode)return
+ if(read(liveKey,null))return show('Workout in progress','<p>Finish your open workout before adding a baseline.</p>')
+ const weighted=isWeightedPull({n:t.name}),today=localDate()
+ show('Add pulling baseline','<form id="pullBaseline"><h3>'+esc(t.name)+'</h3>'+
+  '<p>'+esc(weighted?'Use a single set of 5–8 clean reps at a fixed added load.':t.setup)+'</p>'+
+  '<p>Use a recent matching result or test on a fresh day. Stop before grinding, pain or form loss.</p>'+
+  '<div class="testfields">'+pathNumber('max',t.seconds?'Clean seconds':'Clean reps','',weighted?8:t.seconds?600:100,weighted?5:t.seconds?4:2,1)+
+  (weighted?pathNumber('kg','Added kg','',200,.25)+gripField(t,'')+pathNumber('stationKg','Verified station limit including bodyweight (kg)',s.c.stationKg||'',600,.25):'')+
+  '<label>Test date<input required type="date" name="date" max="'+today+'" value="'+today+'"></label></div>'+
+  (typeof measureUI!=='undefined'?measureUI.testFields(s,t,w,null):'')+
+  '<p role="alert" id="pullError"></p><button class="primary wide">Save baseline for week '+w+'</button></form>')
+ const form=$('#pullBaseline')
+ form.onsubmit=e=>{
+  e.preventDefault()
+  const fail=text=>{$('#pullError').textContent=text}
+  if(state!==original||read(liveKey,null))return fail('Your plan changed. Reopen this test after finishing any open workout.')
+  const f=new FormData(form),a={max:+f.get('max'),date:f.get('date')}
+  if(!a.date||a.date>localDate())return fail('Check the test date.')
+  if(testDensity(s,a.date).past>=2)return fail('Two tests already share this date. Use a fresh result from another day.')
+  if(weighted){
+   Object.assign(a,{grip:f.get('grip'),kg:+f.get('kg'),bw:bodyAt(s,w)})
+   s.c.stationKg=+f.get('stationKg')
+   if(!a.grip)return fail('Select the tested grip.')
+   if(!pullAllowed(s,w,a.kg))return fail('The combined load exceeds your station limit.')
+  }
+  if(typeof measureUI!=='undefined'){
+   measureUI.readTest(form,t,a)
+   const issue=measureUI.issue(s,t,a)
+   if(issue){form.querySelector('.testMeasure').open=true;return fail(issue)}
+  }
+  ;(s.tests[w]??={})[t.key]=a
+  // Block four would otherwise look for this new lift in week twelve
+  // and treat its previously missing result as a skipped test.
+  ;((s.reviews??={})[start]??={})[t.key]={stage:0,action:'Build',adaptive:start===13,reason:'Starting targets from the first measured baseline.'}
+  // In a test week the result just entered also fills that visit. Keep
+  // recovery unconfirmed until the athlete records the actual response.
+  if([4,8,16].includes(w)){
+   const visit=sessionWeek(s,w).flatMap(d=>d.benchmarks).find(b=>b.t.key===t.key)
+   if(visit&&!visit.record&&!s.imported?.[visit.id])saveBenchmark(s,visit.id,visit,w,benchmarkRecord(s,t,w,a))
+  }
+  if(!persist(s))return
+  if(weighted&&draft.pull===s.c.pull)draft.stationKg=s.c.stationKg
+  $('#dialog').close()
+  render()
+  toast('Pulling baseline saved')
  }
- return {stage,days:days.size,pending:rows.some(r=>!r.a.joints)}
 }
 function recoveryDialog(){
- const s=structuredClone(state),c=s.c,next=nextOpenWeek(s),end=activeStart(s)+3
- const {stage,days,pending}=returnEvidence(s,next)
+ const s=structuredClone(state)
  const paths=['pull','push'].map(g=>({g,...returnStatus(s,g)})).filter(p=>p.mode)
  const affected=paths.map(p=>{
-  const label=p.g==='pull'?'Pulling':'Pressing'
-  const can=!elbowHold(s)&&p.mode==='return'&&p.days>=2&&!p.pending
-  return '<section class="brief"><b>'+label+' · '+(p.mode==='pause'?'Paused':'Protected return')+'</b><p>'+p.days+'/2 comfortable days with next-morning checks. Stop if symptoms recur. Check related exercises separately.</p>'+
-   (can?'<form data-release="'+p.g+'">'+consent('cleared','Cleared for regular practice and comfortable at the selected setup. Start with a lighter session. Weighted pulls also require a second unloaded session with normal recovery.')+'<button class="btn wide">Begin lighter re-entry</button></form>':
+  if(p.g==='pull')return '<section class="brief"><b>Pulling paused</b><p>You reported symptoms. Keep the pause while you need it.</p>'+
+   '<form data-release="pull"><button class="btn wide">Resume regular pulling</button></form></section>'
+  const can=p.mode==='return'&&p.days>=2&&!p.pending
+  return '<section class="brief"><b>Pressing · '+(p.mode==='pause'?'Paused':'Protected return')+'</b><p>'+p.days+'/2 comfortable days with next-morning checks. Stop if symptoms recur. Check related exercises separately.</p>'+
+   (can?'<form data-release="push">'+consent('cleared','Cleared for regular practice and comfortable at the selected setup. Start with a lighter session.')+'<button class="btn wide">Begin lighter re-entry</button></form>':
     '<p>'+(p.pending?'Complete your pending morning checks.':p.mode==='pause'?'When comfortable and cleared, use Review pause on the affected exercise for one assisted return set.':'Repeat a comfortable assisted set on a separate day before considering a change.')+'</p>')+'</section>'
  }).join('')
- const rehab=inReturn(s,Math.min(next,end))
- const regular=['pullup','chin'].includes(c.pull)
- const canStep=!elbowHold(s)&&!pending&&!paths.some(p=>p.g==='pull')&&(stage===0||days>=2)
- const canJoin=stage===4&&canStep&&regular&&next<end&&c.stationKg>0&&activeStart(s)<13
- const joinLift=canJoin?movements({...s,pullStart:next},next).find(t=>isWeightedPull({n:t.name})):null
- show('Recovery',elbowBanner(s,true)+'<p>High discomfort (5/10 or more), unusual symptoms or a worse next morning pause the affected group. This is a conservative planning rule. Stop provoking work and get clinical advice for persistent or worsening symptoms.</p>'+affected+
- (rehab?'<h3>Return to pulling</h3><p>'+returnLabels[stage]+'</p><p>'+(stage===0?elbowCheck+' This optional check does not clear you for loaded pulling. Seek urgent medical advice for new numbness, tingling or sudden weakness.':days+' comfortable days logged. Stop if symptoms return.')+'</p><p>Changes affect open weeks and leave pressing history intact.</p>'+
- (next>end?'<p>Review the current block first.</p>':'<form id="stageForm"><label>Stage from W'+next+'<select name="step">'+returnLabels.map((t,j)=>'<option value="'+j+'" '+(stage===j?'selected':'')+(j>stage&&(!canStep||j>stage+1)?' disabled':'')+'>'+t+'</option>').join('')+'</select></label>'+
- '<p>Choose an easier stage at any time. '+(stage===0?'Only start light cable pulls when cleared for loading.':'Advance after two comfortable days with normal next-morning checks.')+'</p>'+consent('ready','This stage is within my return plan.')+'<button class="btn wide">Save pulling stage</button></form>')+
- (canJoin?'<form id="joinForm"><h3>Resume regular weighted pulling</h3><p>Use one recent 5–8 rep test on '+targetGrip(c)+'. Keep the two return-day slots until the next cycle. No automatic curls.</p><div class="testfields">'+pathNumber('max','Clean reps',null,8,5,1)+pathNumber('kg','Added kg',null,200,.25,.25)+'</div><label>Test date<input type="date" name="date" required max="'+localDate()+'"></label>'+(joinLift&&typeof measureUI!=='undefined'?measureUI.testFields(s,joinLift,next,{grip:targetGrip(c)}):'')+consent('ok','Cleared for loading, strict test with this grip, station verified and comfortable the next morning.')+'<p id="joinError" role="alert"></p><button class="primary wide">Use this test from W'+next+'</button></form>':
- (stage===4&&regular?'<p>Regular pulling needs two comfortable days, a verified station in Goal settings and an open loading week in blocks 1–3.</p>':'')):'')+
- (!paths.length&&!rehab?'<p>No symptom-related pauses. Use Light or Rest on each day for temporary changes.</p>':''))
- $('#openElbow').onclick=()=>elbowDialog()
+ show('Recovery','<p>High discomfort (5/10 or more), unusual symptoms or a worse next morning pause the affected group. Stop provoking work and get clinical advice for persistent or worsening symptoms.</p>'+affected+
+  (!paths.length?'<p>No symptom-related pauses. Use Light or Rest on each day for temporary changes.</p>':''))
  document.querySelectorAll('[data-release]').forEach(form=>form.onsubmit=e=>{
   e.preventDefault()
   const g=form.dataset.release,p=returnStatus(s,g)
-  if(p.mode!=='return'||p.days<2||p.pending)return
+  if(!p.mode||g==='push'&&(p.mode!=='return'||p.days<2||p.pending))return
   ;(s.releases??={})[g]={event:p.event,after:p.latest,token:p.token}
-  savePath(s,'Re-entry scheduled · Keep a comfortable reserve')
+  savePath(s,g==='pull'?'Pulling resumed':'Re-entry scheduled · Keep a comfortable reserve')
  })
- if($('#stageForm'))$('#stageForm').onsubmit=e=>{
-  e.preventDefault()
-  const step=+new FormData(e.target).get('step')
-  if(step>stage&&(!canStep||step!==stage+1))return
-  if(step!==stage){
-   const stages=s.returnStages??={}
-   for(const w of Object.keys(stages))if(+w>=next)delete stages[w]
-   stages[next]=step
-  }
-  savePath(s,'Return stage saved')
- }
- if($('#joinForm'))$('#joinForm').onsubmit=e=>{
-  e.preventDefault()
-  const f=new FormData(e.target),kg=+f.get('kg')
-  if(!f.get('date')||f.get('date')>=localDate()){$('#joinError').textContent='Confirm recovery on a later day.';return}
-  if(!canJoin||!pullAllowed(s,next,kg)){$('#joinError').textContent='Check your combined station limit.';return}
-  if(!joinLift)return
-  const t=joinLift,result={max:+f.get('max'),kg,bw:bodyAt(s,next),date:f.get('date'),grip:targetGrip(c)}
-  if(testDensity(s,result.date).past>=2){$('#joinError').textContent='Two tests already share this date. Use a fresh test on a separate day.';return}
-  if(typeof measureUI!=='undefined'){
-   measureUI.readTest(e.target,t,result)
-   const issue=measureUI.issue(s,t,result)||testEvidenceIssue(t,result)
-   if(issue){e.target.querySelector('.testMeasure').open=true;$('#joinError').textContent=issue;return}
-  }
-  s.pullStart=next
-  ;(s.tests[next]??={})[t.key]=result
-  ;(s.reviews??={})[blockStart(next)]??={}
-  s.reviews[blockStart(next)][t.key]={stage:0,action:'Build',reason:'Re-enter from a verified benchmark with a lighter first session.'}
-  s.week=next
-  savePath(s,'Verified pulling benchmark saved')
- }
 }
 function singleDialog(){
  const s=structuredClone(state),c=s.c,start=activeStart(s),end=start+3,offer=peakOffer(s,start)
@@ -205,7 +210,7 @@ function singleDialog(){
   e.preventDefault()
   const f=new FormData(e.target),date=f.get('date'),grip=targetGrip(c)
   if(!date||date>=localDate())return saveProblem('Confirm recovery on a later day.')
-  if(returnStatus(s,'pull').mode||elbowHold(s)||+f.get('bw') + +f.get('kg')>+s.c.stationKg)return saveProblem('Check the recovery pause and the combined station limit before recording a verified single.')
+  if(returnStatus(s,'pull').mode||+f.get('bw') + +f.get('kg')>+s.c.stationKg)return saveProblem('Check the recovery pause and the combined station limit before recording a verified single.')
   const cluster=testDensity(s,date,['single-'+grip]).excess
   if(cluster&&!confirm('More than two tests share this date. Keep the attempt in history for review without credit toward the goal?'))return
   const row={date,grip,kg:+f.get('kg'),bw:+f.get('bw')}
@@ -213,147 +218,4 @@ function singleDialog(){
   s.singles=[...(s.singles||[]).filter(a=>a.date!==date||a.grip!==grip),row]
   savePath(s,cluster?'Single saved for review':'Verified single recorded')
  }
-}
-
-const elbowUrgent='Stop training and seek urgent medical care for a sudden pop with injury, major swelling, a hot red elbow with fever, new numbness, tingling or weakness, severe pain or inability to move the arm.'
-function elbowBanner(s,more=false){
- const p=s.elbow
- if(!p&&!more&&!inReturn(s,s.week))return ''
- const status=p?elbowStatus(p,localDate(),Date.now()):'new'
- const title=p?.q.screen==='urgent'?'Stop training · Seek urgent care':({new:'Set up your elbow routine',paused:'Paused · Review symptoms',check:'Morning check due',rest:'Recovery interval',logged:'Logged · Check tomorrow',due:p&&p.level>=0?elbowDoses[p.level][0]+' · '+elbowDoses[p.level][1]:''})[status]
- if(p&&!more&&status!=='paused'&&p.q.screen!=='urgent'){
-  const hold=elbowHold(s)?' · No pulls or curls':''
-  return '<details class="brief elbowShort"><summary>Elbow · '+esc(status==='due'?elbowDoses[p.level][0]:title)+hold+'</summary>'+
-   (status==='due'?'<p>'+esc(title)+'</p>':'')+
-   (p.q.pull==='graded'&&status==='due'&&!sportGate(s,p)?'<p>'+esc(sportPulls[p.sport].slice(0,2).join(' · '))+'</p>':'')+
-   '<button class="btn wide" data-path="elbow">Open elbow plan</button></details>'
- }
- return '<section class="brief"><div class="eyebrow">Inner elbow</div><strong>'+title+'</strong><p>'+(elbowHold(s)?'Regular pulls and curls held. ':'')+(p?.q.pull==='graded'&&status==='due'&&!sportGate(s,p)?sportPulls[p.sport].slice(0,2).join(' · '):p?'':'Use your current symptoms and band tolerance.')+'</p><button class="btn wide" '+(more?'id="openElbow"':'data-path="elbow"')+'>'+(p?'Open elbow plan':'Start elbow check')+'</button></section>'
-}
-function elbowSelect(key,title,choices){
- return '<label>'+title+'<select required name="'+key+'"><option value="">Choose…</option>'+Object.entries(choices).map(([v,t])=>'<option value="'+v+'">'+t+'</option>').join('')+'</select></label>'
-}
-function elbowSave(p,prior){
- if(state.elbow!==prior)return alert('Your plan changed. Reopen the elbow check.')
-
- const next={...state,elbow:p}
- if(!persist(next))return alert('Could not save. Check storage and reload.')
- render()
- elbowDialog()
-}
-function elbowScreen(){
- const old=state.elbow
- show('Inner elbow check','<form id="elbowScreen"><p>Use what you already know. Skip provocative tests. This screen cannot diagnose golfer’s elbow. Your clinician’s restrictions come first.</p><p class="caution">'+elbowUrgent+'</p>'+
- elbowSelect('screen','What fits today?', {urgent:'Any urgent sign above',review:'Pain at rest, swelling, recent injury, other pain or unsure',restricted:'Advised to avoid resistance',clear:'Only local inner elbow pain with load, or pain-free'})+
- '<div id="elbowMore" hidden><div class="testfields">'+elbowSelect('side','Side',{Left:'Left',Right:'Right',Both:'Both · use worse side'})+pathNumber('pain','Peak pain with load · 0–10',null,10,0,1)+'</div>'+
- elbowSelect('duration','How long?', {recent:'Under 3 weeks',long:'3 weeks or longer / recurring'})+
- elbowSelect('response','After your usual activity',{stable:'Back to baseline within 30 min and next morning',unknown:'Unknown / no recent loading',worse:'Lingers, worse next day or getting worse'})+
- elbowSelect('tolerance','Highest comfortable wrist work, including next morning',{unknown:'Unknown / none tried',hold:'Gentle static wrist curl',lower:'Slow assisted lowering with light resistance'})+
- elbowSelect('pull','Pulling and shoulder status',{wait:'Wrist work only · unsure or not cleared',graded:'Graded pulling · cleared for light exercise',ready:'Cleared for regular training and symptom-free'})+
- '<div id="sportOptions" hidden>'+elbowSelect('base','Highest recently pain-free pull, including next morning',{0:'No recent exposure · light cable trial only',1:'Light neutral cable',2:'Feet-assisted rings',3:'Feet-assisted bar',4:'Bodyweight pull-ups'})+consent('motion','Comfortable elbow and shoulder motion, painless everyday grip and cleared for this variation. No new weakness.')+'<p>Requires stable recovery and peak pain ≤2/10. Use a secure station rated for your weight for rings and bar work. No painful testing.</p></div>'+
- '<p>Graded practice replaces regular pulls, curls and retests. Only choose regular training if cleared for your planned loads. Wrist work alone never clears pulling.</p></div>'+
- '<p>Saved with your training plan and synced with it. Rechecking resets the progression count and keeps your history.</p><button class="primary wide">Save check &amp; view plan</button></form>')
- const form=$('#elbowScreen'),screen=form.elements.namedItem('screen')
- const update=()=>{
-  const hide=screen.value!=='clear'
-  $('#elbowMore').hidden=hide
-  $('#elbowMore').querySelectorAll('input,select,textarea').forEach(el=>el.disabled=hide)
- }
- const pull=form.elements.namedItem('pull')
- const refresh=()=>{
-  update()
-  const box=$('#sportOptions')
-  box.hidden=screen.value!=='clear'||pull.value!=='graded'
-  box.querySelectorAll('input,select,textarea').forEach(el=>el.disabled=box.hidden)
- }
- screen.onchange=refresh;pull.onchange=refresh;refresh()
- form.onsubmit=e=>{
-  e.preventDefault()
-  const q=Object.fromEntries(new FormData(form))
-  if((old?.q.screen==='urgent'||old?.q.screen==='restricted')&&q.screen!==old.q.screen&&q.screen!=='urgent'&&!confirm('Have you been assessed and cleared by a clinician since the last restriction or warning sign?'))return
-  if((old?.stop||old?.level<0)&&q.screen==='clear'&&!confirm('Have symptoms settled to baseline and is gentle wrist exercise appropriate again?'))return
-  let level=elbowStart(q)
-  if((old?.stop||old?.level<0)&&level>=0)level=0
-  const p={q,level,good:0,rows:old?.rows||[],date:localDate()}
-  if(q.pull==='graded'&&level>=0){
-   if(q.response!=='stable'||+q.pain>2||old?.stop||old?.level<0){
-    q.pull='wait'
-    alert('Start with wrist work only. Recheck after recovery is stable, peak pain is at most 2/10 and you are cleared for light pulling.')
-   }else{
-    p.sport=+q.base
-    p.pullGood=0
-   }
-  }
-  if(q.pull==='ready'&&old?.rows.at(-1)&&!old.rows.at(-1).morning)return alert('Finish your morning check before resuming regular pulling.')
-  if(q.pull==='ready'&&elbowHold({elbow:p})==='') {
-   if(!confirm('This restores your existing plan, which may include weighted training. Are you cleared and prepared for those loads?'))return
-  }
-  elbowSave(p,old)
- }
-}
-function elbowDialog(){
- if(!state.elbow)return elbowScreen()
- const source=state.elbow,p=structuredClone(source),q=p.q,last=p.rows.at(-1),status=elbowStatus(p,localDate(),Date.now())
- const paused=p.stop||p.level<0,urgent=q.screen==='urgent',dose=elbowDoses[p.level]
- const history=p.rows.slice(-10).reverse().map(r=>'<p>'+esc(r.date)+' · '+esc(r.side)+' · '+elbowDoses[r.level][1]+' · '+r.pain+'/10 · '+esc(r.band||'')+' · '+esc(r.morning||'Pending')+(r.pullResult?' · '+esc(sportPulls[r.sport][0])+' · '+esc(r.pullResult)+' '+esc(r.setup||''):'')+'</p>').join('')
- const check=elbowSelect('morning','How did the elbow and shoulder respond?',{ok:'Settled within 30 min and normal next morning',flare:'Still irritated after 30 min',worse:'Worse next morning or unsure',urgent:'New warning sign above'})
- let html='<p class="caution">'+elbowUrgent+'</p>'
- if(q.duration==='long')html+='<p>Persistent or recurring symptoms warrant a sports physio or medical assessment. Mention any shoulder symptoms too.</p>'
- if(paused)html+='<h3>'+ (urgent?'Seek urgent care now':'Pause resisted elbow work')+'</h3><p>Avoid provoking work. Follow your clinician’s plan. Get assessed before restarting if symptoms persist, worsen or the cause is unclear.</p>'
- if(status==='check')html+='<form id="elbowAM"><h3>Morning check · '+esc(last.date)+'</h3>'+check+'<button class="primary wide">Save response</button></form>'
- if(status==='logged')html+='<p>Saved. Check back tomorrow morning before further wrist loading.</p>'
- if(status==='rest')html+='<p>Rest until at least '+esc(localStamp(last.at+48*3600000))+'. Wait longer if symptoms have not settled.</p>'
- if(!paused&&status!=='check'&&status!=='logged'){
-  html+=sportPanel(state,p,status)
-  const practice=q.pull==='graded'&&!sportGate(state,p)
-  const response=practice?elbowSelect('pullResult','Pulling practice',{skip:'Skipped',easy:'Pain-free · 4+ reps left',hard:'Pain-free but demanding / incomplete',pain:'Elbow or shoulder symptoms'})+'<label>Setup (optional)<textarea rows="1" class="expandField" name="setup"  maxlength="60" placeholder="Cable kg, grip or foot position"></textarea></label>':''
-  html+='<section class="brief"><div class="eyebrow">'+esc(q.side)+' · Step '+(p.level+1)+' of 5 · '+(status==='due'?'Due':'Next session')+'</div><h3>'+dose[0]+' · '+dose[1]+'</h3><p>'+dose[2]+'</p><p>Rest 60 sec between sets. Leave several reps in reserve. Stop for sharp or increasing pain, more than 2/10, shoulder symptoms or loss of control. Never push through pain to finish.</p></section>'+
-  '<p>Every other day or less often, independent of your training days. Use the same light resistance. If both elbows are affected, work each separately and log the worse response.</p>'
-  if(!p.changed&&p.good>=2&&p.level<4&&status==='due')html+='<button class="btn wide" id="elbowAdvance">Try '+elbowDoses[p.level+1].join(' · ')+'</button>'
-  if(p.level>0&&status==='due')html+='<button class="btn wide" id="elbowEase">Go back one step</button>'
-  if(status==='due')html+='<form id="elbowLog"><h3>After the session</h3>'+response+pathNumber('pain','Peak discomfort · 0–10',null,10,0,1)+elbowSelect('effort','How did it feel?',{easy:'Finished easily',work:'Finished with effort',stop:'Stopped / symptoms increased',urgent:'New warning sign above'})+(p.level?'<label>Band and length (optional)<input name="band" maxlength="48" placeholder="Yellow · 50 cm" value="'+esc(last?.band||'')+'"></label>':'')+'<button class="primary wide">Log elbow session</button></form>'
-  html+='<p>'+Math.min(2,p.good)+'/2 easy sessions with pain 0–1 and normal recovery. '+(p.level===4?'Stay here and review your return plan.':'After two you can choose the next step.')+' A flare pauses the routine.</p>'
- }
- html+='<p>'+(elbowHold(state)?'Regular pulls and curls held. Recheck when cleared and symptom-free. ':'')+'Use only one pulling plan at a time. Avoid painful gripping, curls and pulling. Skip any pressing that provokes symptoms.</p>'+
- '<button class="btn wide" id="elbowRecheck">Update symptoms &amp; pulling</button><details class="brief"><summary>History &amp; rationale</summary>'+history+'<p>Gentle holds, assisted lowering, then full wrist curls. The starting doses, 48-hour interval and progression thresholds are conservative app choices. You can start tolerated pulling before completing wrist rehab. Two easy exposures earn a choice. Change one demand per session. A painful pull or worse morning pauses the routine. These doses are planning rules, not a validated timetable.</p><p><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9210377/" target="_blank" rel="noopener">Return to sport after elbow injury</a></p><a href="https://www.mskdorset.nhs.uk/elbow-pain/elbow-pain-golfers-elbow/" target="_blank" rel="noopener">NHS Dorset · exercise guidance</a></details>'
- show('Elbow plan',html)
- $('#elbowRecheck').onclick=elbowScreen
- if($('#sportBuild'))$('#sportBuild').onclick=()=>{
-  p.build=true;p.changed=true;p.good=0;p.pullGood=0;elbowSave(p,source)
- }
- for(const [id,delta] of [['#sportUp',1],['#sportDown',-1]])if($(id))$(id).onclick=()=>{
-  if(delta>0&&!confirm(p.sport===3?'Cleared for unsupported pulling with comfortable grip strength and motion, and already comfortable with minimal assistance?':'Ready for the next variation with comfortable motion, secure equipment and no symptoms?'))return
-  if(sportMove(state,p,delta,localDate(),Date.now()))elbowSave(p,source)
- }
- for(const [id,delta] of [['#elbowEase',-1],['#elbowAdvance',1]])if($(id))$(id).onclick=()=>{p.level+=delta;p.good=0;p.pullGood=0;p.changed=true;elbowSave(p,source)}
- if($('#elbowAM'))$('#elbowAM').onsubmit=e=>{
-  e.preventDefault();elbowMorning(p,localDate(),new FormData(e.target).get('morning'));elbowSave(p,source)
- }
- if($('#elbowLog'))$('#elbowLog').onsubmit=e=>{
-  e.preventDefault()
-  const f=Object.fromEntries(new FormData(e.target))
-  elbowRecord(p,localDate(),Date.now(),+f.pain,f.effort,f.band||'')
-  if(f.pullResult)sportSession(p,f.pullResult,f.setup||'')
-  elbowSave(p,source)
- }
-}
-
-function sportPanel(s,p,status){
- if(p.q.pull!=='graded')return ''
- const gate=sportGate(s,p)
- if(gate)return '<section class="brief"><b>Pulling practice held</b><p>'+esc(gate)+'</p>'+(p.sport>0&&status==='due'?'<button class="btn wide" id="sportDown">Use an easier variation</button>':'')+'</section>'
- const [name,dose,setup]=sportPulls[p.sport]
- const next=sportPulls[p.sport+1],earned=p.pullGood>=2
- const reason=next?sportGate(s,p,p.sport+1):''
- const prior=p.rows.findLast(r=>r.sport===p.sport&&r.setup&&r.pullResult==='easy')
- return '<section class="brief"><div class="eyebrow">Pulling practice · '+(p.sport+1)+' / 6 · '+(status==='due'?'Today':'After recovery')+'</div><h3>'+name+' · '+dose+'</h3>'+
- (p.build?'<p><b>Same reps, one small change.</b> Use the smallest cable increase or slightly less foot assistance today. Record your new setup.</p>':'')+
- '<p>Warm up with 5 minutes of easy movement. Do this before wrist work, once per elbow session. Skip if your shoulder or elbow is sore, you have already pulled today or the equipment is insecure.</p><p>'+setup+'</p>'+
- (prior?'<p>Last comfortable setup · '+esc(prior.setup)+'</p>':'')+
- '<p>Leave at least 4 reps in reserve. Rest 2 minutes. Stop immediately for any elbow or shoulder pain, altered motion or weakness. Log symptoms even if you stop before wrist work.</p>'+
- '<p>'+Math.min(2,p.pullGood||0)+'/2 easy, pain-free exposures with normal recovery. Keep wrist loading stable when progressing pulls.</p>'+
- (earned&&[1,2,3].includes(p.sport)&&status==='due'?'<button class="btn wide" id="sportBuild">Repeat with one small change</button><p>Keep sets and reps. Increase cable load by the smallest increment or use slightly less leg help. Repeat until easy before moving up.</p>':'')+
- (earned&&next&&status==='due'?(reason?'<p>'+esc(reason)+'</p>':'<button class="btn wide" id="sportUp">Try '+next[0]+' · '+next[1]+'</button>'):'')+
- (status==='due'&&p.sport>0?'<button class="btn wide" id="sportDown">Reduce pulling demand</button>':'')+
- (earned&&!next?'<p>Review grip strength, motion and sport tolerance with your physio. Once cleared, use Update symptoms, then Recovery to resume your return plan. Do not jump to your previous working weight.</p>':'')+'</section>'
 }

@@ -146,14 +146,6 @@ const sessionStore=(()=>{
     if(merged.releases)delete merged.releases[g]
     ;(merged.pauseAnchor??={})[g]={id:uid(),existing:Object.keys(merged.logs||{})}
    }
-   if(old.elbow&&elbowHold(old))merged.elbow=structuredClone(old.elbow)
-  }
-  if(old.c.rehab&&inReturn(old,old.week)&&old.tests&&old.c.pull!=='none'&&(!merged.c.rehab||merged.pullStart)){
-   if(!returnStatus(merged,'pull').mode){
-    ;(merged.carryPauses??={}).pull=true
-    if(merged.releases)delete merged.releases.pull
-    ;(merged.pauseAnchor??={}).pull={id:uid(),existing:Object.keys(merged.logs||{})}
-   }
   }
   if(old.tests)for(const k of ['stationKg','dipLimit','vestLimit','wallLimit']){
    const same=k==='stationKg'?old.c.pull!=='none'&&merged.c.pull!=='none':old.c.push===merged.c.push

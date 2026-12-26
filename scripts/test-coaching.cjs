@@ -30,21 +30,16 @@ function record(s,w,i,j,extra={}){
  s.logs[w+'-'+i+'-'+j]=a
  return a
 }
-for(const days of [3,4])for(const rehab of [true,false])for(const accessoryVolume of ['smart','low','full']){
- const s=fixture({days,rehab,accessoryVolume})
+for(const days of [3,4])for(const q of [2,3])for(const accessoryVolume of ['smart','low','full']){
+ const s=fixture({days,q,accessoryVolume,stationKg:200})
  const slots=(w,k)=>sessionWeek(s,w).flatMap((d,i)=>d.list.some(x=>x.slot===k&&x.s)?[i]:[])
  for(const k of ['triceps','delts','biceps']){
-  const expected=rehab&&k==='biceps'?[]:[0,2]
+  const expected=[0,2]
   assert.deepEqual(accessoryRows(s,1).filter(x=>x.slot===k).map(x=>x.i),expected)
   assert.deepEqual(slots(1,k),expected)
   assert.deepEqual(slots(4,k),[])
  }
- if(rehab){
-  const checks=plan(s,1).flatMap(d=>d.list).filter(x=>x.rehab)
-  assert.equal(checks.length,2)
-  assert(checks.every(x=>!x.s&&x.note.includes('without weight')&&x.note.includes('tomorrow')))
-  assert(plan(s,3).every(d=>d.list.every(x=>x.slot!=='triceps'||x.rir>=3)))
- }
+ assert(plan(s,1).flatMap(d=>d.list).every(x=>!x.rehab))
  s.readiness={'1-0':'light','1-2':'rest'}
  assert.deepEqual(slots(1,'delts'),[])
 }
@@ -82,39 +77,16 @@ const script=(s,w)=>liftScript(s,[w]).script
  assert(byGroup(s,1,0,'pull').filter(x=>!x.key).every(x=>!x.s))
  assert(byGroup(s,1,1,'pull').every(x=>!x.s))
  assert(plan(s,1)[1].list[0].s>0)
- const one=record(s,1,1,1,{resumed:true,actual:'1'})
- assert.equal(returnStatus(s,'pull').days,1)
- assert.equal(pulls(s,1,2).s,1)
- assert.equal(loadOn(pulls(s,1,2)),0)
- const two=record(s,1,2,0,{joints:''})
- assert(returnStatus(s,'pull').pending)
- assert(!pulls(s,2,0).s)
- two.joints='ok'
- const date=two.workoutDate
- two.workoutDate=one.workoutDate
- assert.equal(returnStatus(s,'pull').days,1)
- two.workoutDate=date
  const path=returnStatus(s,'pull')
- assert.equal(path.days,2)
- assert.equal(returnStatus(s,'pull').mode,'return')
+ assert.equal(path.mode,'pause')
  assert(carryRecovery(s).carryPauses.pull)
- s.releases={pull:{event:path.event,after:path.latest}}
+ s.releases={pull:{event:path.event,after:path.latest,token:path.token}}
  assert.equal(returnStatus(s,'pull').mode,'')
- const first=pulls(s,2,0)
- assert.equal(first.s,1)
- assert.equal(first.modification,'reduced')
- assert.equal(loadOn(first),0)
- record(s,2,0,1,{joints:''})
- assert(!loadOn(pulls(s,2,1)))
- s.logs['2-0-1'].joints='ok'
- assert(!needsReentry(s,2,1,'pull'))
- assert.equal(pulls(s,2,1).modification,'bridge')
- assert.equal(loadOn(pulls(s,2,1)),0)
- assert.equal(loadOn(pulls(s,2,2)),0)
- const clean=structuredClone(s)
- record(clean,2,1,1)
- assert(!needsPullBridge(clean,2,2))
- assert(loadOn(pulls(clean,2,2))>0)
+ for(const [w,i] of [[1,1],[1,2],[2,0],[2,2]]){
+  const x=pulls(s,w,i),normal=pulls(weighted(),w,i)
+  assert.deepEqual([x.s,x.r,loadOn(x)],[normal.s,normal.r,loadOn(normal)])
+  assert(!needsReentry(s,w,i,'pull'))
+ }
  record(s,2,1,1,{discomfort:5})
  assert.equal(returnStatus(s,'pull').mode,'pause')
  assert(!pulls(s,2,2).s)
@@ -123,39 +95,18 @@ const script=(s,w)=>liftScript(s,[w]).script
  assert(!pulls(next,1,0).s)
  assert(!/WeightedPullUp:/.test(script(next,1)))
 }
-for(const days of [2,3,4])for(const step of [1,2,3,4])for(const push of ['none','wall']){
- if(push==='none'&&days>2)continue
- const s=fixture({days,push,returnStep:step})
- for(const [i,d] of plan(s,1).entries()){
-  for(const [j,x] of d.list.entries())if(x.rehab){
-   assert(x.auxId&&x.s>0)
-   record(s,1,i,j)
-  }
+for(const days of [2,3,4])for(const pull of ['pullup','chin','lever','one'])for(const push of ['none','wall']){
+ if(push==='none'&&days>3)continue
+ const s=fixture({days,push,pull,q:2})
+ assert(movements(s,1).some(t=>recoveryGroup(t.name)==='pull'))
+ for(const [i,d] of plan(s,1).entries())for(const [j,x] of d.list.entries()){
+  if(x.key&&recoveryGroup(x.n)==='pull')record(s,1,i,j)
  }
- assert.equal(returnEvidence(s,2).days,2)
  const old=script(s,1)
- s.returnStages={2:Math.min(step+1,4)}
- assert.equal(script(s,1),old)
- assert.equal(returnEvidence(s,2).days,0)
  s.readiness=Object.fromEntries(plan(s,2).map((_,i)=>['2-'+i,'rest']))
  assert(plan(s,2).every(d=>d.time===0&&d.list.every(x=>!x.s)))
  assert.equal(script(s,2),'')
-}
-{
- const s=fixture({returnStep:4,stationKg:200})
- const a=record(s,1,0,0)
- record(s,1,0,1)
- record(s,1,2,1)
- assert.equal(nextOpenWeek(s),2)
- const old=script(s,1)
- s.pullStart=2
- const t=movements(s,2).find(t=>t.weighted)
- s.tests[2]={[t.key]:{kg:20,max:6,grip:targetGrip(s.c),bw:100}}
  assert.equal(script(s,1),old)
- assert.deepEqual(s.logs['1-0-0'],a)
- assert.equal(loadOn(pulls(s,2,0)),0)
- assert.equal(reviewEvidence(s,t,5).clean,0)
- assert(!/curl/i.test(script(s,2)))
 }
 {
  const s=weighted(),t=survey(s)
@@ -191,7 +142,7 @@ for(const days of [2,3,4])for(const step of [1,2,3,4])for(const push of ['none',
  assert.equal(plan(s,5)[0].list[0].s,0)
 }
 {
- const s=fixture({vestLimit:5}),v=movements(s)[1]
+ const s=fixture({vestLimit:5}),v=movements(s).find(t=>boxDay(t)==='volume')
  s.tests[1][v.key]={max:6,vest:10}
  assert(!plan(s,1)[1].list[0].s)
  s.c.fixedVest=true
@@ -203,7 +154,7 @@ for(const days of [2,3,4])for(const step of [1,2,3,4])for(const push of ['none',
  const count=(w,slot)=>plan(s,w).flatMap(d=>d.list).filter(x=>x.slot===slot).reduce((a,x)=>a+x.s,0)
  assert.equal(count(1,'delts'),4)
  assert.equal(count(1,'triceps'),4)
- assert.equal(count(1,'biceps'),0)
+ assert.equal(count(1,'biceps'),2)
  for(const w of [1,2])for(const [i,d] of plan(s,w).entries())for(const [j,x] of d.list.entries()){
   if(x.id||x.slot&&x.s)record(s,w,i,j,{actual:Array(x.s).fill(parseInt(x.r)).join(',')})
  }
@@ -279,28 +230,20 @@ for(const w of [5,6,9,10,13,14]){
 }
 {
  const s=weighted()
- record(s,1,0,1,{joints:''})
- record(s,9,0,1,{joints:'worse'})
- assert(!returnStatus(s,'pull').pending)
- assert(pulls(s,9,1).paused)
- const a=record(s,9,1,1,{resumed:true,joints:''})
- assert(returnStatus(s,'pull').pending)
+ record(s,1,0,0,{joints:''})
+ record(s,9,0,0,{joints:'worse'})
+ assert(!returnStatus(s,'push').pending)
+ assert(plan(s,9)[1].list[0].paused)
+ const a=record(s,9,1,0,{resumed:true,joints:''})
+ assert(returnStatus(s,'push').pending)
  a.joints='ok'
- record(s,9,2,0)
- const p=returnStatus(s,'pull')
+ record(s,9,2,1)
+ const p=returnStatus(s,'push')
  assert.equal(p.days,2)
  assert(!p.pending)
- s.releases={pull:{event:p.event,after:p.latest}}
- assert.equal(returnStatus(s,'pull').mode,'')
- assert.equal(s.logs['1-0-1'].joints,'')
-}
-{
- const s=fixture({returnStep:1})
- record(s,1,0,1,{joints:''})
- record(s,9,0,1,{joints:'worse'})
- assert(!returnEvidence(s,10).pending)
- record(s,9,2,1,{resumed:true,joints:''})
- assert(returnEvidence(s,10).pending)
+ s.releases={push:{event:p.event,after:p.latest}}
+ assert.equal(returnStatus(s,'push').mode,'')
+ assert.equal(s.logs['1-0-0'].joints,'')
 }
 {
 // Run the actual render body with a minimal DOM. The first notice deliberately
@@ -357,7 +300,7 @@ assert.equal(selected,3);assert.equal(painted,3)
  assert(weakSafety(s,1).banned.has(name))
  a.discomfort=1;a.joints='worse'
  s.athleteMemory=weakMemory(s,1)
- assert(s.athleteMemory.irritants.includes('Elbow'))
+ assert(s.athleteMemory.irritants.includes(name))
  const old=JSON.stringify(s.logs),before=returnStatus(s,'push')
  resetIrritants(s,'2026-12-16T12:00:00Z')
  assert.equal(s.athleteMemory.irritantsClearedAt,'2026-12-16T12:00:00Z')
@@ -367,13 +310,13 @@ assert.equal(selected,3);assert.equal(painted,3)
  assert.deepEqual(carryWeakMemory(s).irritants,[])
  s.logs['2-0-9']={...a}
  assert(weakSafety(s,1).banned.has(name))
- assert(weakSafety(s,1).banned.has('Elbow'))
+ assert(!weakSafety(s,1).banned.has('Elbow'))
 }
 {
  const s=weighted(),ts=movements(s,13),t=ts[0]
  s.week=16;s.modelCycle=2
  s.recoveredWorkouts=['Press · 3 reps']
- s.athleteMemory={irritants:['Elbow'],trials:[{cycle:2,start:5,movementKey:t.key},{cycle:2,start:13,movementKey:t.key,focus:'speed',limiter:'Grip'}]}
+ s.athleteMemory={irritants:['Overhead cable triceps extension'],trials:[{cycle:2,start:5,movementKey:t.key},{cycle:2,start:13,movementKey:t.key,focus:'speed',limiter:'Grip'}]}
  for(const w of [13,14])record(s,w,...t.tracks[0].split('-').map(Number),{sticking:'Middle'})
  const reviews={[t.key]:{action:'Reset',stage:0,focus:'none'}}
  const preview=weakReview(s,13,reviews,{}),f=preview.findings.find(x=>x.limiter==='Middle')
@@ -392,7 +335,7 @@ assert.equal(selected,3);assert.equal(painted,3)
  assert.equal(archive.athleteMemory.trials.length,2)
  assert.equal(next.athleteMemory.trials[2].cycle,3)
  assert.equal(next.athleteMemory.trials[2].start,1)
- assert(next.athleteMemory.irritants.includes('Elbow'))
+ assert(next.athleteMemory.irritants.includes('Overhead cable triceps extension'))
  assert.equal(next.reviews[1][t.key].focus,'line')
  const fresh=Object.fromEntries(ts.map(x=>[x.key,{...s.tests[1][x.key],date:'2026-11-01',max:s.tests[1][x.key].max+(boxDay(x)==='volume'?1:0)}]))
  const cross=start=>weakReview(s,start,reviews,fresh).findings.filter(x=>['wall-transfer','deep-lag'].includes(x.limiter))
@@ -401,6 +344,6 @@ assert.equal(selected,3);assert.equal(painted,3)
 }
 console.log('Verified equipment render, modeled Box focus, irritant reset, manual delts, Week 8 gating and transactional rollover')
 console.log('Verified block forecasts, post-deload volume, legacy equipment notices and pause-local morning checks')
-console.log('Verified live holds, recovery, rating, return stages, actual ROM, vest, accessory budget and goal single')
+console.log('Verified live holds, recovery, rating, regular pulling, actual ROM, vest, accessory budget and goal single')
 `)(assert)
 

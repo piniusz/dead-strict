@@ -2,10 +2,9 @@ const goals={
  push:{wall:['Wall handstand push-up','Pike presses','Wall partials','Full depth'],planche:['Straddle planche','Planche lean','Tuck','Advanced tuck','Straddle'],ninety:['90-degree push-up','Wall strength','Freestanding HSPU','Assisted transitions','Full reps'],dip:['Weighted dip','Supported dips','Bodyweight','Weighted'],hand:['Freestanding handstand','Wall support','Wall releases','Freestanding'],none:['No push goal']},
  pull:{pullup:['Weighted pull-up','Assisted','Bodyweight','Weighted'],chin:['Weighted chin-up','Assisted','Bodyweight','Weighted'],lever:['Front lever','Tuck','Advanced tuck','Straddle','Full lever'],one:['One-arm pull-up','Two-arm base','Assisted singles','One-arm reps'],none:['No pull goal']}
 }
-const defaults={push:'wall',pull:'pullup',p:2,q:2,days:3,rehab:true,side:true,arms:true,rings:true,kg:99,target:75,block:12,shallow:11,deep:22,load:0,vest:0,volumeVest:0,vestLimit:0,vestStep:2.5,kgPerRep:2.5,returnStep:0}
-const elbowCheck='No pulls or curls. If a clinician gave you a plan, follow it instead. Otherwise, if comfortable, keep your upper arm at your side and your hand relaxed. Slowly bend and straighten the elbow 3 times without weight. Stay in a pain-free range. Stop for elbow or shoulder pain. If worse tomorrow, skip it and seek advice.'
+const defaults={push:'wall',pull:'pullup',p:2,q:2,days:3,side:true,arms:true,rings:true,kg:99,target:75,block:12,shallow:11,deep:22,load:0,vest:0,volumeVest:0,vestLimit:0,vestStep:2.5,kgPerRep:2.5}
 function make(c,w){
- const easy=w===4, P=c.push!=='none',Q=c.pull!=='none',safe=c.rehab&&Q
+ const easy=w===4, P=c.push!=='none',Q=c.pull!=='none'
  const grid=c.days==4?[[0,-1],[-1,0],[2,-1],[-1,2]]:c.days==2?[[0,0],[2,2]]:[[0,0],[1,!P?1:-1],[2,2]]
  return grid.map(([a,b],index)=>{
  const day='Day '+(index+1)
@@ -63,13 +62,7 @@ function make(c,w){
  }
  if(Q&&b>=0){
  let base=list.length
- if(safe){pullTitle='Return to pulling'
- if(c.returnStep>0){
- const j=c.returnStep
- move(['','Neutral cable pulldown','Feet-assisted ring pull','Feet-assisted bar pull','Bodyweight pull-up'][j],j<4?2:3,j===1?seq(8,10,12):j===4?seq(2,3,4):seq(3,4,5),j===4?3:4,2,j===1?'Very light · Each side':j===4?'Only if cleared':'Use plenty of leg support')
- cue('Stay within your rehab limits. Repeat the same stage until comfortable during training and the following morning.')
- }else list.push({n:'Pulling rehab',s:0,r:'1 × 3 easy',rir:'–',rest:0,note:elbowCheck})}
- else if(b===1){
+ if(b===1){
  pullTitle='Back volume';move('Ring row',3,seq(8,10,12),3,2,'Adjust body angle')
  }else if(c.pull==='lever'){
  pullTitle='Lever holds';move(['','Tuck','Advanced tuck','Straddle','Full'][l]+' front lever',3,hold(5,7,9),'–',3,'Use assistance as needed')
@@ -85,13 +78,13 @@ function make(c,w){
  move((l===1?'Feet-assisted ':weighted?'Weighted ':'Strict ')+lift,3,l===1?triple:heavy?triple:seq(4,5,6),heavy?2:3,heavy?4:3,l===1?'Use enough leg support':weighted?(heavy?(c.load?'+'+c.load+' kg added':'Start with +1 kg if comfortable'):'Lighter than strength day'):'Bodyweight · Assist if needed')
  cue(l===3?'After clean triples build to 3 × 5, then add 1–2 kg on strength day.':l===2?'Reach 3 × 5 twice with two reps left before adding weight.':'Gradually reduce foot support, then try unassisted doubles.')
  }
- if(!safe&&b===2&&base>0){list=list.slice(base).concat(list.slice(0,base));title='Pull strength & press'}
+ if(b===2&&base>0){list=list.slice(base).concat(list.slice(0,base));title='Pull strength & press'}
  }
  if(!title)title=pullTitle
  if(c.rings&&P&&a===(c.days===3?1:2))move('Ring push-up',2,seq(8,10,12),3,2,'Use floor if needed',true)
  if(c.side&&(P?a>=0:b!==1))move('Lateral raise',w===3?3:2,seq(12,15,18),3,1,'Dumbbell · Each side',true)
  if(c.arms&&P&&(a===2||a===0&&w>1))move('Cable pressdown',2,seq(10,12,15),3,1,'Light resistance',true)
- if(c.arms&&Q&&!safe&&b>=0&&b!==1)move('Hammer curl',2,seq(10,12,15),3,1,'Each side · Only if comfortable',true)
+ if(c.arms&&Q&&b>=0&&b!==1)move('Hammer curl',2,seq(10,12,15),3,1,'Each side · Only if comfortable',true)
  return {day,title,list,tips:easy?['Deload. Use an easier variation, remove added weight and leave four reps in reserve. Skip any movement that causes symptoms.']:tips,
  time:sessionMinutes(list)}
  })
@@ -210,7 +203,7 @@ function priorPlan(state,w){
  const c=state.c
  if(!state.logs)return make(c,w)
  const easy=recovery(w),conditioning=w>=13,logs=state.logs
- const regular=!c.rehab&&['pullup','chin'].includes(c.pull)&&c.q===3
+ const regular=['pullup','chin'].includes(c.pull)&&c.q===3
  let days=make(c,1)
  return days.map((d,i)=>{
  if(regular&&c.days===3&&i===1){
@@ -236,7 +229,7 @@ function priorPlan(state,w){
  if(x.n==='Cable pressdown'&&c.days===2&&i===days.length-1)x.note='Optional · Light resistance'
  return x
  }
- if(!x.s||c.rehab&&/cable pulldown|assisted ring pull|assisted bar pull|Bodyweight pull-up/.test(x.n))return x
+ if(!x.s)return x
  const key=testKey(x),test=latestTest(state,w,key)||latestTest(state,w,x.n+' • '+x.note),timed=String(x.r).endsWith('s')
  const track=i+'-'+j,id=w+'-'+track
  if(state.tests&&(!test||test.skip)){
@@ -386,13 +379,12 @@ function arrangeIsolation(s,days){
   }
   if(c.side)add('Lateral raise',3,'12–20','Dumbbell · Each side')
   if(c.arms&&c.push!=='none')add('Cable pressdown',2,'12–15','Light resistance')
-  if(c.arms&&c.pull!=='none'&&!c.rehab)add('Hammer curl',2,'12–15','Each side · Only if comfortable')
+  if(c.arms&&c.pull!=='none')add('Hammer curl',2,'12–15','Each side · Only if comfortable')
  })
 }
 function bundle(s,w){
  const a=priorPlan({c:s.c,logs:{}},1)
  arrangeIsolation(s,a)
- a.forEach((d,i)=>d.list.forEach((x,j)=>returnSlot(s,x,w,i,j)))
  a.forEach((d,i)=>d.list.forEach((x,j)=>{if(x.id){
  x.track=i+'-'+j
  x.key=testKey(x)
@@ -456,7 +448,7 @@ function reviewEvidence(s,t,from,start=Math.max(1,from-4)){
  })
  const last=work.filter(r=>r.v!=='Hold'&&!(missedWork(r.a)&&!unresolved.includes(r))).slice(-2)
  const failed=unresolved.some(r=>r.v==='Reduce'&&!repOnly(r.a)&&!work.some(z=>z.tr===r.tr&&z.n>r.n&&wasReduced(z.a)&&z.v==='Progress'))
- const slow=path.mode==='return'||needsReentry(s,from,0,recoveryGroup(t.name))||isWeightedPull({n:t.name})&&needsPullBridge(s,from,0)||unresolved.some(r=>r.v==='Repeat'||r.v==='Reduce'&&repOnly(r.a)||(!recovery(r.n)&&reduced(r)&&!wasReduced(r.a)))
+ const slow=path.mode==='return'||needsReentry(s,from,0,recoveryGroup(t.name))||unresolved.some(r=>r.v==='Repeat'||r.v==='Reduce'&&repOnly(r.a)||(!recovery(r.n)&&reduced(r)&&!wasReduced(r.a)))
  const shared=isWeightedPull({n:t.name})
  const checked=s.effortAdjustments===true&&effortLift(s,{n:t.name})
  const required=shared?[t.tracks[0],t.tracks.at(-1)]:t.tracks
@@ -538,7 +530,7 @@ function decision(s,t,start,fresh,mode){
  if(mode==='keep'&&rule.action==='Condition'){
   const e=reviewEvidence(s,t,start)
   const unsafe=historyFor(s,t,start-4,start).some(({a,v})=>v==='Pause'||a.form==='no'||+a.discomfort>0||a.resumed||a.snapshot?.returning||a.snapshot?.rehab)
-  if(!unsafe&&!strain(s,start-4,start-1,true).flagged.some(safetyFlag)&&!e.failed&&!e.pending&&!e.returning&&!needsReentry(s,start,0,recoveryGroup(t.name))&&!(t.weighted&&needsPullBridge(s,start,0))){
+  if(!unsafe&&!strain(s,start-4,start-1,true).flagged.some(safetyFlag)&&!e.failed&&!e.pending&&!e.returning&&!needsReentry(s,start,0,recoveryGroup(t.name))){
    Object.assign(rule,{action:'Repeat',stage:prior,reason:'Current test retained. Repeat the previous workload with reserve.'})
   }
  }
@@ -641,8 +633,8 @@ function phaseWork(s,t,w,i,test,stage){
 }
 // An existing plan stays unchanged until its athlete opts in. A new cycle
 // inherits an explicit choice, but never a previous session's time limit.
-function effortGoals(c,pullStart){
- return c.push==='wall'&&c.p>=2||c.pull==='pullup'&&(c.q===3||!!pullStart)
+function effortGoals(c){
+ return c.push==='wall'&&c.p>=2||c.pull==='pullup'&&c.q===3
 }
 function effortLift(s,x){
  if(x.n==='Weighted pull-up')return s.c.pull==='pullup'
@@ -695,18 +687,18 @@ function matchedExposures(s,w,x,logs){
 // wall height or pulling load is useful history, but cannot prove more work.
 function adjustFromLogs(s,w,days){
  const start=blockStart(w)
- if(w===start||recovery(w)||start!==activeStart(s)||inReturn(s,w)||elbowHold(s)||s.pullStart>=start||
+ if(w===start||recovery(w)||start!==activeStart(s)||
     returnStatus(s,'pull').mode||returnStatus(s,'push').mode)return
  const block=Object.entries(s.logs).filter(([id])=>parseInt(id)>=start&&parseInt(id)<w)
  if(block.some(([,a])=>a.joints!=='ok'||highSymptoms(a)||+a.discomfort>0||a.resumed||a.snapshot?.returning))return
  for(const [i,d] of days.entries()){
   if(s.readiness?.[w+'-'+i]&&s.readiness[w+'-'+i]!=='normal')continue
   for(const x of d.list){
-   if(!x.id||!effortLift(s,x)||x.rir!==2||!x.s||!x.model||x.model.applied||x.light||x.paused||x.focus||x.rehab||
+   if(!x.id||!effortLift(s,x)||x.rir!==2||!x.s||!x.model||x.model.applied||x.light||x.paused||x.focus||
       x.returning||x.modification||x.projected||x.missingWeek||x.stage>2||x.untested||s.checks?.[x.id]||
       s.imported?.[x.id]||s.logs[x.id]||s.reviews?.[start]?.[x.testKey]?.action==='Reduce')continue
    const pull=x.n==='Weighted pull-up'
-   if(pull&&(!loadOn(x)||!pullAllowed(s,w,loadOn(x))||needsPullBridge(s,w,i)))continue
+   if(pull&&(!loadOn(x)||!pullAllowed(s,w,loadOn(x))))continue
    const group=recoveryGroup(x.n)
    if(needsReentry(s,w,i,group))continue
    const logs=Array.from({length:w-start},(_,j)=>s.logs[(start+j)+'-'+x.track])
@@ -755,9 +747,8 @@ function adjustFromLogs(s,w,days){
 // The upper set count is reserved even when the last set is conditional.
 function sessionMinutes(list,tests=0){
  const rows=list.filter(x=>x.s>0&&!x.optionalOff&&!x.replaced)
- const mobility=list.some(x=>(x.rehab&&x.step===0||x.n==='Pulling rehab')&&!x.untested)
  const work=rows.reduce((n,x)=>n+6*x.s+(x.s-1)*Math.round(10*x.rest),0)
- return 5*Math.ceil(((rows.length||tests?60:0)+(mobility?10:0)+work+tests*100)/50)
+ return 5*Math.ceil(((rows.length||tests?60:0)+work+tests*100)/50)
 }
 function sessionDuration(d){
  if(!d.list.some(x=>x.minSets))return d.time
@@ -773,8 +764,8 @@ function dayHasWork(s,key){
 function budgetAvailable(s,w,i,d){
  const ready=s.readiness?.[w+'-'+i]
  return !!(s.tests&&s.logs&&blockStart(w)===activeStart(s)&&!recovery(w)&&(!ready||ready==='normal')&&
-  !inReturn(s,w)&&!elbowHold(s)&&!returnStatus(s,'pull').mode&&!returnStatus(s,'push').mode&&
-  d.time&&d.list.every(x=>x.optionalOff||x.s&&!x.rehab&&!x.returning&&!x.paused&&!x.untested&&!x.modification&&!x.light))
+  !returnStatus(s,'pull').mode&&!returnStatus(s,'push').mode&&
+  d.time&&d.list.every(x=>x.optionalOff||x.s&&!x.returning&&!x.paused&&!x.untested&&!x.modification&&!x.light))
 }
 function timeBudget(list,limit){
  const extras=list.filter(x=>x.slot&&x.auxId&&x.s&&!x.optionalOff)
@@ -812,7 +803,7 @@ function applyTimeBudget(s,w,i,d){
  // Keep the omitted slots stable once the first exercise has been saved.
  const b=started?rule:timeBudget(d.list,rule.limit),names=[]
  for(const x of d.list){
-  if(!x.slot||!x.auxId||!x.s||x.paused||x.rehab||x.returning||s.logs[x.auxId]||s.checks?.[x.auxId]||
+  if(!x.slot||!x.auxId||!x.s||x.paused||x.returning||s.logs[x.auxId]||s.checks?.[x.auxId]||
      s.imported?.[x.auxId]||!Array.isArray(b.omitted)||!b.omitted.includes(x.auxId))continue
   names.push(x.n)
   x.optionalOff=true;x.s=0;x.r='Skip';x.rest=0
@@ -841,14 +832,14 @@ function plan(s,w,forecast=false){
 // Recheck the evidence every time the plan is rebuilt, including after edits.
 function offerStepUps(s,w,days){
  const start=blockStart(w)
- if(w!==start+2||start!==activeStart(s)||inReturn(s,w)||elbowHold(s)||s.pullStart>=start||
-    returnStatus(s,'pull').mode||returnStatus(s,'push').mode||needsReentry(s,w,0,'pull')||needsPullBridge(s,w,0))return
+ if(w!==start+2||start!==activeStart(s)||
+    returnStatus(s,'pull').mode||returnStatus(s,'push').mode)return
  const block=Object.entries(s.logs).filter(([id])=>blockStart(parseInt(id))===start)
  if(block.some(([,a])=>highSymptoms(a)||+a.discomfort>0||a.joints!=='ok'||a.form==='no'||a.resumed||
     a.snapshot?.returning||a.snapshot?.rehab||a.snapshot?.modification==='bridge'))return
  for(const d of days)for(const x of d.list){
   if(!x.testKey||!x.id||!x.track||!x.s||x.focus||!Number.isInteger(+x.r)||+x.r<=0||x.paused||x.light||x.untested||
-     x.projected||x.rehab||x.returning||x.modification||x.adjustment||x.model?.applied||x.stage>2||s.logs[x.id]||
+     x.projected||x.returning||x.modification||x.adjustment||x.model?.applied||x.stage>2||s.logs[x.id]||
      s.checks?.[x.id]||s.imported?.[x.id]||s.reviews?.[start]?.[x.testKey]?.action==='Reduce')continue
   const logs=[s.logs[start+'-'+x.track],s.logs[(start+1)+'-'+x.track]]
   if(s.evidenceVersion===2&&(logs.some((a,i)=>evidenceIssue(s,null,a,start+i))||!twoTrainingWeeks(logs.map((a,n)=>({a,n})))||skillSignature(x.n,logs[0]?.sets?.[0]?.setup)!==skillSignature(x.n,logs[1]?.sets?.[0]?.setup)))continue
@@ -910,11 +901,6 @@ function basePlan(s,w,forecast=false){
  if(fatigue||off)d.tips=[off?'Rest today. Resume when recovered.':'Use easy assistance, skip extras and stop before fatigue.']
  d.list=d.list.map(x=>{
  if(!x.key){
- if(x.rehab){
-  if(off){x.s=0;x.r='Rest';x.untested=true;x.note='Recovery day';x.rest=0}
-  else if(x.s&&(deload||fatigue)){x.s=1;x.light=true;x.modification=deload?'deload':'reduced';x.note+=' · Easy return work'}
-  return x
- }
  if(x.support){
  x.r=supportDose(x.n);x.s=deload||b===2?1:2;x.rir=x.r.includes('s')?'–':3
  x.note+=' · Easy assistance as needed'
@@ -944,7 +930,7 @@ function basePlan(s,w,forecast=false){
  if(row.v==='Pause')paused=true
  else if(row.a.resumed&&row.v==='Progress')paused=false
  }
- for(let n=Math.max(first,isWeightedPull(x)?s.pullStart||1:1);n<w;n++){
+ for(let n=Math.max(first,test.week||1);n<w;n++){
  const a=s.logs[n+'-'+x.track]
  if(!a&&(s.imported?.[n+'-'+x.track]||s.readiness?.[n+'-'+i])){held=true;level=completedLevel;continue}
  if(!a){
@@ -967,7 +953,7 @@ function basePlan(s,w,forecast=false){
   const issue=evidenceIssue(s,t,a,n)
   if(issue){held=true;last='Hold';x.checkSetup=issue+'. Keep the last verified dose.'}
  }
- if(last==='Reduce'||last==='Pause'){reduce=true;level=0}
+ if(last==='Reduce'||last==='Pause'&&recoveryGroup(t.name)!=='pull'){reduce=true;level=0}
  else if(last==='Progress'&&wasReduced(a)){reduce=false;held=true;level=0}
  else if(!held){if(!reduce)level=Math.min(2,level+1);reduce=false}
  }
@@ -1014,10 +1000,6 @@ function basePlan(s,w,forecast=false){
    x.s=1;x.r=t.seconds?'3s':1;x.rir=t.seconds?'–':4;x.light=true;x.modification='reduced'
    x.basis='First session back · Confirm recovery before regular work'
    x.note='Assisted re-entry · No added load'
-  }else if(!off&&!deload&&x.s&&!x.light&&isWeightedPull(x)&&needsPullBridge(s,w,i)){
-   x.s=2;x.r=2;x.rir=4;x.light=true;x.modification='bridge'
-   x.note='Assisted or bodyweight · No added load'
-   x.basis='Second re-entry session · Check recovery again before using added weight'
   }else if(!rule?.performanceCut&&!applyPeak(s,t,test,x,w,i))recommendModel(s,t,test,x,w,i,reservation)
   if(x.s&&t.name==='Weighted dip'){
    x.dipSetup=s.c.dipSetup||''
@@ -1142,7 +1124,7 @@ function fourthChoice(s,t,fresh){
  if(bad.size>=2&&local.every(effortOrEasy)&&!e.failed&&!e.returning)return repeatStage(s,t,13,'Work completed with high effort or lighter days. Repeat with reserve.')
  if(bad.size>=2)return pick('Condition',3,'Training needed adjustment in '+bad.size+' different weeks. Use controlled, assisted work with extra reserve.')
  if(e.failed)return formReview(s,t,13,fresh,e)||pick('Reduce',5,'A missed target or form break calls for an easier return before rebuilding.')
- if(!e.good&&!e.returning&&!flags.some(safetyFlag)&&!needsReentry(s,13,0,recoveryGroup(t.name))&&!(t.weighted&&needsPullBridge(s,13,0))&&bad.size===1&&historyFor(s,t,9,12).some(({a,v})=>v==='Repeat'&&a.complete==='yes'&&!+a.discomfort&&!a.easy&&!a.resumed))
+ if(!e.good&&!e.returning&&!flags.some(safetyFlag)&&!needsReentry(s,13,0,recoveryGroup(t.name))&&bad.size===1&&historyFor(s,t,9,12).some(({a,v})=>v==='Repeat'&&a.complete==='yes'&&!+a.discomfort&&!a.easy&&!a.resumed))
   return pick('Repeat',0,'One hard week. Repeat the base prescription with reserve.')
  if(!e.good)return pick('Hold',5,e.slow?'A slower or modified session calls for a conservative start.':'Need two clean weeks and all required exposures. Start conservatively and earn increases with logged work.')
  const stable=plateauReview(s,t,13,fresh,e)
@@ -1252,8 +1234,6 @@ function plateauReview(s,t,start,fresh,e){
 // Only an isolated final loading-week form break can use a confirming retest.
 function formRetestAllowed(s,t,start,e){
  if(!e.failed||e.pause||e.pending||e.returning||e.slow||s.peaks?.[start-4]?.key===t.key)return false
- const hold=elbowHold(s)
- if(hold==='all'||hold&&classify(t.name)[0]==='Pull')return false
  const rows=historyFor(s,t,start-4,start)
  const breaks=rows.filter(r=>r.a.form==='no')
  if(breaks.length!==1||breaks[0].n!==start-2)return false
@@ -1313,7 +1293,7 @@ function wallDose(t,a,stage){
  const steps=easier?[[2,low],[3,low],[3,cap]]:cap===low?[[3,cap],[4,cap],[5,cap]]:[[3,low],[4,low],[3,cap]]
  return {steps,note:a.wallDeficit+' cm deficit · Back to wall · '+a.wallSlot+(easier?' · Reduce depth as needed':''),basis:'Wall test · '+a.max+' reps',rir:easier?4:2}
 }
-function supportsLog(x){return !x.key&&x.s>0&&(x.rehab||accessoryIndex.has(x.n)||/Ring row|Box pike shrug|Hollow body hold|Protracted plank|Scapular push-up/i.test(x.n))}
+function supportsLog(x){return !x.key&&x.s>0&&(accessoryIndex.has(x.n)||/Ring row|Box pike shrug|Hollow body hold|Protracted plank|Scapular push-up/i.test(x.n))}
 function actionMatches(x,r){
  if(!x.s||x.untested||x.paused||x.light||x.modification==='peak'||x.support&&r.kind==='volume')return false
  if(r.target&&x.key!==r.target||r.name&&x.n!==r.name&&(!x.slot||x.slot!==accessoryIndex.get(r.name)?.slot)||r.pattern&&classify(x.n)[0]!==r.pattern||r.joint&&!classify(x.n)[2].includes(r.joint))return false
@@ -1364,16 +1344,11 @@ function applyActions(s,w,days){
     const path=returnStatus(s,group,w*10+i+1)
     if(path.mode&&path.pending)holdExercise(x,'Finish the morning check before returning')
     else if(path.mode&&path.latest===w*10+i)holdExercise(x,'Recovery check first · No more related work today')
-    else if(path.mode&&x.rehab)protectExercise(x,path)
-    else if(path.mode||needsReentry(s,w,i,group)||group==='pull'&&needsPullBridge(s,w,i))holdExercise(x,'Held during '+group+' recovery · Review in Recovery')
+    else if(path.mode||needsReentry(s,w,i,group))holdExercise(x,'Held during '+group+' recovery · Review in Recovery')
    }
-   if(recovery(w)||log||x.rehab)continue
+   if(recovery(w)||log)continue
    if(slot&&x.s&&!x.paused)accessoryDose(s,x,w,i)
    if(slot&&x.s&&!x.paused)accessoryProgress(s,x,w,i)
-   if(slot==='triceps'&&inReturn(s,w)&&x.s&&!x.paused){
-    x.rir=Math.max(3,+x.rir)
-    x.note+=' · Only if comfortable. Skip for any elbow or shoulder symptoms.'
-   }
    const rules=(s.interventions||[]).filter(r=>r.from<=w&&w<=r.until&&w*10+i>r.after&&actionMatches(x,r))
    if(!rules.length)continue
    if(slot&&rules.some(r=>r.kind==='cut'||r.kind==='easy')){x.r=x.range||x.r;setAccessoryLoad(x,rules.some(r=>r.kind==='easy')?null:x.previousKg);x.basis='Hold progression during reduced work'}
@@ -1384,11 +1359,6 @@ function applyActions(s,w,days){
    const cues=[...new Set(rules.map(r=>r.cue).filter(Boolean))]
    x.modification=easy?'easy':'review'
    x.note+=' · Review adjustment'+(cues.length?' · '+cues.join(' · '):'')
-  }
-  const hold=elbowHold(s)
-  if(hold)for(const [j,x] of d.list.entries()){
-   if(s.logs?.[w+'-'+i+'-'+j])continue
-   if(hold==='all'||x.rehab||recoveryGroup(x.n)==='pull'||x.slot==='biceps')holdExercise(x,hold==='all'?'Stop training · Seek urgent medical care':'Regular pulls and curls held · Open your elbow plan')
   }
   d.count=d.list.filter(x=>!x.optionalOff).length
   d.time=sessionMinutes(d.list)
@@ -1596,7 +1566,7 @@ function modelParameters(s,t,a){
   const partial=!a.wallSlot
   return {key:partial?'wall-floor':'wall-'+a.wallSlot,kind:'depth',unit:'cm',name:partial?'Wall · head target':'Wall deficit · '+a.wallSlot,prior:1,base:partial?-(a.depth??c.block):a.wallDeficit,step:1,limit:partial?0:a.wallDeficit,partial}
  }
- if(isWeightedPull({n:t.name})&&a.kg>0&&(!c.rehab||s.pullStart))return {key:t.name+' '+(a.grip||'unconfirmed'),kind:'pull',name:t.name+' · '+(a.grip||'grip unconfirmed'),unit:'kg',prior:+Math.min(8,((a.bw||c.kg)+a.kg)/30).toFixed(2),base:a.kg,step:c.increment||2.5,limit:200}
+ if(isWeightedPull({n:t.name})&&a.kg>0)return {key:t.name+' '+(a.grip||'unconfirmed'),kind:'pull',name:t.name+' · '+(a.grip||'grip unconfirmed'),unit:'kg',prior:+Math.min(8,((a.bw||c.kg)+a.kg)/30).toFixed(2),base:a.kg,step:c.increment||2.5,limit:200}
 }
 function wallLimitConflict(s,t,a){
  if(a?.skip)return false
@@ -1792,42 +1762,109 @@ function recommendModel(s,t,a,x,w,i,reservation={}){
  }
 }
 
-// A return exercise occupies the same slot for the whole cycle. Starting
-// a verified pull benchmark in that slot leaves existing push IDs intact.
-const returnNames=['Pulling rehab','Neutral cable pulldown','Feet-assisted ring pull','Feet-assisted bar pull','Bodyweight pull-up']
-const returnLabels=['Unloaded elbow motion','Light cable pulls','Assisted rings','Assisted bar','Bodyweight reintroduction']
-function returnStepAt(s,w){
- for(let n=w;n>=1;n--)if(s.returnStages?.[n]!=null)return s.returnStages[n]
- return s.c.returnStep||0
+// Files saved before v55 identified exercises by week, day and row.
+// Rebuild just the old row order, then translate every reference together.
+// No prescription or arm work from the retired plan becomes pulling credit.
+function trainingConfig(config,weighted=false){
+ const c={...config}
+ if(weighted&&['chin','pullup'].includes(c.pull))c.q=3
+ delete c.rehab
+ delete c.returnStep
+ return c
 }
-function inReturn(s,w){return s.c.rehab&&s.c.pull!=='none'&&!(s.pullStart<=w)}
-function returnSlot(s,x,w,i,j){
- if(!s.c.rehab||!returnNames.includes(x.n))return
- const step=returnStepAt(s,w)
- if(s.pullStart<=w){
-  x.n=s.c.pull==='chin'?'Weighted chin-up':'Weighted pull-up'
-  x.s=3;x.r=3;x.rest=4;x.rir=3;x.note='Same tested grip'
-  x.track=i+'-'+j;x.key=testKey(x);x.id=w+'-'+x.track
- }else{
-  x.rehab=true;x.step=step;x.n=returnNames[step]
-  x.s=[0,2,2,2,3][step];x.r=['1 × 3 easy',8,3,3,2][step]
-  x.rir=step===4?3:step?4:'–';x.rest=step?2:0
-  x.note=[elbowCheck,'Use the lightest comfortable cable setting and a neutral grip. Pull toward your ribs without leaning back. Return slowly. Reps per side.','Keep both feet planted. Let the rings rotate and use your legs to unload the pull. Lower slowly.','Use a secure bar and firm foot support. Keep enough weight on your feet to avoid straining.','Only if cleared. Use a verified station and your comfortable grip. No extra load or swinging.'][step]
-  if(step)x.note+=' Stop for elbow or shoulder symptoms. Check again tomorrow.'
+function previousSlotIds(s,joined){
+ const cache=new Map()
+ function layout(w){
+  if(cache.has(w))return cache.get(w)
+  const c={...s.c,pull:'none'},full=!!s.tests&&!!s.logs
+  const old=priorPlan({c,logs:s.logs?{}:null},full?1:w)
+  if(full)arrangeIsolation({c},old)
+  const days=full?bundle(s,w):priorPlan({c:s.c,logs:s.logs?{}:null},w)
+  const keys=[],slots=old.map(({list},i)=>{
+   // The former slot followed pressing, even on a strength-first day.
+   const hasPull=c.days===4?i%2===1:c.days!==3||i!==1||c.push==='none'
+   if(hasPull){
+    const first=list.findIndex(x=>accessoryIndex.has(x.n))
+    list.splice(first<0?list.length:first,0,null)
+   }
+   return list.map(x=>{
+    if(!x&&!(joined&&w>=joined))return -1
+    const j=days[i].list.findIndex(y=>x?y.n===x.n:isWeightedPull(y))
+    const key=days[i].list[j]?.key
+    if(key&&!keys.includes(key))keys.push(key)
+    return j
+   })
+  })
+  const tests=full?movements(s,w).map(t=>t.key):[]
+  const map={slots,tests:keys.map(key=>tests.indexOf(key))}
+  cache.set(w,map)
+  return map
+ }
+ return id=>{
+  const parts=String(id).split('-'),[w,i,j]=parts.map(Number)
+  // Pain-only reports have their own non-positional keys.
+  if(!Number.isInteger(w)||w<1||w>16||!Number.isInteger(i)||parts.length>2&&!Number.isInteger(j))return id
+  const {slots,tests}=layout(w),test=parts.length===2
+  const index=test?tests[i]:slots[i]?.[j]
+  if(index==null||index<0)return null
+  parts[test?1:2]=index
+  return parts.join('-')
  }
 }
+function normalizeTraining(plan){
+ const old=plan.c
+ if(!old||!('rehab' in old||'returnStep' in old||plan.elbow||plan.returnStages||plan.pullStart))return plan
+ const joined=+plan.pullStart||0
+ const s={...plan,c:trainingConfig(old,joined>0)}
+ delete s.elbow
+ delete s.returnStages
+ delete s.pullStart
+ if(plan.elbow?.rows?.length)s.pastSessions={...s.pastSessions,rows:plan.elbow.rows}
+ if(!old.rehab||old.pull==='none')return s
+ if(joined){
+  const start=blockStart(joined),key=(s.c.pull==='chin'?'Weighted chin-up':'Weighted pull-up')+' • benchmark'
+  const rule=s.reviews?.[start]?.[key]
+  if(rule?.reason==='Re-enter from a verified benchmark with a lighter first session.'){
+   s.reviews={...s.reviews,[start]:{...s.reviews[start],[key]:{...rule,reason:'Starting targets from the measured baseline.'}}}
+  }
+ }
+ const translate=previousSlotIds(s,joined)
+ function migrate(map,kind){
+  const entries=[]
+  for(const [id,value] of Object.entries(map)){
+   const key=translate(id)
+   if(!key||value?.snapshot?.rehab){
+    const past=s.pastSessions??={}
+    ;(past[kind]??={})[id]=value
+   }else{
+    const track=key.split('-').slice(1,3).join('-')
+    entries.push([key,value?.snapshot?.track?{...value,snapshot:{...value.snapshot,track}}:value])
+   }
+  }
+  return Object.fromEntries(entries)
+ }
+ for(const k of ['logs','checks','imported','benchmarks','stepUps','splitSets','visits'])if(s[k])s[k]=migrate(s[k],k)
+ if(s.timeBudgets)s.timeBudgets=Object.fromEntries(Object.entries(s.timeBudgets).map(([k,b])=>[k,
+  Array.isArray(b?.omitted)?{...b,omitted:b.omitted.map(translate).filter(Boolean)}:b]))
+ if(s.athleteMemory?.clearedSignals)s.athleteMemory={...s.athleteMemory,clearedSignals:migrate(s.athleteMemory.clearedSignals,'signals')}
+ if(s.testAttempts)s.testAttempts=s.testAttempts.map(a=>({...a,id:translate(a.id)||a.id}))
+ if(s.links)s.links=Object.fromEntries(Object.entries(s.links).map(([k,link])=>[k,
+  !Array.isArray(link.manifest)?link:{...link,manifest:link.manifest.map(x=>({...x,id:translate(x.id)})).filter(x=>x.id)}]))
+ for(const k of ['carryPauses','pauseAnchor','releases'])if(s[k]){
+  s[k]={...s[k]}
+  delete s[k].pull
+ }
+ const anchor=s.pauseAnchor?.push,release=s.releases?.push
+ if(anchor?.existing)s.pauseAnchor.push={...anchor,existing:anchor.existing.map(translate).filter(Boolean)}
+ if(release)s.releases.push={...release,event:translate(release.event),
+  token:release.token?.replace(/"(\d{1,2}-\d+-\d+)"/g,(_,id)=>JSON.stringify(translate(id)))}
+ return s
+}
+
 function carryRecovery(s){
  const carryPauses={}
- for(const g of ['push','pull'])if(returnStatus(s,g).mode||needsReentry(s,17,0,g)||g==='pull'&&needsPullBridge(s,17,0))carryPauses[g]=true
- return {carryPauses,...(s.elbow?{elbow:structuredClone(s.elbow)}:{})}
-}
-function nextOpenWeek(s){
- let w=blockStart(s.week)===activeStart(s)?s.week:activeStart(s)
- const end=activeStart(s)+3
- for(const map of [s.checks,s.imported,s.logs,s.benchmarks]){
-  for(const [id,v] of Object.entries(map||{}))if(v&&parseInt(id)<=end)w=Math.max(w,parseInt(id)+1)
- }
- return w
+ for(const g of ['push','pull'])if(returnStatus(s,g).mode||needsReentry(s,17,0,g))carryPauses[g]=true
+ return {carryPauses}
 }
 function symptomObservation(a,date){
  return {date,location:a.location||'',side:a.side||'',discomfort:String(a.discomfort||0),unusual:!!a.unusual}
@@ -1837,12 +1874,12 @@ function highSymptoms(a){
 }
 function recoveryGroup(name){
  if(/heel pulls?|protracted plank/i.test(name))return 'push'
- if(/pull|chin|row|lever|curl|wrist flexion|band lowering/i.test(name))return 'pull'
+ if(/pull|chin|row|lever|curl/i.test(name))return 'pull'
  if(/HSPU|handstand|pike|push.up|dip|planche|pressdown|triceps|lateral|bent.arm/i.test(name))return 'push'
  return ''
 }
-// A successful assisted return proves only that dose. Explicit confirmation
-// after two recovered days is required to exit the protected phase.
+// The assisted progression is specific to pressing. Pulling only observes
+// an explicit symptom stop. The athlete decides when to lift that pause.
 function recoveryConfirmed(a){
  const work=trainingDayNumber(a),check=trainingDayNumber({workoutDate:a.morning?.date})
  return a.joints==='ok'&&a.morning?.response==='ok'&&work!=null&&check!=null&&check>work&&
@@ -1868,10 +1905,10 @@ function returnStatus(s,group,before=170){
    token=JSON.stringify([event,since,a.updatedAt,a.unusual,a.discomfort])
    continue
   }
-  if(!mode)continue
+  if(!mode||group==='pull')continue
   if(!a.joints)pending=true
-  if(a.aux&&!a.snapshot?.rehab&&!a.resumed)continue
-  if(a.resumed||a.snapshot?.returning||a.snapshot?.rehab){
+  if(a.aux&&!a.resumed)continue
+  if(a.resumed||a.snapshot?.returning){
    const valid=!strict||recoveryConfirmed(a)&&a.actual?.trim()&&a.actual.trim().split(/[, ]+/).some(v=>+v>0)&&a.workoutDate>since
    if(v==='Progress'&&valid&&!+a.discomfort&&(mode==='return'||a.resumed)&&at>latest){
     mode='return';days.add(a.workoutDate||at);latest=at
@@ -1884,24 +1921,18 @@ function returnStatus(s,group,before=170){
   }
  }
 
+ if(group==='pull'&&mode&&approval?.event===event&&approval.after>=latest&&
+    (approval.token===token||approval.token?.startsWith(token+'/')))mode=''
  return {mode,event,days:days.size,pending,latest,token}
 }
 function needsReentry(s,w,i,g){
- const after=Math.max(s.releases?.[g]?.after||0,g==='pull'&&s.pullStart?s.pullStart*10-1:0)
+ if(g!=='push')return false
+ const after=s.releases?.push?.after||0
  if(!after||after>=w*10+i)return false
  return !Object.entries(s.logs||{}).some(([id,a])=>{
   const [week,day]=id.split('-').map(Number),at=week*10+day
   return at>after&&at<w*10+i&&!a.aux&&!a.resumed&&a.snapshot?.modification==='reduced'&&
    recoveryGroup(a.snapshot.n)===g&&verdict(a)==='Progress'&&(s.evidenceVersion!==2||recoveryConfirmed(a)&&!!a.actual?.trim())
- })
-}
-function needsPullBridge(s,w,i){
- const after=Math.max(s.releases?.pull?.after||0,s.pullStart?s.pullStart*10-1:0)
- if(!after||after>=w*10+i||!['chin','pullup'].includes(s.c.pull)||inReturn(s,w)||(!s.pullStart&&s.c.q!==3))return false
- return !Object.entries(s.logs||{}).some(([id,a])=>{
-  const [week,day]=id.split('-').map(Number),at=week*10+day
-  return at>after&&at<w*10+i&&!a.aux&&!a.resumed&&a.snapshot?.modification==='bridge'&&
-   isWeightedPull(a.snapshot)&&verdict(a)==='Progress'&&(s.evidenceVersion!==2||recoveryConfirmed(a)&&!!a.actual?.trim())
  })
 }
 function holdExercise(x,note){
@@ -1910,6 +1941,11 @@ function holdExercise(x,note){
 }
 function protectExercise(x,path){
  if(path.mode==='pause'){
+  if(recoveryGroup(x.n)==='pull'){
+   holdExercise(x,'Paused after symptoms · Manage in Recovery')
+   x.paused=true;x.status='Pause'
+   return
+  }
   x.s=0;x.paused=true;x.r='Hold';x.rest=0;x.rir='–';x.status='Pause'
   x.note='Paused after symptoms · Resume only if comfortable and cleared'
   x.basis='';delete x.model
@@ -1917,7 +1953,6 @@ function protectExercise(x,path){
   x.returning=true;x.light=true;x.modification='return';x.s=1;x.r=1;x.rir=4
   x.note='Repeat one comfortable assisted rep · No added load'
   x.basis='Protected return · '+path.days+' recovered day'+(path.days===1?'':'s')+' · Confirm the next step in Recovery'
-  if(x.rehab){x.r=1;x.note='One easy rep of the selected return exercise · Assistance as needed'}
   delete x.model
  }
 }
@@ -1985,14 +2020,14 @@ function loadOn(x){return +(x.note?.match(/\+([\d.]+) kg/)?.[1]||0)}
 function peakOffer(s,start){
  const t=movements(s,start).find(t=>isWeightedPull({n:t.name}))
  const no=reason=>({reason,t,eligible:false})
- if(!t||inReturn(s,start))return no('A regular weighted benchmark comes first.')
+ if(!t)return no('A regular weighted benchmark comes first.')
  const a=bench(s,start,t)
  if(!a||a.skip||a.grip!==targetGrip(s.c))return no('Test the target grip first.')
  const target=+(bodyAt(s,start)*s.c.target/100).toFixed(2)
  if(!s.c.stationKg||!pullAllowed(s,start,target))return no('Verify a station rated for bodyweight plus the goal load.')
  if(![5,9].includes(start)||!reviewEvidence(s,t,start).good)return no('Use a clean block on the goal grip before weeks 5 or 9.')
  const old=bench(s,start-1,t)
- if(old?.grip!==a.grip||!old.kg||a.week<start-4||needsReentry(s,start,0,'pull')||needsPullBridge(s,start,0))return no('Confirm a recent same-grip benchmark and a clean block on that setup.')
+ if(old?.grip!==a.grip||!old.kg||a.week<start-4)return no('Confirm a recent same-grip benchmark and a clean block on that setup.')
  if(!['Advance','Build'].includes(s.reviews?.[start]?.[t.key]?.action))return no('Complete a successful review before a peak.')
  if(estimated(a,s.c.kg)<bodyAt(s,start)+target)return no('Keep building. The current estimate is below the target.')
  if(Object.keys({...s.logs,...s.imported,...s.checks}).some(id=>parseInt(id)>=start&&t.tracks.includes(id.split('-').slice(1).join('-'))))return no('Start a peak before logging the first pulling session of a block.')
@@ -2131,12 +2166,10 @@ function weakSafety(s,start){
  const all=facts(s,1,start+3).filter(r=>cleared?.[r.id]!==irritantSignal(r.a))
  // Current recovery and recent exposure checks remain independent of long-term memory.
  const recent=strain(s,Math.max(1,start-4),start+3)
- const banned=new Set(s.athleteMemory?.irritants||[])
- const elbowDays=new Set(recent.rows.filter(r=>r.location==='Elbow'&&r.pain>0).map(r=>r.a.workoutDate||r.day))
+ const banned=new Set((s.athleteMemory?.irritants||[]).filter(n=>n!=='Elbow'))
  for(const r of all){
   if(r.v==='Pause'){
    if(r.n)banned.add(r.n)
-   if(r.location==='Elbow'||!r.location&&r.joints.includes('Elbow'))banned.add('Elbow')
   }
  }
  for(const n of accessoryIndex.keys()){
@@ -2146,8 +2179,7 @@ function weakSafety(s,start){
  for(const trial of s.athleteMemory?.trials||[]){
   if(trial.slot&&trial.cycle===(s.modelCycle||0)&&all.some(r=>r.w>=trial.start&&r.w<trial.start+4&&r.i===trial.i&&r.n===trial.name&&(r.pain>=3||r.v==='Pause'||r.a.joints==='worse')))banned.add(trial.name)
  }
- const elbow=elbowDays.size>=2||banned.has('Elbow')||[...banned].some(n=>/overhead .*triceps/i.test(n))
- return {banned,elbow,elbowDays:elbowDays.size,recent}
+ return {banned,recent}
 }
 function weakIdentity(t){return t.name+'|'+(boxDay(t)||t.wallSlot||'')}
 function weakCandidates(s,t,limiter,start,safety,memory){
@@ -2156,7 +2188,7 @@ function weakCandidates(s,t,limiter,start,safety,memory){
  const [cue,slot,order,why]=map,focus=t.seconds&&cue!=='grip'?'line':cue
  const target=start===13?1:start+4
  const rows=accessoryRows(s,Math.min(16,start+3)).filter(r=>r.slot===slot)
- const blocked=slot==='biceps'&&inReturn(s,start+3)||returnStatus(s,pattern.toLowerCase(),(start+4)*10).mode
+ const blocked=returnStatus(s,pattern.toLowerCase(),(start+4)*10).mode
  const result=[]
  function offer(row,index,name,base){
   const key=JSON.stringify([weakIdentity(t),limiter,focus,name])
@@ -2166,7 +2198,7 @@ function weakCandidates(s,t,limiter,start,safety,memory){
  }
  if(!blocked&&slot)for(const [rank,index] of order.entries()){
   const name=accessorySlots[slot].choices[index][0]
-  if(safety.banned.has(name)||(/overhead .*triceps/i.test(name)&&(inReturn(s,start+3)||safety.recent.areas.some(a=>['Elbow','Shoulder'].includes(a.joint))))||safety.elbow&&(/overhead .*triceps/i.test(name)||slot==='biceps'&&index!==0))continue
+  if(safety.banned.has(name)||/overhead .*triceps/i.test(name)&&safety.recent.areas.some(a=>a.joint==='Shoulder'))continue
   const row=rows.find(r=>{
    const w=start===13?16:target
    return slotChoice(s,slot,r.i,w)!==index&&(start===13||slotStart(s,r.i,r.j,w)===w&&!Object.keys(s.accessories?.[slot+'-'+r.i]||{}).some(k=>+k>=w&&+k<w+4))
@@ -2289,83 +2321,6 @@ function weakCommit(next,start,preview,choices,aliases={}){
  next.athleteMemory=m
 }
 function weakChoiceId(p){return JSON.stringify([p.key,p.i])}
-
-// Separate from lifting evidence. Wrist sessions never earn return-to-pull days.
-const elbowDoses=[
- ['Wrist flexion hold','3 × 15 sec','Support the forearm palm up, elbow bent at your side. Rest the other hand on the palm. Gently try to curl your wrist against it without moving. Use very light effort and relax your fingers.'],
- ['Assisted band lowering','2 × 8','Sit with your forearm supported palm up, wrist just past the edge. Pin the lightest band under your shoe and hold it loosely with minimal tension. Help your wrist curl up with the other hand. Release the help and lower to neutral over 3 seconds. Assist every lift.'],
- ['Band wrist curl','2 × 8','Forearm supported palm up, wrist over the edge. Pin the same light band under your shoe. With a relaxed grip, curl the wrist up for 2 seconds and lower for 3. Keep the elbow still. Use a comfortable range.'],
- ['Band wrist curl','2 × 10','Keep the same band and length. Support the forearm palm up, anchor under your shoe. Curl for 2 seconds and lower for 3. No hard gripping.'],
- ['Band wrist curl','3 × 10','Same light band under your shoe, forearm supported palm up. Curl for 2 seconds and lower for 3. Keep the same resistance. Review tolerability before any further loading.']
-]
-function elbowStart(q){
- if(q.screen!=='clear'||q.response==='worse'||+q.pain>=5)return -1
- return q.response==='stable'&&+q.pain<=2&&q.tolerance==='lower'?2:
- q.response==='stable'&&+q.pain<=2&&q.tolerance==='hold'?1:0
-}
-function elbowHold(s){
- const p=s.elbow
- if(!p)return ''
- if(p.q.screen==='urgent')return 'all'
- if(p.stop||p.level<0||p.q.pull!=='ready'||+p.q.pain>0||p.q.response!=='stable')return 'pull'
- return ''
-}
-function elbowStatus(p,today,now){
- const last=p.rows.at(-1)
- if(last&&!last.morning)return today>last.date?'check':'logged'
- if(p.stop||p.level<0)return 'paused'
- if(last&&(today<=last.date||now-last.at<48*3600000))return 'rest'
- return 'due'
-}
-function elbowRecord(p,date,at,pain,effort,band){
- if(elbowStatus(p,date,at)!=='due'||!Number.isInteger(pain)||pain<0||pain>10||!['easy','work','stop','urgent'].includes(effort))throw Error('Check your session details.')
- p.rows.push({date,at,pain,effort,band,level:p.level,side:p.q.side})
- if(effort==='urgent')p.q.screen='urgent'
- if(effort==='stop'||effort==='urgent'||pain>2)p.stop=true
-}
-function elbowMorning(p,today,result){
- if(elbowStatus(p,today,0)!=='check'||!['ok','flare','worse','urgent'].includes(result))throw Error('Check the date and response.')
- const last=p.rows.at(-1)
- last.morning=result
- if(result==='urgent')p.q.screen='urgent'
- if(result!=='ok')p.stop=true
- p.changed=false;p.build=false
- p.pullGood=!p.stop&&last.pullResult==='easy'&&last.sport===p.sport&&last.pain<=1&&last.effort==='easy'?(p.pullGood||0)+1:0
- p.good=!p.stop&&last.effort==='easy'&&last.pain<=1?(p.good||0)+1:0
-}
-
-// An optional, submaximal exposure inside the elbow session. It replaces
-// regular pull work and never counts as a benchmark or medical clearance.
-const sportPulls=[
- ['Neutral cable pulldown','1 × 6','Use the lightest setting, elbows close, wrists straight. Pull only through a comfortable arc. No shoulder pinch or tight gripping.'],
- ['Neutral cable pulldown','2 × 6','Use a comfortable load and the same range. Take 2 minutes between sets.'],
- ['Feet-assisted ring pull','2 × 3','Keep both feet firmly down throughout and use generous leg drive. Let the handles rotate freely. No passive hang. Record foot position.'],
- ['Feet-assisted bar pull','2 × 3','Use stable foot support and the same generous assistance. Use the goal grip only if comfortable. Avoid a dead hang or slow negatives.'],
- ['Bodyweight pull-up','2 × 1','Only after comfortable lightly assisted repetitions and clearance for unsupported pulling. Smooth singles, no swing, no added load.'],
- ['Bodyweight pull-up','3 × 2','Keep the same comfortable grip and range. Stop well before fatigue. Do not test your max.']
-]
-function sportGate(s,p,step=p.sport){
- if(!Number.isInteger(step)||!sportPulls[step]||p.q.pull!=='graded'||p.q.screen!=='clear'||p.stop||p.level<0||p.q.response!=='stable'||!(+p.q.pain<=2))return 'Review symptoms and loading clearance first.'
- if(!['pullup','chin'].includes(s.c.pull))return 'Select a pull-up or chin-up goal first.'
- if(returnStatus(s,'pull').mode||returnStatus(s,'push').mode)return 'Resolve your existing recovery pause in Recovery first.'
- const relevant=Object.values(s.logs||{}).filter(a=>recoveryGroup(a.snapshot?.n||'')==='pull'||/elbow|shoulder/i.test(a.location||''))
- if(relevant.some(a=>!a.joints))return 'Finish pending elbow, shoulder or pulling checks first.'
- if(step>=2&&!pullAllowed(s,s.week,0))return 'Verify the support for your full bodyweight in Goal settings first.'
- return ''
-}
-function sportMove(s,p,delta,date,now){
- const next=p.sport+delta
- if(elbowStatus(p,date,now)!=='due'||![-1,1].includes(delta)||!sportPulls[next]||delta>0&&(p.changed||!(p.pullGood>=2)||sportGate(s,p,next)))return false
- p.sport=next;p.build=false;p.changed=true;p.pullGood=0;p.good=0
- return true
-}
-function sportSession(p,result,setup){
- if(!['skip','easy','hard','pain'].includes(result))throw Error('Choose a pulling response.')
- const last=p.rows.at(-1)
- Object.assign(last,{sport:p.sport,pullResult:result,setup})
- if(result==='pain')p.stop=true
- if(result!=='easy')p.pullGood=0
-}
 
 // Retests are grouped by their actual local dates, independent of plan slots.
 function testDays(s,extra={},exclude=[]){

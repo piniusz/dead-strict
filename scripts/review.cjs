@@ -59,7 +59,7 @@ const wallAt=(s,w)=>plan(s,w)[0].list[0]
 const script=(s,weeks=[1])=>liftScript(s,weeks).script
 const trace=[]
 for(const [wall,volume,deep] of [[2,7,5],[3,8,6]]){
- const s=initial({wall,volume,deep})
+ const s=initial({wall,volume,deep,pull:'none'})
  for(let w=1;w<=3;w++){
   const days=plan(s,w),x=days.map(d=>d.list[0])
   trace.push({baseline:[wall,volume,deep],w,wall:dose(x[0]),volume:dose(x[1]),deep:dose(x[2]),pressSets:x.reduce((p,y)=>p+y.s,0)})
@@ -68,8 +68,8 @@ for(const [wall,volume,deep] of [[2,7,5],[3,8,6]]){
 }
 check('C1','Reported baselines produce distinct first-week doses',trace[0].pressSets===7&&trace[3].pressSets===10,trace)
 {
- const s=initial({returnStep:1})
- check('C2','Return mode removes weighted tests and curls',!testsFor(s.c).some(t=>t.weighted)&&!/curl/i.test(script(s)),testsFor(s.c).map(t=>t.name))
+ const s=weighted({rehab:true,returnStep:1})
+ check('C2','Legacy settings do not replace weighted tests or curls',testsFor(s.c).some(t=>t.weighted)&&/curl/i.test(script(s))&&!/pulldown|rehab/i.test(script(s)),testsFor(s.c).map(t=>t.name))
 }
 {
  const s=initial({wall:4}),t=movements(s)[0]
@@ -98,14 +98,14 @@ check('C1','Reported baselines produce distinct first-week doses',trace[0].press
  {mild:verdict(b),high:verdict(a),friday:[dose(x),x.note]})
 }
 {
- const rows=[1,2,3,4].map(returnStep=>{
-  const s=initial({returnStep}),x=plan(s,1)[0].list[1]
+ const rows=['pullup','chin','lever','one'].map(pull=>{
+  const s=initial({pull,q:2}),x=plan(s,1)[0].list[1]
   s.readiness={'1-0':'rest'}
   const day=sessionWeek(s,1)[0]
-  return {returnStep,name:x.n,canLog:!!(x.id||x.auxId),minutes:day.time,active:day.list.filter(y=>y.s).map(dose),firstDayExport:script(s).includes('## Day 1 ')}
+  return {pull,name:x.n,canLog:!!(x.id||x.auxId),minutes:day.time,active:day.list.filter(y=>y.s).map(dose),firstDayExport:script(s).includes('## Day 1 ')}
  })
  check('R3','Rest removes all working sets and the exported session',rows.every(r=>!r.active.length&&!r.firstDayExport),rows)
- check('R4','All four return exercises support symptom and next-morning logs',rows.every(r=>r.canLog),rows.map(r=>[r.name,r.canLog]))
+ check('R4','All four pulling goals support symptom and next-morning logs',rows.every(r=>r.canLog),rows.map(r=>[r.name,r.canLog]))
 }
 {
  const s=initial()

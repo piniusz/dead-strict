@@ -102,8 +102,10 @@ assert.equal(adjust({rir:'0'}).added,12.5)
 assert.equal(adjust({}, {...weighted,date:'2026-04-15'}).status,'hold')
 for (const patch of [{clean:false},{unusual:true},{discomfort:1},{worse:true},
   {approved:false},{setupConfirmed:false},{added:100},{rir:null}]) assert.equal(adjust(patch).status,'hold')
-for (const patch of [{rehab:true},{protected:true},{cleared:false},{exposureOK:false},
-  {jointsOK:false},{normal:false},{scheduleOK:false},{elbowHold:true},{cramming:true},
+const oldFlags={...weighted,safety:{...weighted.safety,rehab:true,elbowHold:true,returnToPull:true}}
+assert.equal(estimateStart(oldFlags,[pull]).status,estimateStart(weighted,[pull]).status)
+for (const patch of [{protected:true},{cleared:false},{exposureOK:false},
+  {jointsOK:false},{normal:false},{scheduleOK:false},{cramming:true},
   {stationKg:0},{paused:true},{worse:true},{discomfort:5},{morningPending:true}]) {
   const blocked={...weighted,safety:{...weighted.safety,...patch}}
   assert.equal(estimateStart(blocked,[pull]).status,'hold')

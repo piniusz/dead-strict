@@ -36,9 +36,8 @@ for(const {id,level,side} of levels){
  }
 }
 for(const [slot,entry] of Object.entries(api.accessorySlots))for(const [name] of entry.choices)checkName(name,slot==='biceps'?'pull':'push')
-for(const n of [...api.sportPulls,...api.elbowDoses].map(r=>r[0]).concat(api.returnNames))checkName(n,'pull')
 for(const n of ['Deficit wall HSPU','Wall heel pulls','Protracted plank'])checkName(n,'push')
-console.log(names.size+' pressing, pulling and return exercises plus one neutral core exercise · earlier days and retests held')
+console.log(names.size+' pressing and pulling exercises plus one neutral core exercise · earlier days and retests held')
 {
  const s=fixture(config),card=api.trackItems(s,1,0)[0]
  Object.assign(card.f,{pain:true,location:'Wrist',side:'Left',painScore:'7',unusual:true})
@@ -114,28 +113,28 @@ console.log(names.size+' pressing, pulling and return exercises plus one neutral
  const s=fixture(config)
  const row=(workoutDate,checked,fields={})=>({
   workoutDate,actual:'1',complete:'yes',joints:'ok',form:'yes',slow:'no',discomfort:'0',
-  snapshot:{n:'Weighted pull-up',s:1,r:1,returning:true},morning:{date:checked,response:'ok'},...fields
+  snapshot:{n:'Wall HSPU partials',s:1,r:1,returning:true},morning:{date:checked,response:'ok'},...fields
  })
  s.logs={
   '1-0-0':row('2026-09-11','2026-09-12',{actual:'',complete:'no',discomfort:'6',stopReason:'Pain'}),
   '1-1-0':row('2026-09-09','2026-09-10',{resumed:true}),
   '1-2-0':row('2026-09-16','2026-09-17')
  }
- assert.equal(api.returnStatus(s,'pull').mode,'pause')
+ assert.equal(api.returnStatus(s,'push').mode,'pause')
  s.logs['1-1-0'].workoutDate='2026-09-13'
  s.logs['1-1-0'].morning.date='2026-09-13'
- assert.equal(api.returnStatus(s,'pull').days,0)
+ assert.equal(api.returnStatus(s,'push').days,0)
  s.logs['1-1-0'].morning.date='2026-09-14'
- const path=api.returnStatus(s,'pull')
+ const path=api.returnStatus(s,'push')
  assert.equal(path.days,2)
- s.releases={pull:{after:path.latest,event:path.event,token:path.token}}
- assert.equal(api.returnStatus(s,'pull').mode,'')
+ s.releases={push:{after:path.latest,event:path.event,token:path.token}}
+ assert.equal(api.returnStatus(s,'push').mode,'')
  s.logs['1-0-0'].discomfort='8'
- assert(api.returnStatus(s,'pull').mode)
+ assert(api.returnStatus(s,'push').mode)
  s.logs['1-0-0'].discomfort='6'
  s.logs['1-2-0'].morning.date='2026-12-25'
- assert.equal(api.returnStatus(s,'pull').days,1)
- console.log('Return requires actual work and later checks after the stop. Edited events need a fresh confirmation.')
+ assert.equal(api.returnStatus(s,'push').days,1)
+ console.log('Pressing requires actual work and later checks after the stop. Edited events need a fresh confirmation.')
 }
 {
  const s=fixture(config),t=api.movements(s,1).find(t=>t.name==='Weighted pull-up')

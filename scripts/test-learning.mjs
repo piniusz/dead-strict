@@ -183,6 +183,9 @@ assert.equal(weighted.healthyWeight, 0)
 assert.deepEqual(weighted.flags, ['Bodyweight shift'])
 const rehab = structuredClone(mixed)
 rehab.c.rehab = true
+assert.deepEqual(doseLedger(rehab),doseLedger(mixed))
+rehab.learning.weeks[1].rehab = true
+rehab.learning.weeks[2] = {returnToPull:true}
 const protectedPull = outcomeLedger(rehab)[0].lifts.find(lift => lift.id === 'pull-up')
 assert.equal(protectedPull.protected, true)
 assert.equal(protectedPull.samples.length, 0)
@@ -390,10 +393,10 @@ assert.equal(outcomeLedger(painful)[0].costs.budget, 'over budget')
 
 for (const context of [
   { carryPauses: { pull: true } }, { pullStart: 1 },
-  { releases: { pull: { after: 12 } } }, { elbow: { q: { pull: 'wait' } } }
+  { releases: { pull: { after: 12 } } }
 ]) {
   const session = pullLog('2026-01-12')
-  if (context.releases) session.snapshot.modification = 'reduced'
+  if (context.releases) session.snapshot.returning = true
   if (context.pullStart) session.snapshot.modification = 'bridge'
   const state = { c, ...context, logs: { '2-0-0': session } }
   const group = doseLedger(state)[0]
@@ -569,8 +572,8 @@ assert.equal(firstPull.partial, false)
 assert.equal(firstPull.protected, true)
 assert.equal(firstPull.healthyWeight, 0)
 const noLogs = { c, learning: { weeks: { 5: { rehab: true } } } }
-assert.ok(doseLedger(noLogs)[0].contexts.includes('protect'))
-assert.equal(outcomeLedger(noLogs)[0].partial, true)
+assert.deepEqual(doseLedger(noLogs),[])
+assert.deepEqual(outcomeLedger(noLogs),[])
 const legacyWeight = structuredClone(decline)
 for (const row of Object.values(legacyWeight.logs)) delete row.snapshot.model.bw
 assert.equal(outcomeLedger(legacyWeight)[0].lifts[0].bodyweight.readings[0].source, 'cycleBaseline')
@@ -578,4 +581,4 @@ const unknown = structuredClone(decline)
 unknown.logs['1-1-0'] = { snapshot: { n: 'Unmapped' }, actual: '10', joints: 'ok' }
 unknown.learning = { jointCaps: { wrist: 99 } }
 assert.deepEqual(outcomeLedger(unknown)[0].budgets[0].unknown, ['wrist'])
-console.log('Verified prescribed versus logged work, missing coverage, rehab-only overrides and unknown joint exposure')
+console.log('Verified prescribed versus logged work, missing coverage, legacy history and unknown joint exposure')

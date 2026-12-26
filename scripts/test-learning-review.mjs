@@ -43,9 +43,8 @@ for(const key of ['equipment','schedule','recovered','trial'])
 for(const [change,reason] of [
   [s=>delete s.logs['7-0-0'].joints,/morning/],
   [s=>s.carryPauses={push:true},/pause/],
-  [s=>{s.c.rehab=true;s.c.pull='chin'},/return/],
+  [s=>s.carryPauses={pull:true},/pause/],
   [s=>s.athleteMemory={trials:[{cycle:0,start:5}]},/cooldown/],
-  [s=>s.elbow={q:{screen:'urgent'}},/hold/],
   [s=>delete s.learning.jointCaps.wrist,/caps/],
   [s=>s.learning.availableDays=2,/schedule/],
   [s=>s.learning.jointCaps.wrist=1,/budget/]
@@ -71,7 +70,6 @@ for(const change of [
   s=>s.logs['1-0-0'].discomfort=1,
   s=>s.logs['1-0-0']={...active.logs['1-0-0'],joints:''},
   s=>delete s.logs['11-0-0'].joints,
-  s=>s.elbow={q:{},rows:[{morning:''}]}
 ]) {
   const pending=structuredClone(late)
   change(pending)
@@ -79,6 +77,8 @@ for(const change of [
   assert.equal(decision.status,'keep')
   assert.match(decision.reason,/pending morning checks/)
 }
+late.elbow={q:{},rows:[{morning:''}]}
+assert.deepEqual(week13(late).decision,clean.decision)
 const legacy=sample()
 delete legacy.learning
 for(const {snapshot} of Object.values(legacy.logs))

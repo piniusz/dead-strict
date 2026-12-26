@@ -4,7 +4,7 @@ import { estimateStart, adjustFirstSet } from '../../web/learning-calibration.js
 
 export const slot = { goalId: 'goal', stageId: 'base', slotId: 'trial', slotPurpose: 'secondary-strength' }
 export const safety = { cleared: true, normal: true, jointsOK: true, scheduleOK: true,
-  equipmentOK: true, exposureOK: true, protected: false, rehab: false, stationKg: 180, vestKg: 10 }
+  equipmentOK: true, exposureOK: true, protected: false, stationKg: 180, vestKg: 10 }
 const date = i => new Date(Date.UTC(2026,0,1+i)).toISOString().slice(0,10)
 export function request(weighted) {
   return { slot, safety, date: date(100), bw: 100, reps: 5, reserve: 2, increment: 1,

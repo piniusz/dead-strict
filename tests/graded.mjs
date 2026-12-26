@@ -7,7 +7,7 @@ for(const file of ['engine','coach','workouts','integrations','track']){
 }
 const run=code=>vm.runInContext(code,scope)
 run(`
-const s={c:{...defaults,rehab:false,q:3,stationKg:200},logs:{},checks:{},tests:{1:{}}}
+const s={c:{...defaults,q:3,stationKg:200},logs:{},checks:{},tests:{1:{}}}
 for(const t of movements(s,1))s.tests[1][t.key]={week:1,max:7,kg:t.weighted?30:0,depth:12,grip:'Overhand fixed bar',bw:99}
 const lifts=w=>plan(s,w).flatMap(d=>d.list).filter(x=>x.testKey)
 function record(x,loss=0,skip=false,stop=''){
@@ -34,11 +34,11 @@ delete s.logs[third.id]
 assert.notEqual(dose(lifts(3)[0]),dose(first))
 record(second,1)
 assert.ok(lifts(3)[0].s<first.s)
-for(const rehab of [false,true]){
- s.c.rehab=rehab
+for(const pressOnly of [false,true]){
+ s.c.pull=pressOnly?'none':'pullup'
  s.logs={}
  s.reviews={}
- for(const w of [1,2,3])for(const x of lifts(w))if(x.s&&!x.rehab)record(x,w===3?1:0)
+ for(const w of [1,2,3])for(const x of lifts(w))if(x.s)record(x,w===3?1:0)
  assert.equal(strain(s,1).flagged.length,0)
  const rules={}
  for(const t of movements(s,1)){
@@ -53,22 +53,22 @@ for(const rehab of [false,true]){
   assert.equal(presses.length,3)
   assert.ok(presses.every(x=>x.s>=2))
   const pulls=work.filter(x=>x.n==='Weighted pull-up')
-  assert.equal(pulls.length,rehab?0:2)
+  assert.equal(pulls.length,pressOnly?0:2)
   assert.ok(pulls.every(x=>loadOn(x)>0))
-  for(const x of work)if(x.s&&!x.rehab)record(x)
+  for(const x of work)if(x.s)record(x)
  }
 }
 
 // Exercise the actual review and the resulting prescriptions, including the final wave.
-function block(rehab,events,start=1){
- s.c.rehab=rehab
+function block(pressOnly,events,start=1){
+ s.c.pull=pressOnly?'none':'pullup'
  s.logs={}
  s.reviews={}
  s.tests={1:s.tests[1]}
  if(start===9)s.tests[9]=Object.fromEntries(Object.entries(s.tests[1]).map(([k,a])=>[k,{...a,week:9}]))
  for(let w=start;w<start+3;w++){
   for(const x of lifts(w)){
-   if(!x.s||x.rehab)continue
+   if(!x.s)continue
    const event=events[w]
    const a=record(x,event==='small'?1:0,event==='skip','Time')
    if(event==='large'||event==='pain'){
@@ -94,7 +94,7 @@ function block(rehab,events,start=1){
  const work=lifts(next)
  if(!['form','pain'].includes(events[3])){
   const pulls=work.filter(x=>x.n==='Weighted pull-up')
-  assert.equal(pulls.length,rehab?0:2)
+  assert.equal(pulls.length,pressOnly?0:2)
   assert.ok(pulls.every(x=>x.s>0&&loadOn(x)>0))
   assert.equal(work.filter(x=>x.n.includes('HSPU')&&x.s>=2).length,start===9?2:3)
  }
@@ -104,13 +104,13 @@ function block(rehab,events,start=1){
  }
  return actions
 }
-for(const rehab of [false,true]){
+for(const pressOnly of [false,true]){
  for(const events of [{2:'skip'},{3:'skip'},{2:'small'}])
-  assert.deepEqual(block(rehab,events),['Advance'])
+  assert.deepEqual(block(pressOnly,events),['Advance'])
  for(const events of [{3:'large'},{2:'large',3:'large'}])
-  assert.deepEqual(block(rehab,events),['Repeat'])
+  assert.deepEqual(block(pressOnly,events),['Repeat'])
  for(const event of ['pain','form'])
-  assert.deepEqual(block(rehab,{3:event}),[rehab?'Reduce':'Condition'])
+  assert.deepEqual(block(pressOnly,{3:event}),[pressOnly?'Reduce':'Condition'])
 }
 assert.deepEqual(block(false,{10:'large',11:'large'},9),['Hold'])
 s.logs={}

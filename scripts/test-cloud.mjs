@@ -40,7 +40,7 @@ function device(active=plan,saved=[]){
   respond:()=>[200,{owner:'a',revision:2}]
  })
  ctx.window=ctx
- vm.runInContext(app.slice(app.indexOf('function read('),app.indexOf('const name='))+
+ vm.runInContext(source('engine')+'\n'+app.slice(app.indexOf('function read('),app.indexOf('const name='))+
   app.slice(app.indexOf('function archiveCurrent('),app.indexOf("$('#saved').onclick"))+
   track.slice(track.indexOf('function trackCommit('),track.indexOf('function renderTrackHome('))+
   coach.slice(coach.indexOf('function commitBlock('),coach.indexOf('function transitionFields('))+

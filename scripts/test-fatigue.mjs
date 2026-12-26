@@ -190,6 +190,8 @@ assert.deepEqual(onlyDrops.fatigue.declines, [])
 const returning = weighed([99,99,99], true)
 returning.c = { kg: 99, rehab: true, pull: 'pullup' }
 for (const log of Object.values(returning.logs)) Object.assign(log, { firstRir: '3', lastRir: '1' })
+assert.equal(lift(returning).protected, false)
+for(const log of Object.values(returning.logs))log.snapshot.returning=true
 assert.equal(lift(returning).protected, true)
 assert.deepEqual(lift(returning).fatigue.reserveDrops, [])
 const separate = structuredClone(mixed)
@@ -230,12 +232,14 @@ for (const predictedRir of [0,2]) {
   assert.equal(zero.actualRir, 0)
   assert.equal(zero.error, predictedRir)
 }
-// The same weighted benchmark is usable before protection is enabled.
+// Retired settings cannot invalidate a regular measured benchmark.
 const healthyPull = weighed([99.1,98.9,99.2], true)
 healthyPull.benchmarks = { '4-0': { ...test, movement: 'Weighted pull-up', depth: undefined, kg: 15 } }
 const atLimit = { ...pair, id: 'pull-up', reps: 7, predictedRir: 2 }
 assert.equal(fatigueReport(healthyPull, [atLimit])[0].accuracy[0].error, 2)
 healthyPull.c = returning.c
+assert.equal(fatigueReport(healthyPull, [atLimit])[0].accuracy[0].error, 2)
+for (const log of Object.values(healthyPull.logs)) log.snapshot.returning = true
 assert.equal(fatigueReport(healthyPull, [atLimit])[0].accuracy, null)
 const unknown = { ...assessed, logs: {} }
 assert.equal(fatigueReport(unknown, [pair])[0].accuracy, null)

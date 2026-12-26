@@ -6,15 +6,16 @@ for(let push of Object.keys(goals.push))for(let pull of Object.keys(goals.pull))
  if(push==='none'&&pull==='none')continue
  for(let p=1;p<Math.max(2,goals.push[push].length);p++)
  for(let q=1;q<Math.max(2,goals.pull[pull].length);q++)
- for(let rehab of [true,false])for(let days of [2,3,4])for(let w=1;w<=4;w++){
- if(days===4&&(push==='none'||pull==='none')||push==='none'&&days>2&&rehab)continue
- let plan=make({...defaults,push,pull,p,q,days,rehab},w)
+ for(let arms of [true,false])for(let days of [2,3,4])for(let w=1;w<=4;w++){
+ if(days===4&&(push==='none'||pull==='none'))continue
+ let plan=make({...defaults,push,pull,p,q,days,arms},w)
  assert.equal(plan.length,days)
  for(let day of plan){
  assert(day.title&&day.list.length>0&&day.time>0)
  for(let x of day.list){
  assert(x.n&&x.r&&!x.n.includes('undefined'))
- if(rehab)assert(!/curl|pull-up|lever|chin-up|ring row/i.test(x.n))
+ if(!arms)assert(!/curl|pressdown/i.test(x.n))
+ assert(!/rehab|cable pulldown|assisted ring pull|assisted bar pull/i.test(x.n))
  if(w===4)assert(!/lateral raise|curl|pressdown|ring push-up/i.test(x.n))
  }
  }
@@ -24,9 +25,10 @@ console.log(n,'weekly configurations passed')
 // Use a verified test rig in synthetic loaded examples. Unverified stations
 // are deliberately exercised by the coaching scenarios.
 defaults.stationKg=200
+const pressing={...defaults,pull:'none'}
 const {plan:adaptive,dose}=new Function(engine+';return {plan,dose}')()
 const good={complete:'yes',slow:'no',form:'yes',joints:'ok'}
-let logs={},s={c:defaults,logs}
+let logs={},s={c:pressing,logs}
 const target=w=>adaptive(s,w).map(d=>dose(d.list[0]))
 assert.deepEqual(target(1),['4 × 1','3 × 4','3 × 3'])
 assert.deepEqual(target(2),['5 × 1','3 × 5','4 × 3'])
@@ -45,16 +47,17 @@ for(const push in goals.push)for(const pull in goals.pull){
  if(push==='none'&&pull==='none')continue
  for(let p=1;p<Math.max(2,goals.push[push].length);p++)
  for(let q=1;q<Math.max(2,goals.pull[pull].length);q++)
- for(let rehab of [true,false])for(let days of [2,3,4])for(let w=1;w<=16;w++){
- if(days===4&&(push==='none'||pull==='none')||push==='none'&&days>2&&rehab)continue
- let c={...defaults,push,pull,p,q,days,rehab}
+ for(let arms of [true,false])for(let days of [2,3,4])for(let w=1;w<=16;w++){
+ if(days===4&&(push==='none'||pull==='none'))continue
+ let c={...defaults,push,pull,p,q,days,arms}
  const week=adaptive({c,logs:{}},w)
  assert.equal(week.length,days)
  for(const d of week){
  assert(d.list.length&&d.time>0)
  for(const x of d.list){
  assert(x.n&&x.r&&!String(x.r).includes('NaN'))
- if(rehab)assert(!/curl|pull-up|lever|chin-up|ring row/i.test(x.n))
+ if(!arms)assert(!/curl|pressdown/i.test(x.n))
+ assert(!/rehab|cable pulldown|assisted ring pull|assisted bar pull/i.test(x.n))
  if(w%4===0)assert(!/lateral raise|curl|pressdown|ring push-up/i.test(x.n))
  }}
  count++
@@ -66,9 +69,9 @@ for(const push in goals.push)for(const pull in goals.pull){
  if(push==='none'&&pull==='none')continue
  for(let p=1;p<Math.max(2,goals.push[push].length);p++)
  for(let q=1;q<Math.max(2,goals.pull[pull].length);q++)
- for(let rehab of [true,false])for(let days of [2,3,4]){
- if(days===4&&(push==='none'||pull==='none')||push==='none'&&days>2&&rehab)continue
- const c={...defaults,push,pull,p,q,days,rehab}
+ for(let arms of [true,false])for(let days of [2,3,4]){
+ if(days===4&&(push==='none'||pull==='none'))continue
+ const c={...defaults,push,pull,p,q,days,arms}
  const items=testsFor(c)
  const tests={1:Object.fromEntries(items.map(t=>[t.key,{max:t.seconds?10:8,...(t.weighted?{grip:'Overhand fixed bar'}:{}),date:'2026-12-01'}]))}
  for(const d of adaptive({c,tests,logs:{}},1))for(const x of d.list){
@@ -77,9 +80,9 @@ for(const push in goals.push)for(const pull in goals.pull){
  }
  cases++
  }}
-const items=testsFor(defaults)
+const items=testsFor(pressing)
 assert.equal(items.length,3)
-const measured={c:defaults,logs:{},tests:{1:Object.fromEntries(items.map((t,i)=>[t.key,{max:[2,7,5][i]}])),5:{[items[0].key]:{max:3}}}}
+const measured={c:pressing,logs:{},tests:{1:Object.fromEntries(items.map((t,i)=>[t.key,{max:[2,7,5][i]}])),5:{[items[0].key]:{max:3}}}}
 const doses=w=>adaptive(measured,w).map(d=>dose(d.list[0]))
 assert.deepEqual(doses(1),['3 × 1','2 × 5','2 × 3'])
 measured.logs['1-1-0']=good
@@ -87,7 +90,7 @@ assert.deepEqual(doses(5),['3 × 2','3 × 5','3 × 3'])
 assert.deepEqual(doses(1),['3 × 1','2 × 5','2 × 3'])
 assert.deepEqual(calibrated(10,true),[[6,'5s'],[5,'6s'],[6,'6s']])
 console.log(cases,'test setups passed')
-const projected={c:defaults,logs:{},tests:{1:Object.fromEntries(items.map((t,i)=>[t.key,{max:[3,8,6][i]}]))}}
+const projected={c:pressing,logs:{},tests:{1:Object.fromEntries(items.map((t,i)=>[t.key,{max:[3,8,6][i]}]))}}
 const forecast=w=>adaptive(projected,w,true).map(d=>dose(d.list[0]))
 for(const start of [1]){
  assert.deepEqual(forecast(start),['4 × 1','3 × 5','3 × 3'])
@@ -148,7 +151,7 @@ launch(wPlan,13)
 assert.equal(adaptive(wPlan,13)[0].list[0].r,4)
 assert.equal(adaptive(wPlan,14)[0].list[0].r,4)
 assert.equal(adaptive(wPlan,16)[0].list[0].s,2)
-const wall=testConfig(defaults,3),[wallT]=movements(wall)
+const wall=testConfig(pressing,3),[wallT]=movements(wall)
 for(const n of [1,2])wall.logs[n+'-0-0']={...good,snapshot:{s:4,r:1}}
 assert(!reviewEvidence(wall,wallT,5).eligible)
 launch(wall,5)
@@ -167,9 +170,9 @@ for(const push in goals.push)for(const pull in goals.pull){
  if(push==='none'&&pull==='none')continue
  for(let p=1;p<Math.max(2,goals.push[push].length);p++)
  for(let q=1;q<Math.max(2,goals.pull[pull].length);q++)
- for(let rehab of [true,false])for(let days of [2,3,4]){
- if(days===4&&(push==='none'||pull==='none')||push==='none'&&days>2&&rehab)continue
- const s=testConfig({...defaults,push,pull,p,q,days,rehab})
+ for(let arms of [true,false])for(let days of [2,3,4]){
+ if(days===4&&(push==='none'||pull==='none'))continue
+ const s=testConfig({...defaults,push,pull,p,q,days,arms})
  for(let w=1;w<=16;w++){
  const ds=adaptive(s,w)
  assert.equal(ds.length,days)
@@ -178,7 +181,8 @@ for(const push in goals.push)for(const pull in goals.pull){
  assert(d.list.length)
  for(const x of d.list){
  assert(x.n&&x.r&&!String(x.r).includes('NaN')&&!x.untested)
- if(rehab)assert(!/curl|pull-up|lever|chin-up|ring row/i.test(x.n))
+ if(!arms)assert(!/curl|pressdown/i.test(x.n))
+ assert(!/rehab|cable pulldown|assisted ring pull|assisted bar pull/i.test(x.n))
  if(x.id)assert(x.steps.length===3&&x.s>0)
  }}
  checked++
@@ -187,7 +191,7 @@ for(const push in goals.push)for(const pull in goals.pull){
 console.log(checked,'rolling week forecasts plus review, retest, depth, weight, pause and conditioning checks passed')
 const workouts=require('fs').readFileSync('web/workouts.js','utf8')
 const {sessionWeek,liftScript}=new Function(engine+'\n'+workouts+'\nfunction previewing(s,w){return blockStart(w)>activeStart(s)}; return {sessionWeek,liftScript}')()
-const hspu=testConfig(defaults)
+const hspu=testConfig(pressing)
 const days4=sessionWeek(hspu,4)
 assert.equal(days4[0].practice[0].s,2)
 assert.equal(days4[1].benchmarks[0].t.name,'Box HSPU')
@@ -213,16 +217,16 @@ for(const push in goals.push)for(const pull in goals.pull){
  if(push==='none'&&pull==='none')continue
  for(let p=1;p<Math.max(2,goals.push[push].length);p++)
  for(let q=1;q<Math.max(2,goals.pull[pull].length);q++)
- for(let rehab of [true,false])for(let days of [2,3,4]){
- if(days===4&&(push==='none'||pull==='none')||push==='none'&&days>2&&rehab)continue
- const s=testConfig({...defaults,push,pull,p,q,days,rehab})
+ for(let arms of [true,false])for(let days of [2,3,4]){
+ if(days===4&&(push==='none'||pull==='none'))continue
+ const s=testConfig({...defaults,push,pull,p,q,days,arms})
  const exportData=liftScript(s,Array.from({length:16},(_,i)=>i+1))
  const lines=exportData.script.split('\n').filter(l=>l&&l[0]!=='/'&&l[0]!=='#')
  assert.equal(exportData.total,lines.length)
  for(const line of lines){
  assert.match(line,/^[A-Za-z0-9]+: [A-Za-z ]+, (Bodyweight|Cable|Dumbbell) \/ \d+x\d+(-\d+|\+)?( [0-9.]+kg)? (\d+s\+?\|)?\d+s \/ warmup: none$/)
  assert(!line.includes('undefined'))
- if(rehab)assert(!/HammerCurl|ChinUp|PullUp|FrontLever/.test(line))
+ if(!arms)assert(!/HammerCurl|CablePressdown/.test(line))
  }
  for(const day of exportData.script.split('## ')){
  const names=day.split('\n').filter(l=>l.includes(' / warmup:')).map(l=>l.split(' / ')[0])
@@ -233,7 +237,7 @@ for(const push in goals.push)for(const pull in goals.pull){
 console.log(exportsChecked,'full roadmap exports passed')
 const syncSource=require('fs').readFileSync('web/sync.js','utf8')
 const {boxDose,syncRows}=new Function(engine+'\n'+syncSource+'\nreturn {boxDose,syncRows}')()
-const box=testConfig({...defaults,vestStep:2,vestLimit:20})
+const box=testConfig({...pressing,vestStep:2,vestLimit:20})
 const [,volume,deep]=movements(box)
 box.tests[1][volume.key]={max:12,vest:0,bw:99}
 box.tests[1][deep.key]={max:8,vest:0,bw:99}
@@ -263,7 +267,7 @@ const retest=m.find(x=>x.test&&x.n==='Box HSPU')
 assert.equal(syncRows([history(retest,'1x9 2kg')],m,box)[0].data.vest,2)
 console.log('Box calibration and history import checks passed')
 const {fourthChoice,report}=new Function(engine+'\n'+workouts+'\n'+require('fs').readFileSync('web/coach.js','utf8')+'\n'+require('fs').readFileSync('web/review.js','utf8').replace("$('#insights').onclick=()=>trainingReview()","")+'\nfunction esc(s){return String(s)};return {fourthChoice,report:movementReport}')()
-const adaptiveCycle=testConfig(defaults)
+const adaptiveCycle=testConfig(pressing)
 const [partial,vol,strong]=movements(adaptiveCycle)
 const cycle=adaptiveCycle
 cycle.tests[1][partial.key].max=2
@@ -375,12 +379,13 @@ console.log('Mixed adaptive choices, recovery gates, review graph and export pas
   assert.equal(paused.s,0)
   assert.equal(a.carryAccessories(s)['triceps-'+i][1],2)
  }
- assert(!a.accessoryRows(testConfig(defaults),1).some(x=>x.slot==='biceps'))
- console.log('Accessory changes, timing, dose, joint pauses, rehab, history, rollover and Liftosaur checks passed')
+ assert(a.accessoryRows(testConfig(defaults),1).some(x=>x.slot==='biceps'))
+ assert(!a.accessoryRows(testConfig(pressing),1).some(x=>x.slot==='biceps'))
+ console.log('Accessory changes, timing, dose, joint pauses, optional arm work, history, rollover and Liftosaur checks passed')
 }
 {
  const {assessmentSignals,verdict,boxDose,fourthRule}=new Function(engine+';return {assessmentSignals,verdict,boxDose,fourthRule}')()
- const s=testConfig({...defaults,vestLimit:20,vestStep:2.5})
+ const s=testConfig({...pressing,vestLimit:20,vestStep:2.5})
  const [,v,h]=movements(s)
  for(const t of [v,h]){
   const totals=[0,0,0]
@@ -435,7 +440,7 @@ console.log('Mixed adaptive choices, recovery gates, review graph and export pas
  launch(future,13)
  assert.equal(fourthRule(future,t).action,'Hold')
  assert.equal(dose(adaptive(future,13)[0].list[0]),dose(adaptive(future,15)[0].list[0]))
- const a=testConfig(defaults)
+ const a=testConfig(pressing)
  const triceps=w=>adaptive(a,w)[0].list.find(x=>x.slot==='triceps')
  const first=triceps(1)
  const entry={...good,aux:true,actual:'15, 15',actualLoad:'10',lastRir:'3',loadStep:'1.25',snapshot:first}
@@ -453,7 +458,7 @@ console.log('Mixed adaptive choices, recovery gates, review graph and export pas
 }
 {
  const api=new Function(engine+';return {modelSpec,fitModel,carryModels,trainingPoints,plan}')()
- const s=testConfig({...defaults,vestLimit:20,vestStep:2.5},10)
+ const s=testConfig({...pressing,vestLimit:20,vestStep:2.5},10)
  const [primary,vol,str]=movements(s)
  const spec=api.modelSpec(s,vol,s.tests[1][vol.key])
  const pick=(w,i=1,src=s)=>api.plan(src,w)[i].list[0]
@@ -516,7 +521,7 @@ console.log('Mixed adaptive choices, recovery gates, review graph and export pas
 {
  const web=name=>require('fs').readFileSync('web/'+name+'.js','utf8')
  const ui=new Function(engine+'\n'+web('review').slice(web('review').indexOf('function modelCards'))+'\n'+web('app').slice(web('app').indexOf('function calibrationFields'))+'\nfunction esc(s){return String(s)} function opt(k,v){return "<option>"+v+"</option>"} return {modelCards,calibrationFields}')()
- const s=testConfig({...defaults,vestLimit:20},10)
+ const s=testConfig({...pressing,vestLimit:20},10)
  assert.match(ui.modelCards(s,1),/Performance model/)
  assert.match(ui.modelCards(s,1),/Advice only/)
  assert.match(ui.calibrationFields({},adaptive(s,1)[0].list[0]),/Actual head target/)
@@ -558,7 +563,7 @@ console.log('Mixed adaptive choices, recovery gates, review graph and export pas
  assert(err/400<.85)
  console.log('400 simulated histories, mean absolute rate error', (err/400).toFixed(2),'kg/rep. Small steps',depth.rate,'cm/rep and',synthetic(1.25,2.5,halves,7,'box').rate,'kg/rep')
  for(const [i,max,vest,expected] of [[1,7,0,0],[1,8,0,0],[2,5,0,0],[2,4,10,7.5]]){
-  const s=testConfig({...defaults,vestLimit:20})
+  const s=testConfig({...pressing,vestLimit:20})
   const t=movements(s)[i],a=s.tests[1][t.key]={max,vest}
   const key=modelSpec(s,t,a).key
   s.modelSettings={[key]:{enabled:true}}
@@ -568,7 +573,7 @@ console.log('Mixed adaptive choices, recovery gates, review graph and export pas
   assert.equal(x.rir,2)
   assert(x.r<=max+(vest-expected)/2.5-2)
  }
- const s=testConfig(defaults,10),[wall,v]=movements(s)
+ const s=testConfig(pressing,10),[wall,v]=movements(s)
  s.modelSettings={'wall-floor':{enabled:true},'wall-volume':{limit:10,enabled:true}}
  const old=plan(s,1)[0].list[0]
  s.logs[old.id]={...good,standardSet:'on',actual:'8',firstRir:'2',modelValue:12,workoutDate:'2026-01-02',snapshot:old}
@@ -577,7 +582,7 @@ console.log('Mixed adaptive choices, recovery gates, review graph and export pas
  assert.equal(plan(s,1)[1].list[0].s,0)
  assert.equal(carryModels(s).modelSettings['wall-volume'].limit,10)
  assert(!liftScript(s,[1,2,3,4]).script.includes('DeficitWallHSPU'))
- const a=testConfig(defaults)
+ const a=testConfig(pressing)
  const triceps=w=>plan(a,w)[0].list.find(x=>x.slot==='triceps')
  const x=triceps(1)
  a.logs[x.auxId]={...good,joints:'',aux:true,snapshot:x,actual:'15,15',actualLoad:'10',lastRir:'3'}
@@ -593,7 +598,7 @@ console.log('Mixed adaptive choices, recovery gates, review graph and export pas
 {
  const src=require('fs').readFileSync('web/app.js','utf8')
  const fields=new Function('state',engine+'\n'+src.slice(src.indexOf('function extraFields'))+'\nfunction localDate(){return "2026-12-15"} function esc(s){return String(s)} function opt(){return ""} return extraFields')({logs:{}})
- const [w,b]=adaptive(testConfig(defaults,8),1).map(d=>d.list[0])
+ const [w,b]=adaptive(testConfig(pressing,8),1).map(d=>d.list[0])
  assert.match(fields({},b),/name="actualLoad"[^>]+value="0"/)
  assert.match(fields({},w),/name="modelValue"[^>]+value="12"/)
  assert.match(fields({date:'2026-12-03',actualLoad:2.5},b),/name="workoutDate"[^>]+value="2026-12-03"/)
@@ -604,7 +609,7 @@ console.log('Mixed adaptive choices, recovery gates, review graph and export pas
 }
 {
  const api=new Function(engine+'\n'+syncSource+'\nconst esc=String;return {boxTrial,boxField,boxDose,plan,fitModel,modelSpec,trainingPoints,testPoint,reviewEvidence}')()
- const s=testConfig({...defaults,vestLimit:20,vestStep:2.5},9)
+ const s=testConfig({...pressing,vestLimit:20,vestStep:2.5},9)
  const t=movements(s)[1],a=s.tests[1][t.key]
  a.vest=0
  s.tests[5]={}
@@ -662,7 +667,7 @@ console.log('Mixed adaptive choices, recovery gates, review graph and export pas
  console.log('Week 8 vest unlock, saved stage, safety gates, modified setups, optional retests and uncertainty passed')
 }
 {
- const s=testConfig({...defaults,vestLimit:20,vestStep:2.5},7)
+ const s=testConfig({...pressing,vestLimit:20,vestStep:2.5},7)
  const t=movements(s)[1],a=s.tests[1][t.key]
  a.vest=0
  const ui={form:{},dialog:{close(){}},skip:{}}
@@ -728,7 +733,7 @@ console.log('Mixed adaptive choices, recovery gates, review graph and export pas
 {
  const api=new Function(engine+'\n'+workouts+'\nreturn {reviewEvidence,fourthChoice,sessionWeek}')()
  for(const end of [4,8,12,16]){
-  const s=testConfig({...defaults},9),t=movements(s)[1]
+  const s=testConfig({...pressing},9),t=movements(s)[1]
   const log=(n,data={})=>s.logs[n+'-'+t.tracks[0]]={...good,actual:'8,8,8,8',standardSet:'on',actualLoad:'0',snapshot:{n:t.name,s:4,r:8,modification:n===end?'deload':null},...data}
   log(end-2);log(end-1)
   const review=()=>api.reviewEvidence(s,t,end+1)
@@ -760,7 +765,7 @@ console.log('Mixed adaptive choices, recovery gates, review graph and export pas
 }
 {
  const api=new Function(engine+'\n'+syncSource+'\n'+require('fs').readFileSync('web/coach.js','utf8')+'\nconst esc=String;return {boxField,boxTrial,boxStageLabel,updateReviewVests}')()
- const s=testConfig({...defaults,vestLimit:20,vestStep:2.5},9)
+ const s=testConfig({...pressing,vestLimit:20,vestStep:2.5},9)
  const items=movements(s),[wall,t,deep]=items,a=s.tests[1][t.key]
  for(const w of [2,3])s.logs[w+'-1-0']={...good,actual:'8,8,8,8',standardSet:'on',actualLoad:'0',snapshot:{s:4,r:8}}
  s.benchmarks={'4-0':{change:true}}

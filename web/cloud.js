@@ -85,7 +85,7 @@ function parseBackup(text){
   for(const key of ['tests','reviews']){
    if(a[key]!==undefined&&(!record(a[key])||!Object.values(a[key]).every(row=>record(row)&&Object.values(row).every(record))))invalid()
   }
-  try{sessionWeek(structuredClone(a),a.week)}catch{invalid()}
+  try{sessionWeek(normalizeState(structuredClone(a)),a.week)}catch{invalid()}
  }
  check(doc.active)
  for(const entry of doc.saved){

@@ -8,12 +8,12 @@ export const api = new Function('window','document',code+`
 let state
 const localDate=()=>'2026-12-24', read=(k,fallback)=>fallback, esc=String
 return {
- accessorySlots,returnNames,elbowDoses,sportPulls,trackOpen,liftScript,feedbackRecord,
+ accessorySlots,normalizeTraining,trackOpen,liftScript,feedbackRecord,
  trainingDayNumber,verdictLabel,blockStats,highSymptoms,sessionMinutes,loadOn,boxDescription,
  syncRows,datedExport,changedPrescriptions,carryRecovery,benchmarkRecord,testPoint,testVisit,
  reviewComparison,measureValue,measuredIssue,testEvidenceIssue,referenceSetup,equipmentIssue,recoveryGroup,
  measurementFields,movementKind,skillSignature,evidenceIssue,proofFor,effortReplay,interruptionReview,
- measuredSetsIssue,historyFor,testDensity,testDays,symptomObservation,elbowStatus,elbowMorning,
+ measuredSetsIssue,historyFor,testDensity,testDays,symptomObservation,missingPull,
  bodyAt,vestAllowed,pullAllowed,dipAllowed,fitModel,reserveDrop,observationReason,
  goals,defaults,testsFor,boxDay,isWeightedPull,bench,movements,
  sessionWeek,basePlan,plan,trackItems,trackResult,morningResult,decision,
@@ -30,7 +30,7 @@ export const levels=Object.entries(goals).flatMap(([side,options])=>Object.entri
 export const cfg=(id,n,days=3)=>Object.hasOwn(goals.push,id)?
     {push:id,p:n,pull:'none',q:1,days}:{push:'none',p:1,pull:id,q:n,days}
 export function fixture(opts={}, values={}){
- const c={...defaults,kg:90,increment:2.5,stationKg:220,dipLimit:200,dipSetup:'Parallel 50 cm',vestLimit:15,rehab:false,...opts}
+ const c={...defaults,kg:90,increment:2.5,stationKg:220,dipLimit:200,dipSetup:'Parallel 50 cm',vestLimit:15,...opts}
  const s={c,evidenceVersion:2,week:1,logs:{},checks:{},tests:{1:{}},reviews:{},modelSettings:{},v:1}
  for(const t of testsFor(c)){
    let max=t.seconds?10:6

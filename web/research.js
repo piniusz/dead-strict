@@ -15,7 +15,7 @@ globalThis.studies=(()=>{
   return write(key(),out)
  }
  function locked(s){
-  return !!(returnStatus(s,'push').mode||elbowHold(s)==='all'||s.c.push==='none'||Object.values(s.logs||{}).some(a=>!a.joints&&recoveryGroup(a.snapshot?.n||'')==='push'))
+  return !!(returnStatus(s,'push').mode||s.c.push==='none'||Object.values(s.logs||{}).some(a=>!a.joints&&recoveryGroup(a.snapshot?.n||'')==='push'))
  }
  function link(){
   const place=$('#deeper')

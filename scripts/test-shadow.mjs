@@ -45,11 +45,13 @@ kept(run(plan,{options:[{...bottom,equipmentConfirmed:false}]}),/equipment/)
 kept(run(plan,{nextWeek:10}))
 kept(run(plan,{date:'2026-02-01'}))
 kept(run({c:{kg:100},logs:{}}))
-for (const patch of [{fixedSchedule:false},{rehab:true},{protected:true},{elbowHold:true},{morningPending:true},
+for (const patch of [{fixedSchedule:false},{protected:true},{morningPending:true},
   {recovered:false},{symptomsClear:false},{paused:true},{returning:true},{overBudget:true},
-  {returnToPull:true},{worse:true},{discomfort:1},{exposureOK:false},{cramming:true},{deload:true}]) {
+  {worse:true},{discomfort:1},{exposureOK:false},{cramming:true},{deload:true}]) {
   kept(run(plan,{safety:{...review.safety,...patch}}),/Safety/)
 }
+const oldFlags={rehab:true,elbowHold:true,returnToPull:true}
+assert.equal(run(plan,{safety:{...review.safety,...oldFlags}}).status,result.status)
 for (const patch of [{active:true},{exitReviewed:false},{cooldownBlocks:1}]) {
   kept(run(plan,{trial:{...review.trial,...patch}}),/trial/)
 }
@@ -206,7 +208,7 @@ pulls.learning.weeks={5:{returnToPull:true}}
 kept(run(pulls,{options}))
 const imminent=structuredClone(pulls)
 imminent.learning.weeks={10:{returnToPull:true}}
-kept(run(imminent,{options}),/Protected/)
+assert.equal(run(imminent,{options}).status,weighted.status,run(imminent,{options}).reason)
 const incomplete=fixture()
 delete incomplete.learning.jointCaps.wrist
 kept(run(incomplete),/joint exposure/)

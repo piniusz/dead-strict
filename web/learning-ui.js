@@ -7,8 +7,8 @@ window.exerciseIdForProgress=resolveExerciseId
 if(document.body.dataset.screen==='progress')paintScreen()
 
 // Bind the same classic engine rules as the offline analysis adapter.
-const rules={observationReason,strain,reserveDrop,recovery,blockStart,bodyAt,inReturn,
-  elbowHold,benchmarkCapacity,recoveryGroup,returnStatus,needsReentry,needsPullBridge,
+const rules={observationReason,strain,reserveDrop,recovery,blockStart,bodyAt,
+  benchmarkCapacity,recoveryGroup,returnStatus,needsReentry,
   movements,bench,weakSafety,pullAllowed,vestAllowed,wallCeiling}
 
 function openReview(answers={}) {

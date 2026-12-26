@@ -88,11 +88,12 @@ own RIR and morning check independent of it.
 - For a heavier box test, record the load, including 0 for bodyweight, and at least three top-of-range sets on two qualifying weeks. An enabled model can make a small initial calibration trial if the baseline is above range. The two days share one automatic increase allowance per block. A reviewed setup change also uses the allowance. Adjustable vests have an absolute limit. Fixed mode uses the tested vest and disables automatic vest changes.
 - Keep repeatable foot position, hand spacing, support and bottom target notes in Goal settings. A changed setup makes previous observations less useful. Leave setup confirmation empty when support differs.
 
-## Return to pulling
+## Pulling and recovery
 
-- Recovery offers a prescribed routine, cable work, assisted rings, assisted bar and bodyweight stages. Use only a stage within your care plan. Going forward is a deliberate decision. Stage changes start in an open week and preserve existing logs.
+- Pulling follows the selected goal and level. A saved cycle without a pulling result offers **Add pulling baseline** in Train. That result applies from the active week, preserving completed sets, other test results and the cycle schedule.
+- Legacy exercise IDs are translated by movement when saved plans are opened. Former protocol entries stay in the backup as read-only history. They cannot count toward ordinary targets.
 - The planner pauses related work on new unusual symptoms, discomfort of 5/10 or more, or a worse morning. This threshold is a conservative software choice. It does not establish a safe pain level. Stop provocative training and seek an individual assessment if symptoms persist or worsen.
-- After a symptom pause, record a cleared assisted return, then a second comfortable day with recovery confirmed. Deliberately release the hold in Recovery. Weighted pulling requires additional unloaded re-entry work before weight returns. Extra arm work stays on hold during that process.
+- On pulling days the athlete controls when to resume regular work through **Recovery**. No staged pulling exercises or automatic unloaded sessions follow the decision. For pressing, the existing assisted practice and next-morning checks still apply.
 - Confirm a combined working limit for the installed station. Enter 0 while unknown. A 100 kg athlete adding 75 kg requires 175 kg combined mass. A nominal rating alone cannot confirm a particular installation.
 - Use one recent 5–8 rep benchmark for the exact grip. A ring estimate cannot prove an overhand bar goal. The optional single preparation replaces a regular pulling retest in an eligible block. Record actual reps and load and confirm each setup. A strict single has a separate history and never replaces your working baseline.
 
@@ -117,7 +118,7 @@ node tests/step-up.mjs
 node tests/effort.mjs
 node tests/ui-progress.cjs
 node tests/ui-mobile.cjs
-node scripts/test-elbow.cjs
+node scripts/test-pulling.mjs
 node scripts/test-lab.mjs
 node scripts/test-memory.cjs
 node scripts/test-study.mjs

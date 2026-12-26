@@ -1,5 +1,5 @@
 function feedbackRecord(x,fields,old={},resume=x.paused||old.resumed){
- const a={...fields,aux:!!x.auxId,loggedAt:old.loggedAt||new Date().toISOString(),updatedAt:new Date().toISOString(),easy:x.light||old.easy,resumed:resume,snapshot:old.snapshot||{focus:x.focus,testKey:x.testKey,boxSetup:x.boxSetup,rehab:x.rehab,step:x.step,returning:x.returning||resume,handHeight:x.handHeight,grip:x.grip,stage:x.stage,loadKg:x.loadKg,model:x.model,modification:x.modification,modified:!!(x.modification||x.light||resume),basis:x.basis||'',n:x.n,s:resume?1:x.s,r:resume?'easy set':x.r,rir:x.rir,note:resume?'Assisted return':x.note}}
+ const a={...fields,aux:!!x.auxId,loggedAt:old.loggedAt||new Date().toISOString(),updatedAt:new Date().toISOString(),easy:x.light||old.easy,resumed:resume,snapshot:old.snapshot||{focus:x.focus,testKey:x.testKey,boxSetup:x.boxSetup,returning:x.returning||resume,handHeight:x.handHeight,grip:x.grip,stage:x.stage,loadKg:x.loadKg,model:x.model,modification:x.modification,modified:!!(x.modification||x.light||resume),basis:x.basis||'',n:x.n,s:resume?1:x.s,r:resume?'easy set':x.r,rir:x.rir,note:resume?'Assisted return':x.note}}
  if(x.reference&&!old.snapshot)a.snapshot.reference={...x.reference}
  if(old.sets&&!a.sets)a.sets=structuredClone(old.sets)
  if(old.importPending||old.needsReview||old.reviewedImport){
@@ -56,18 +56,18 @@ const loggingStages={
  one:['one-arm-pull-up','two-arm','assisted','full']
 }
 function exerciseIdentity(s,id,x){
- if(!x?.n||x.rehab||x.returning||x.paused||x.returnOnly||returnNames.includes(x.n)||
-    ['bridge','return'].includes(x.modification)||/^(Band wrist curl|Wrist flexion hold|Assisted band lowering)$/.test(x.n))return
+ if(!x?.n||x.rehab||x.returning||x.paused||x.returnOnly||
+    ['bridge','return'].includes(x.modification))return
  const [week,day]=id.split('-').map(Number),c=s.c
  const accessory=accessoryIndex.get(x.n)?.slot
+ // Never stamp an unidentified historical exercise with today's goal.
+ if(!accessory&&!x.testKey&&!x.key&&!supportDose(x.n)&&!testsFor(c).some(t=>t.name===x.n))return
  const pull=classify(x.n)[0]==='Pull'||(c.push==='none'&&accessory==='delts')
  const goal=pull?c.pull:c.push,stages=loggingStages[goal]
- const level=pull?(s.pullStart&&s.pullStart<=week?3:c.q):c.p
- const context=s.learning?.weeks?.[week]
- if(elbowHold(s)==='all'||!stages?.[level]||pull&&(inReturn(s,week)||elbowHold(s)||context?.rehab||context?.returnToPull))return
+ const level=pull?c.q:c.p
+ if(!stages?.[level])return
  const group=recoveryGroup(x.n)
- if(group&&(returnStatus(s,group,week*10+day).mode||needsReentry(s,week,day,group)||
-    group==='pull'&&needsPullBridge(s,week,day)))return
+ if(group&&(returnStatus(s,group,week*10+day).mode||needsReentry(s,week,day,group)))return
  const slot=(slotId,slotPurpose)=>({goalId:stages[0],stageId:stages[level],slotId,slotPurpose})
  if(accessory)return slot(accessory+'-'+day,'accessory')
  if(x.n==='Box HSPU'||x.n==='Deficit wall HSPU'){
@@ -209,7 +209,6 @@ function liftDialog(){
  $('#copyLift').disabled=$('#fileLift').disabled=!result.script
  $('#liftSummary').innerHTML=legend+(mode==='active'?changedPrescriptions(state.links?.[first]?.source,result.script):'')+(weeks.length>1||weeks.some(n=>previewing(state,n))?'<p class="caution">Projected targets assume clean sessions and normal recovery. Check the live day card before training. Sync again after changes.</p>':'')+
  (result.script?'<p>'+esc(label(state.c))+' · '+result.total+' exercise entries</p>':'<p>No prescribed sets to export here. Check your selected weeks and training settings.</p>')+
- (state.c.rehab&&state.c.pull!=='none'?'<p>Rehab remains separate. Only explicitly prescribed exercise sets are included.</p>':'')+
  (result.skipped.length?'<p>Days without sets omitted · '+result.skipped.join(', ')+'</p>':'')
  $('#aliases').innerHTML=result.aliases.length?'<h3>Exercise labels</h3><p>Use the exact movement in each note. These built-in entries serve as tracking equivalents.</p>'+result.aliases.map(n=>'<p>'+esc(n)+'</p>').join(''):''
  $('#dialog').scrollTop=0

@@ -187,8 +187,9 @@ for(const mode of ['manual','track']){
     if(legacy.snapshot)assert.deepEqual(history.logs[id].snapshot,legacy.snapshot)
   }
   const returning=recordDay(fixture({pull:'chin',rehab:true,returnStep:1}),1,0,mode)
-  const rehab=Object.values(returning.logs).find(a=>a.snapshot.rehab)
-  assert.ok(rehab&&!rehab.snapshot.slotId)
+  const chin=Object.values(returning.logs).find(a=>a.snapshot.n==='Strict chin-up')
+  assert.equal(chin.snapshot.slotId,'pull-volume')
+  assert.ok(Object.values(returning.logs).every(a=>!a.snapshot.rehab))
   assert.deepEqual(identity(returning.logs[id].snapshot),slots.wall)
 }
 for(const entry of catalog.filter(e=>e.returnOnly||e.pattern==='rehab')){

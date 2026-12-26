@@ -10,15 +10,13 @@ log keys and prescriptions remain unchanged.
 Run `node scripts/test-catalog.mjs` from the repository root with Node 24.
 The test exercises the real plan generators with synthetic inputs. It checks
 the goal and stage grid, old templates, current plans, substitutions, practice,
-benchmarks, the elbow protocol and transitions in both directions between
-historical and current views. Generated pairs are examples of the engine's
-output, not a finite list of all possible numeric loads or user text.
+benchmarks and read-only identifiers for historical exports. Generated pairs
+illustrate the engine’s output. Numeric loads and user text vary.
 
 ### Contract
 
 - **ID = movement, plus a stage only when the stage changes the joint
   profile.** Never assign a new ID for a load level, role or program context.
-  The deliberate exception is the return-to-pulling barrier below.
 - The 54 Phase 1 IDs are frozen. Never recycle them. Preserve previous names in each entry's frozen
   `aliases` array. Labels must be unique across names and aliases.
 - Import `catalog`, `resolveExerciseId` and `resolveExercise` from
@@ -41,12 +39,9 @@ output, not a finite list of all possible numeric loads or user text.
   singles. Pike, depth-based wall presses and full ROM form the wall chain.
   Unweighted and weighted variations of the same movement share a stage.
   `chain(family)` lists ordinary entries in stage order.
-  `chain('pull-up', { returnOnly: true })` lists only the return stages.
-- **Return barrier.** All five return drills have dedicated IDs, family
-  `pull-up` and `returnOnly: true`, with stages 0–4 matching the engine.
-  Even Bodyweight pull-up in this protocol stays separate from Strict
-  pull-up. Never pool return observations with healthy pulling. Other
-  assisted re-entry or rehab context still requires the log flags.
+- Historical exports use dedicated, read-only IDs for retired pulling
+  drills. Earlier observations stay separate from ordinary pull-ups,
+  even where both used bodyweight. None of these IDs generates a session.
 - Role is a default only. Two-arm pull-ups can be support work even though
   the catalog default is main. Classify performed work from its original
   context. Box volume and strength share an ID and vest axis. Preserve the
@@ -174,10 +169,9 @@ the app, keeping private backups and report output out of source control.
   measured. Mixed or missing kg are flagged and omitted from load sums.
   Caps are shared across patterns. No caps are invented. Never treat these
   proxies as safe loads.
-- Raw work and symptom costs survive every exclusion. Return-only IDs,
-  protected returns, elbow holds and rehab stay outside healthy comparisons.
-  The current elbow hold is a conservative fallback because the app has
-  no dated history of every hold. A pulling restriction does not exclude
+- Historical protected work stays outside healthy comparisons. Completed
+  regular work uses the context recorded with the session. Old settings
+  cannot block pulling. A pulling restriction does not exclude
   unrelated pressing. Deficit is an optional nutritional context, never
   inferred from weight loss or an HSPU deficit.
 - Optional analysis inputs live under state.learning. The settings form writes only shared preferences. Priority is an ordered list. sessionMinutes, availableDays
@@ -198,8 +192,8 @@ the app, keeping private backups and report output out of source control.
 }
 ```
 
-These are fictional inputs. Weekly fields also accept rehab, returnToPull
-and setupChange. Store the assigned baseline through deload weeks. A change
+These are fictional inputs. Weekly fields accept setupChange. Historical
+records can also mark past sessions with rehab or returnToPull. Store the assigned baseline through deload weeks. A change
 requires adjacent known assignments, allowing a single omitted scheduled
 deload between loading weeks. The changed week has age zero.
 Missing assignments leave change direction and age unknown. Previous
@@ -215,11 +209,8 @@ choices with no logged or supplied pattern remain unassigned.
   assignment it is null. A gap is unaccounted work, never evidence of a
   successful dose. An explicit skip names a session. Its set count stays
   unknown because the saved choice does not specify a quantity.
-- Weekly context survives without exercise logs. A return stage, pulling
-  rehab placeholder, pulling hold, override, post-pause re-entry or bridge
-  protects the pulling patterns for that block. Use the engine's recovery
-  status immediately before the session. A pulling restriction alone does
-  not protect pressing. The unloaded placeholder contributes zero sets,
+- Only recorded work can establish protected history. Old exercise labels
+  remain readable. A former zero-set placeholder contributes zero sets,
   exposures and joint load even with stray reps. Retain any reported
   symptoms. A symptom-free placeholder needs no morning check.
 - Compare stage and setup within the scheduled track (fallback day and
@@ -807,9 +798,9 @@ confidence interval. No regular spread is assigned to the variation.
 
 This is an advisory interface. The caller must supply current upstream
 clearance, readiness, joint, schedule, equipment and weekly exposure checks
-and explicit protected and rehab states. Fail closed without authorization.
+and the protected work status. Fail closed without authorization.
 The estimator cannot independently inspect an athlete or grant clearance.
-Existing pauses, return holds, elbow protocol, pending recovery and equipment
+Existing pauses, pending recovery and equipment
 limits prevail. Recheck safety at set one. Every suggestion requires approval
 and next-morning follow-up. No set or correction is applied automatically.
 

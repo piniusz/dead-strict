@@ -35,6 +35,7 @@ const buildClient = new Function('localStorage', 'fetch', `
   function controls() {}
   function render() {}
   function toast() {}
+  ${source('engine')}
   ${localFunctions}
   ${cloudFunctions}
   function schedule() {}

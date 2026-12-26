@@ -161,7 +161,7 @@ function request(review,option,item,current,primary,evidence) {
 export function shadowSwap(layer,plan,review) {
   const s=review?.safety
   if (!calibrationCleared(s) || s.recovered!==true || s.symptomsClear!==true ||
-      s.fixedSchedule!==true || s.overBudget!==false || s.returnToPull || s.pendingMorning || s.pause || s.recovery || s.fatigue)
+      s.fixedSchedule!==true || s.overBudget!==false || s.pendingMorning || s.pause || s.recovery || s.fatigue)
     return keep('Safety or recovery clearance is missing.')
   if (!plan?.logs || !Array.isArray(review.options)) return keep('Review a single plan and confirmed options.')
   const periods=layer.outcomeLedger(plan).slice(-2)
@@ -169,7 +169,7 @@ export function shadowSwap(layer,plan,review) {
   if (!p) return keep('No completed training blocks.')
   for (let week=p.start-4;week<=p.end+4;week++) {
     const context=plan.learning?.weeks?.[week]
-    if (context?.rehab || context?.returnToPull) return keep('Protected return or rehab week.')
+    if (week<=p.end && (context?.rehab || context?.returnToPull)) return keep('Prior training differs from the current setup.')
     if (context?.setupChange || context?.deficit) return keep('Review setup or recovery context.')
   }
   if (periods.some(veto)) return keep('Resolve symptoms, recovery or the weekly budget first.')

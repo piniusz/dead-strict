@@ -15,7 +15,7 @@ for(const p of [2,3])for(const w of [4,8,12,16]){
  planState.logs['1-0-0']={snapshot:{n:'Cable lateral raise'},joints:'ok',aux:true}
  assert.equal(trackSignature(trackItems(planState,w,0)),trackSignature(before))
 }
-const s=fixture({returnStep:0,rings:false},4)
+const s=fixture({pull:'none',rings:false},4)
 const day={cards:trackItems(s,1,0),date:'2026-03-02',w:1,i:0}
 assert.equal(day.cards.length,3)
 for(const c of day.cards){

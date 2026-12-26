@@ -116,7 +116,7 @@ function trackFeedback(c,date){
   else delete a.stopReason
  }
  if(f.slow&&f.cleanFirst&&x.model)a.cleanFirst='on'
- if(x.rehab||x.returning)a.supportUsed=f.note||''
+ if(x.returning)a.supportUsed=f.note||''
  if(f.pain){
   a.stopReason='Pain'
   a.side=f.side||'Unspecified';a.discomfort=f.painScore
@@ -413,7 +413,7 @@ function screenToggle(on){
 function drawTrack(){
  if(typeof workoutUI!=='undefined')return workoutUI.draw()
  const el=$('#track'),d=live,scroll=el.scrollTop
- el.innerHTML='<div class="trackWrap"><div class="tbar">'+trackBtn('back','‹ Train')+'<b>Track · W'+d.w+' / '+('Day '+(d.i+1))+'</b>'+screenToggle(d.wake)+trackBtn('discard','Cancel','', 'Cancel workout')+'<select id="jumpLift" aria-label="Jump to exercise"><option value="">Jump to exercise…</option>'+d.cards.map((c,i)=>'<option value="'+i+'">'+(i+1)+' · '+esc(c.x.n)+' ('+c.rows.filter(r=>r.done).length+'/'+c.rows.length+')</option>').join('')+'<option value="finish">Finish workout</option></select></div><details class="sessionDate"><summary>'+esc(d.date)+' · Edit session date</summary><label>Workout date<input id="trackDate" required type="date" max="'+localDate()+'" value="'+esc(d.date)+'"></label><small>Saved on this device</small></details>'+(d.elbowCheck?'<section class="brief"><b>Elbow · No pulls or curls</b><p>Follow your clinician’s plan. Stop for elbow or shoulder pain. If worse tomorrow, skip and seek advice.</p><details><summary>Optional unloaded check</summary>Relax your hand, arm at your side. Bend and straighten slowly 3 times within a pain-free range.</details></section>':'')+'<p id="trackError" role="alert"></p>'+d.cards.map(trackCard).join('')+'<button class="primary wide" data-do="finish">Finish &amp; save workout</button><small>Only checked work will be saved. Partial exercises are marked incomplete. Check your joints tomorrow.</small></div><div id="restPill" hidden></div>'
+ el.innerHTML='<div class="trackWrap"><div class="tbar">'+trackBtn('back','‹ Train')+'<b>Track · W'+d.w+' / '+('Day '+(d.i+1))+'</b>'+screenToggle(d.wake)+trackBtn('discard','Cancel','', 'Cancel workout')+'<select id="jumpLift" aria-label="Jump to exercise"><option value="">Jump to exercise…</option>'+d.cards.map((c,i)=>'<option value="'+i+'">'+(i+1)+' · '+esc(c.x.n)+' ('+c.rows.filter(r=>r.done).length+'/'+c.rows.length+')</option>').join('')+'<option value="finish">Finish workout</option></select></div><details class="sessionDate"><summary>'+esc(d.date)+' · Edit session date</summary><label>Workout date<input id="trackDate" required type="date" max="'+localDate()+'" value="'+esc(d.date)+'"></label><small>Saved on this device</small></details>'+'<p id="trackError" role="alert"></p>'+d.cards.map(trackCard).join('')+'<button class="primary wide" data-do="finish">Finish &amp; save workout</button><small>Only checked work will be saved. Partial exercises are marked incomplete. Check your joints tomorrow.</small></div><div id="restPill" hidden></div>'
  $('#jumpLift').onchange=e=>{
   const value=e.target.value
   if(!value)return
@@ -655,8 +655,49 @@ function recoverDraft(d){
  }
  $('#discardSets').onclick=()=>{if(confirm('Discard this unfinished workout?'))clear()}
 }
+// Only carry entered sets across an update if their signed targets still
+// match. Never turn a retired movement into an ordinary pulling log.
+function updatedWorkout(draft,old,s,cards,signature){
+ if(!old?.c?.rehab&&!old?.elbow)return
+ if(!Array.isArray(draft.cards)||draft.labCardId)return
+ const translate=old.c.rehab&&old.c.pull!=='none'?previousSlotIds(s,+old.pullStart):id=>id
+ const remaining=[...cards],kept=[],positions=[]
+ let signed
+ try{signed=JSON.parse(draft.signature)}catch{return}
+ if(!Array.isArray(signed)||signed.length!==draft.cards.length)return
+ for(const [i,card] of draft.cards.entries()){
+  if(!card.id||card.b||!Array.isArray(signed[i])||signed[i][0]!==card.id)return
+  const untouched=!Object.keys(card.f).length&&card.rows.length===card.x.s&&card.rows.every(r=>
+   !r.done&&r.rir==null&&r.reps===card.target&&r.value===(implementLoad(card.x)&&!card.val?'':card.val)&&
+   JSON.stringify(r.setup||{})===JSON.stringify(card.x.reference||{}))
+  if(card.x.rehab){
+   if(!untouched||draft.hold?.i===i||draft.pair?.includes(i))return
+   continue
+  }
+  const id=translate(card.id),j=remaining.findIndex(c=>c.id===id&&!c.b)
+  if(!id||j<0)return
+  const [now]=remaining.splice(j,1)
+  const prior=[id,...signed[i].slice(1)]
+  if(now.x.slot==='triceps'&&prior[4]===now.x.note+' · Only if comfortable. Skip for any elbow or shoulder symptoms.')prior[4]=now.x.note
+  positions[i]=kept.length
+  if(trackSignature([now])===JSON.stringify([prior]))kept.push({...card,id,x:now.x})
+  else if(untouched&&now.x.n===card.x.n&&now.x.slot==='triceps')kept.push(now)
+  else return
+ }
+ if(remaining.some(c=>c.b))return
+ const copy={...draft,signature,cards:[...kept,...remaining]}
+ const shift=p=>p&&positions[p.i]!=null?{...p,i:positions[p.i]}:null
+ for(const key of ['focus','hold','lastSet','rest'])if(copy[key])copy[key]=shift(copy[key])
+ if(copy.pair)copy.pair=copy.pair.map(i=>positions[i])
+ if(copy.lastRound){
+  const {sets,priorRest,priorLast}=copy.lastRound
+  copy.lastRound={sets:sets.map(shift),priorRest:shift(priorRest),priorLast:shift(priorLast)}
+ }
+ delete copy.elbowCheck
+ return copy
+}
 function startTrack(w,i,restore=false){
- const draft=read(liveKey,null)
+ let draft=read(liveKey,null)
  const guarded=typeof sessionStore!=='undefined'
  if(guarded&&sessionStore.conflicts().length)return sessionStore.resolve()
  if(guarded&&draft&&!sessionStore.current(state,draft))return recoverDraft(draft)
@@ -669,6 +710,9 @@ function startTrack(w,i,restore=false){
   return
  }
  const cards=trackItems(state,w,i),signature=trackSignature(cards)
+ if(guarded&&draft?.v===1&&draft.signature!==signature){
+  draft=updatedWorkout(draft,read('active',null),state,cards,signature)||draft
+ }
  if(draft&&((draft.v??1)!==1||draft.signature!==signature))return recoverDraft(draft)
  if(guarded&&!draft&&!restore&&testVisitWarning(state,w,i,cards))return
  if(!cards.length)return
@@ -679,7 +723,6 @@ function startTrack(w,i,restore=false){
  if(draft?.hold)live.hold.interrupted=true
  if(draft?.closedAt&&Date.now()-draft.closedAt>5*60000||draft?.hiddenAt&&Date.now()-draft.hiddenAt>5*60000)live.interrupted=true
  delete live.closedAt;delete live.hiddenAt
- live.elbowCheck=sessionWeek(state,w)[i].list.some(x=>x.rehab&&x.step===0&&!x.untested)
  const el=$('#track')
  if(!restore)enableTrackAudio()
  el.showModal()
@@ -989,7 +1032,7 @@ function recapSets(s,c,sets){
    (!c.x.reference||c.f.confirmed&&prior.log.sets?.[i]?.setup&&skillSignature(c.x.n,row.setup)===skillSignature(c.x.n,prior.log.sets[i].setup))&&
    prior.unit===unit&&prior.value!=null&&prior.value!==''&&+prior.value===row.value&&
    past.handHeight===c.x.handHeight&&past.step===c.x.step&&past.modification===c.x.modification&&
-   prior.log.form==='yes'&&!prior.log.supportUsed&&!c.x.rehab&&
+   prior.log.form==='yes'&&!prior.log.supportUsed&&
    (!(c.x.model||c.x.n==='Box HSPU')||prior.log.standardSet==='on')
   const label=comparable?'Best this session':mixed?'Set '+(i+1):'This session'
   const result=row.reps+(c.timed?' sec':' reps')+' @ '+recapLoad(row.value,unit,c.x)

@@ -8,7 +8,7 @@ const engine = readFileSync(new URL('../web/engine.js', import.meta.url), 'utf8'
 const rules = new Function(engine + `
   return {
     observationReason, strain, reserveDrop, recovery, blockStart, bodyAt,
-    inReturn, elbowHold, benchmarkCapacity, recoveryGroup, returnStatus, needsReentry, needsPullBridge, movements, bench
+    benchmarkCapacity, recoveryGroup, returnStatus, needsReentry, movements, bench
   }
 `)()
 export function auditExport(doc) {
