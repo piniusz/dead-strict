@@ -120,6 +120,17 @@ console.log('All-set and mixed load and depth deviations, assistance, setup chan
  assert.equal(cards().adjustment.kind,'range')
  for(const w of [1,2])s.logs[w+'-0-1'].lastRir='4'
  assert(cards().stepUp)
+ const accepted=api.chooseStepUp(s,cards().id,cards().stepUp.key,'rep')
+ const attempted=logweek(accepted,3,c=>{
+  if(c.x.n!==pull.name||!c.x.originalTarget)return
+  for(const r of c.rows)r.reps=c.x.originalTarget.r
+  c.rows.at(-1).reps--
+  c.rows.at(-1).value-=2.5
+  c.f={}
+ })
+ assert.equal(api.verdict(attempted.logs[id(pull)]),'Hold')
+ assert.equal(decision(attempted,pull).action,'Repeat')
+ assert.match(decision(attempted,pull).reason,/Load below/)
  s.logs['2-0-1'].sets.at(-1).value-=2.5
  assert(!cards().stepUp)
  s.logs['2-0-1'].lastRir='1'
@@ -186,6 +197,7 @@ console.log('After a mismatched retest, the retained setup counts in the next bl
  grade(a,'Hold')
  const p=log(pull)
  p.sets.at(-1).value-=2.5
+ assert.match(api.verdictLabel({...p,stopReason:'Pain',discomfort:1,location:'Shoulder'}),/^Hold · Stopped for pain/)
  p.sets[0].reps--
  p.complete='no'
  grade(p,'Hold')

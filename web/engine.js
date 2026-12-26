@@ -154,7 +154,7 @@ function stepUpOutcome(a){
 // in the tracker, but model.next is signed (floor = 0).
 function easierSetIssue(a){
  const x=a?.snapshot
- if(!x||!x.s||a.resumed||x.returning||x.rehab)return ''
+ if(!x||!x.s||a.resumed||x.returning||x.rehab||a.stopReason==='Pain')return ''
  const depth=x.model?.kind==='depth',ref=x.reference||{}
  const target=depth?x.model.next:x.originalTarget?.kg??x.loadKg??x.model?.next??loadOn(x)
  const count=x.originalTarget?.s??x.s
@@ -207,9 +207,9 @@ function verdict(a,s,id){
  }
  if(z.technique==='no')return 'Reduce'
  const step=stepUpOutcome(a)
- // Keep genuine failed attempts and misses against the original step-up
- // target on the usual miss rules. Otherwise a back-off is a hold.
- if(a.stopReason!=='Failed'&&(!a.snapshot?.originalTarget||step)&&easierSetIssue(a))return z.recovery==='pending'?'Morning check':'Hold'
+ // Compare optional challenges to the original target too. Missing a rep
+ // at that weight is a miss. An easier counted set holds the session.
+ if(a.stopReason!=='Failed'&&easierSetIssue(a))return z.recovery==='pending'?'Morning check':'Hold'
  if(step)return z.recovery==='pending'?'Morning check':step
  if(z.performance==='no'){
   const result=missedWork(a)
@@ -468,6 +468,10 @@ function reviewEvidence(s,t,from,start=Math.max(1,from-4)){
  if(measured)records.sort(actualOrder)
  const work=records.filter(r=>!recovery(r.n))
  const proof=measured?proofFor(s,t,work):null
+ // Older plans can still prove a lighter set even without the full v2
+ // measurement record. A better retest must not override that hold.
+ const lastEasier=s.evidenceVersion!==2&&t.tracks.map(tr=>work.findLast(r=>r.tr===tr))
+  .find(r=>r?.v==='Hold'&&easierSetIssue(r.a))
  // A prescribed adjustment can count toward progression even when
  // the session cannot be compared to standard sets for model fitting.
  const reduced=({a})=>a.resumed||a.easy||a.light||a.snapshot?.light||['deload','easy','reduced'].includes(a.snapshot?.modification)
@@ -500,7 +504,7 @@ function reviewEvidence(s,t,from,start=Math.max(1,from-4)){
  }):clean
  const exposure=checked?required.every(tr=>twoTrainingWeeks(matched.filter(r=>r.tr===tr))):
   !shared||required.every(tr=>clean.some(r=>r.tr===tr))
- const good=(!proof||proof.eligible)&&exposure&&new Set(clean.map(r=>r.n)).size>=2&&last.every(r=>r.v==='Progress')&&!pending&&!failed&&!slow&&!pause
+ const good=!lastEasier&&(!proof||proof.eligible)&&exposure&&new Set(clean.map(r=>r.n)).size>=2&&last.every(r=>r.v==='Progress')&&!pending&&!failed&&!slow&&!pause
  const countWeeks=rows=>checked&&!twoTrainingWeeks(rows)?Math.min(1,rows.length):new Set(rows.map(r=>r.n)).size
  const qualifying=countWeeks(matched.filter(r=>recordedSetup(s,t,r)))
  const verified=countWeeks(matched.filter(r=>recordedSetup(s,t,r,true)))
@@ -510,10 +514,12 @@ function reviewEvidence(s,t,from,start=Math.max(1,from-4)){
   'Need two recovered weeks at least seven days apart with the prescribed '+(shared?'weight and grip on both volume and strength days.':'range, support and load.')+' Review the logs or enter a fresh test.':msg
  // A mismatched final session can hold a lift even after two clean weeks.
  // Point to that visit instead of claiming there wasn't enough training.
- const [week,day]=proof?.issueId?.split('-')||[]
+ const issue=lastEasier?easierSetIssue(lastEasier.a):proof?.reason
+ const visit=lastEasier?lastEasier.n+'-'+lastEasier.tr:proof?.issueId
+ const [week,day]=visit?.split('-')||[]
  const where=week?'W'+week+' · Day '+(+day+1)+' · ':''
- const reason=proof?.reason&&!pause&&!pending&&!failed&&!slow?where+proof.reason+'. Keep the last verified dose.':evidence
- return {pause,pending,failed,slow,good,eligible,qualifying,verified,returning:path.mode==='return',msg:reason,clean:clean.length,total:work.length,...(proof?{proof}:{})}
+ const reason=issue&&!pause&&!pending&&!failed&&!slow?where+issue+'. Keep the last verified dose.':evidence
+ return {pause,pending,failed,slow,good,eligible,qualifying,verified,returning:path.mode==='return',msg:reason,clean:clean.length,total:work.length,...(proof?{proof}:{}),...(lastEasier?{easier:true}:{})}
 }
 function estimated(t,bw){return ((t.bw||bw)+t.kg)*(1+t.max/30)}
 const reviewTolerance={reps:1,weighted:0.03}
@@ -562,9 +568,9 @@ function decision(s,t,start,fresh,mode){
  if(!base||base.skip||fresh?.skip||rule.action==='Pause')return rule
  const previous=s.reviews?.[start-4]?.[t.key]
  const prior=previous?.stage<=2?previous.stage:0
- if(s.evidenceVersion===2&&(fresh||['Advance','Build','New setup','Capacity','Transition'].includes(rule.action))){
-  const e=reviewEvidence(s,t,start),testIssue=fresh&&retestIssue(t,base,fresh)
-  if(!e.good||testIssue){
+ if(fresh||['Advance','Build','New setup','Capacity','Transition'].includes(rule.action)){
+  const e=reviewEvidence(s,t,start),testIssue=s.evidenceVersion===2&&fresh&&retestIssue(t,base,fresh)
+  if(e.easier||s.evidenceVersion===2&&!e.good||testIssue){
    // A conservative review may still use the old reference. A new measurement
    // is history, even if its effort or setup cannot yet inform the next block.
    if(!['Hold','Reduce','Condition'].includes(rule.action)){

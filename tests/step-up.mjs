@@ -179,7 +179,7 @@ function stepReview(kind,lower=false,attempt=null){
    assert.equal(verdict({...edit,joints:'worse'}),'Pause')
    assert.equal(verdict({...edit,joints:''}),'Morning check')
   }
-  assert.deepEqual(result,lower?['Repeat',4,4,15]:['Advance',5,3,20])
+  assert.deepEqual(result,lower||kind==='below load'?['Repeat',4,4,15]:['Advance',5,3,20])
  }
 }
 for(const kind of ['decline','comfortable','miss','zero','slow','base reps','planned load','below load','pain','form'])stepReview(kind)
@@ -196,7 +196,12 @@ for(const lower of [false,true]){
   if(reps[0]===5)assert.equal(control.streak,'Reduce')
   assert.deepEqual(run('rep'),control)
   assert.deepEqual(run('load'),control)
-  assert.deepEqual(run('rep',[12.5,12.5,12.5,12.5]),control)
+  // A missed rep on a lighter set also holds when a challenge was accepted.
+  const lighter=run('rep',[12.5,12.5,12.5,12.5])
+  assert.equal(lighter.verdict,'Hold')
+  assert.deepEqual(lighter.result,['Repeat',4,4,15])
+  assert.match(lighter.label,/Load below the prescribed weight/)
+  assert.deepEqual(lighter,run('keep',[12.5,12.5,12.5,12.5]))
   for(const loads of [[17.5,17.5,17.5,17.5],[15,17.5,15,15]]){
    const excluded=run('load',loads)
    assert.equal(excluded.verdict,'Hold')
