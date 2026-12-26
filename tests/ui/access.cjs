@@ -11,6 +11,7 @@ for(const [width,height] of sizes)for(const text of [16,32]){
  })
  const {doc,$,all,win,click,change,close,exec}=t
  click('[data-track="0"]')
+ click('#track [data-do=focus]')
  const view=win.visualViewport
  const root=$('#track')
  assert.equal(root.style.getPropertyValue('--work-height'),height+'px')

@@ -158,12 +158,20 @@ Liftosaur gets a snapshot of the program. It cannot apply later Dead Strict deci
 
 ## Track a workout
 
-1. Open a day in the active block and select **Start workout**. The tracker opens on the current set. Adjust the reps, seconds, load or depth to match what you did. Check the setup under the set, including assistance and range. Use **All sets** to edit any row, add sets or review earlier work.
-2. Select **Log set**. While resting, the effort prompt names the set just logged. **0** means no more clean reps. **Unsure** leaves effort unknown. Log first and last RIR when available. Choose **Options** for silent, sound or supported vibration cues. The timer remains visible.
+1. Select **Start workout** on an active day. **Quick log** shows each exercise’s next set. Enter the actual reps and load or depth, then tap **Log set** on that exercise. Switch between lifts in any order. Tap the exercise name to check technique and setup in **Focus**, or choose **All sets** to edit any row, add sets or review earlier work. Your explicit view choice stays on this device. Existing drafts keep their view. Retest visits start in Focus.
+2. Enter **RIR** separately for each set when known. **0** means no more clean reps. Leave it blank if unsure. First and last sets matter most. In Quick log, use **Edit** on the latest completed set for effort, assistance, range and setup confirmation. In Focus, the effort prompt during rest names the logged set. **Options** has silent, sound and supported vibration cues.
 3. For holds, stop when the line breaks. After an interruption, confirm the stable seconds. The elapsed time stays on the record. A real long hold can be accepted in full. An interrupted timer alone never earns training time.
 4. **Stop for pain** works before any rep, during rest and in the workout Lab. Report the joint, side, severity and any unusual symptoms. Undoing work preserves the report. A stop with zero sets adds no volume. A symptom correction requires a separate action. A current pause applies to earlier open days and related work.
 5. Choose **Finish** to save. Give a reason for partial work. Time, interruption, fatigue and an unknown reason stay distinct. You can end a visit without inventing a failed set. Mixed loads are preserved per set. Carry on with any remaining exercises when appropriate.
 6. On a later local date, mark the whole session no worse or identify the affected exercises. The latter leaves other answers pending unless you explicitly confirm them. During-session and morning symptoms have separate dates and sides. A pending benchmark needs later confirmation in its retest card or the block review.
+
+### Logging a superset
+
+In **Quick log**, tap **+ Superset**, choose exercises A and B, then **Pair exercises**. This pins one pair to the top of the current draft. It leaves the training prescription unchanged. Select **Edit pair** to switch exercises or unpair them. Timed holds and tests stay separate.
+
+- Tap **Log both** only after you’ve performed both displayed sets. You can also log A and B individually, in either order. If one side is ahead, log the outstanding sets individually until the numbers match. Extra sets remain available on the longer exercise.
+- Allow each exercise its prescribed rest before repeating it. Logging both together starts the longer timer. When logging separately the timer keeps the longer remaining interval.
+- **Undo both** reopens the most recent paired entry. **Edit → Undo this set only** reopens one side. A checkmark records the set in the workout draft. **Finish** saves the workout to history.
 
 ### If the session is interrupted
 

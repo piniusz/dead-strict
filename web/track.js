@@ -295,10 +295,10 @@ function trackBtn(action,label,active=false,title='',disabled=false){
 function trackChips(c,key,title,options){
  return '<div class="tchips"><small>'+title+'</small>'+options.map(v=>trackBtn('pick:'+key+':'+v,v,c.f[key]===v)).join('')+'</div>'
 }
-function trackStepper(c,row,key,label){
- const step=key==='value'?c.step:1
+function trackStepper(c,row,key,label,showLabel=false){
  if(key==='value')label=measuredUnit(label,row.setup)
- return '<div class="stepper">'+trackBtn('minus:'+key,'−',false,'Decrease '+label)+'<input aria-label="'+label+'" inputmode="'+(step===1?'numeric':'decimal')+'" type="number" min="0" step="any" data-field="'+key+'" value="'+row[key]+'">'+trackBtn('plus:'+key,'+',false,'Increase '+label)+'</div>'
+ const caption=label==='kg'?(implementLoad(c.x)?'Weight (kg)':'Added kg'):label==='seconds'?'Seconds':label==='reps'?'Reps':label
+ return '<div class="stepper">'+(showLabel?'<span class="stepLabel">'+esc(caption)+'</span>':'')+trackBtn('minus:'+key,'−',false,'Decrease '+label)+'<input aria-label="'+label+'" inputmode="'+(key==='reps'?'numeric':'decimal')+'" type="number" min="0" step="any" data-field="'+key+'" value="'+esc(row[key])+'">'+trackBtn('plus:'+key,'+',false,'Increase '+label)+'</div>'
 }
 function previousSets(s,c,raw=false){
  if(!c.id||c.b)return []
@@ -334,9 +334,9 @@ function labStrip(labs,card,log){
   return log?'<span>'+summary+'</span>':trackBtn('detach:'+i,summary+' ×',false,'Remove Lab summary for set '+(i+1))
  }).join('')+'</div>'
 }
-function labCardAction(card){
+function labCardAction(card,compact=false){
  const lab=globalThis.trackLab
- return lab?.filmMode(card)?'<span class="labLaunch">'+trackBtn('lab','Form Lab')+'</span>':''
+ return lab?.filmMode(card)?'<span class="labLaunch">'+trackBtn('lab',compact?'Lab':'Form Lab',false,'Open Form Lab')+'</span>':''
 }
 function relatedStop(d,c){
  const group=recoveryGroup(c.x.n)
@@ -355,8 +355,8 @@ function trackCard(c,i){
   const busy=live.hold?.i===i&&live.hold.j===j
   const held=!r.done&&!busy&&(blocked||f.pain)
   const label=held?'Held':busy?'Stop & log':r.done?'✓':c.timed?'Start':'✓'
-  const val=wall?'<b>'+Math.abs(f.deeper?c.next:c.val)+' cm</b>':trackStepper(c,r,'value',c.unit)
-  return '<div class="trow'+(r.done?' checked':'')+'" data-row="'+j+'"><span>'+(j+1)+'</span><span>'+esc(b?(b.weighted?'4–8':'Test'):x.r)+'</span>'+trackStepper(c,r,'reps',c.timed?'seconds':'reps')+val+trackBtn('done',label,r.done,held?'Paused for recovery':busy?'Stop & log':(r.done?'Undo':c.timed?'Start':'Complete')+' set '+(j+1),held)+'</div>'+(prior[j]?'<small class="lastSet">'+esc(prior[j])+'</small>':'')+(typeof measureUI!=='undefined'&&detail||typeof measureUI!=='undefined'&&b?measureUI.editButton(c,r,j):'')
+  const val=wall?'<b>'+Math.abs(f.deeper?c.next:c.val)+' cm</b>':trackStepper(c,r,'value',c.unit,true)
+  return '<div class="trow'+(r.done?' checked':'')+'" data-row="'+j+'"><span>'+(j+1+(c.splitDone||0))+'</span><span>'+esc(b?(b.weighted?'4–8':'Test'):x.r)+'</span>'+trackStepper(c,r,'reps',c.timed?'seconds':'reps',true)+val+trackBtn('done',label,r.done,held?'Paused for recovery':busy?'Stop & log':(r.done?'Undo':c.timed?'Start':'Complete')+' set '+(j+1),held)+'</div>'+(prior[j]?'<small class="lastSet">'+esc(prior[j])+'</small>':'')+(typeof measureUI!=='undefined'&&detail||typeof measureUI!=='undefined'&&b?measureUI.editButton(c,r,j):'')
  }).join('')
  let feedback=''
  if(b){
@@ -386,7 +386,7 @@ function trackCard(c,i){
    if(typeof state!=='undefined'&&state?.effortAdjustments===true&&effortLift(state,x)&&x.model)feedback+=toggle('shortRest','Rest cut short')
    feedback+='<div class="tflex">'+trackBtn('clean','Clean & standard ✓',!['slow','form','changed','pain','stick'].some(k=>f[k]))+toggle('slow','Slower / grind')+toggle('form','Form break')+toggle('changed','Changed setup')+toggle('pain','Joint pain')+toggle('stick','Sticking point')+'</div>'
    if(f.slow&&x.model)feedback+='<label class="field"><input type="checkbox" data-field="cleanFirst" '+(f.cleanFirst?'checked':'')+'>First set was clean and at normal speed</label>'
-   if(f.changed)feedback+='<label>Setup or support<input maxlength="120" data-field="note" value="'+esc(f.note||'')+'" placeholder="Depth, load or assistance"></label>'
+   if(f.changed)feedback+='<label>Setup or support<textarea rows="1" class="expandField" maxlength="120" data-field="note" placeholder="Depth, load or assistance">'+esc(f.note||'')+'</textarea></label>'
    if(f.stick)feedback+=chips('point','Sticking point',stickingOptions(x))
    if(new Set(rows.filter(r=>r.done).map(r=>r.value)).size>1)feedback+='<small>Mixed loads or depths · Each value stays in history. Standard setup confirmation is off.</small>'
   }
@@ -431,7 +431,7 @@ function saveLive(){
  if(!(typeof sessionStore==='undefined'?write(liveKey,live):sessionStore.save(live))){
   if(inTrackLab){toast('Draft could not be saved');return false}
   if($('#trackError').querySelector?.('[data-do="recover"]'))return false
-  $('#trackError').textContent='Storage unavailable. Leave this page open until saved.'
+  $('#trackError').innerHTML='Storage unavailable. Leave this page open until saved. '+trackBtn('retrySave','Retry save')
   const footer=$('#track .sessionFoot')
   if(footer)footer.textContent='Unsaved changes · Keep this page open and retry'
   $('#track .sessionDate summary').textContent='Draft could not be saved'
@@ -457,12 +457,12 @@ async function trackScreen(){
    if(!live?.wake||!$('#track').open||document.hidden||trackWake&&!trackWake.released)await lock.release()
    else{
     trackWake=lock
-    if(wakeUnavailable){wakeUnavailable=false;$('#track .wakeToggle').outerHTML=screenToggle(true)}
+    if(wakeUnavailable){wakeUnavailable=false;for(const b of document.querySelectorAll('#track .wakeToggle'))b.outerHTML=screenToggle(true)}
    }
   }
  }catch{
   const b=$('#track .wakeToggle')
-  if(live?.wake&&b){wakeUnavailable=true;b.outerHTML=screenToggle(true)}
+  if(live?.wake&&b){wakeUnavailable=true;for(const toggle of document.querySelectorAll('#track .wakeToggle'))toggle.outerHTML=screenToggle(true)}
  }
 }
 function enableTrackAudio(force=false){
@@ -540,8 +540,13 @@ function trackLabPage(open){
   if(action==='back')return backToTrack(card)
   if(action==='labPain'){
    lab?.cancelScan?.()
+   const index=d.cards.indexOf(card)
    backToTrack(card)
-   if(live&&$('#track').open)$('#track [data-do=painNow]')?.click()
+   if(live&&$('#track').open){
+    const stop=$('#track [data-do=painNow]')
+    if(stop&&index>=0)stop.dataset.fromLab=String(index)
+    stop?.click()
+   }
    return
   }
   changeRest(d,action)
@@ -667,6 +672,7 @@ function startTrack(w,i,restore=false){
  if(guarded&&draft&&draft.openedDay!==localDate())return reviewWorkoutDate(draft)
  if(guarded&&!state.cycleId&&!persist({...state}))return
  live=draft?{...draft,v:1}:{v:1,w,i,day:sessionWeek(state,w)[i].day,date:localDate(),signature,cards,wake:true,...(guarded?sessionStore.newDraft(state,w,i):{})}
+ if(!draft&&typeof quickLog!=='undefined')quickLog.start(live)
  if(draft?.hold)live.hold.interrupted=true
  if(draft?.closedAt&&Date.now()-draft.closedAt>5*60000||draft?.hiddenAt&&Date.now()-draft.hiddenAt>5*60000)live.interrupted=true
  delete live.closedAt;delete live.hiddenAt
@@ -696,6 +702,14 @@ function trackInput(e){
  const c=live.cards[+input.closest('[data-card]').dataset.card],row=input.closest('[data-row]')
  if(row){
   const r=c.rows[+row.dataset.row]
+  if(k==='rir'){
+   // A pending rating belongs only to its row. Ending early must never
+   // transfer it to the last set actually performed.
+   if(r.done)setReserve(c,+row.dataset.row,input.value)
+   else r.rir=input.value
+   saveLive()
+   return
+  }
   if(c.f.stop==='Planned'&&r.done)delete c.f.stop
   if(k==='value'&&implementLoad(c.x)&&input.value===''){
    r.value=''
@@ -721,6 +735,77 @@ function trackInput(e){
  else c.f[k]=input.type==='checkbox'?input.checked:input.value
  saveLive()
 }
+function setReserve(c,j,value){
+ const row=c.rows[j]
+ row.rir=value
+ if(j===0)c.f.first=value
+ if(j===c.rows.length-1||j===c.x.minSets-1)c.f.last=value
+ if(c.b)c.f.test=value
+ if(c.f.stop==='Planned'&&!['2','3','4','5+'].includes(c.f.last))delete c.f.stop
+}
+function canLogRow(d,i,j,together=false){
+ const c=d.cards[i],r=c?.rows[j]
+ if(!r||r.done)return false
+ if(c.f.pain){alert('Stop this exercise and save the joint report.');return false}
+ if(relatedStop(d,c)){alert('Stop related work. Save the session and review Recovery.');return false}
+ const warning=state.evidenceVersion===2&&equipmentIssue(state,c.x.n,d.w,r)
+ if(warning&&together){
+  alert(c.x.n+' · '+warning+' Stop here. If you already did the set, log it separately for review.')
+  return false
+ }
+ if(warning&&!confirm(warning+' Stop here. Only log a set that already happened. Record this attempt?'))return false
+ if(implementLoad(c.x)&&!(r.value>0)){
+  const kg=$('#workContent [data-card="'+i+'"] [data-row="'+j+'"] [data-field=value]')||$('#track [data-card="'+i+'"] [data-row="'+j+'"] [data-field=value]')
+  if(!kg){alert(c.x.n+' · Enter the weight in kg.');return false}
+  kg.focus()
+  kg.setCustomValidity('Enter the weight in kg.')
+  kg.reportValidity()
+  kg.setCustomValidity('')
+  return false
+ }
+ return true
+}
+function logSet(d,i,j,stamp=Date.now()){
+ const c=d.cards[i],other=d.rest
+ let seconds=Math.round(c.x.rest*60)
+ const pair=typeof quickLog==='undefined'?[]:quickLog.pair(d)
+ // Each lift gets its prescribed time before the next round. Starting B
+ // should never shorten a longer A rest or force a wait before logging B.
+ if(other&&other.i!==i&&pair.includes(i)&&pair.includes(other.i)){
+  seconds=Math.max(seconds,timerSeconds(other,stamp))
+ }
+ if(pair.includes(i))d.pairedWork=true
+ delete d.noWork
+ delete d.lastRound
+ const prev=c.rows.findLastIndex(r=>r.done)
+ if(prev>=0&&j>prev&&c.f.last===c.rows[prev].rir)delete c.f.last
+ c.rows[j].done=true
+ if(c.rows[j].rir!=null)setReserve(c,j,c.rows[j].rir)
+ d.rest={startedAt:stamp,seconds,i,j}
+}
+function unlogSet(d,i,j){
+ const c=d.cards[i],f=c.f,r=c.rows[j]
+ const batch=d.lastRound?.sets
+ const paired=Array.isArray(batch)&&batch.some(v=>v?.i===i&&v?.j===j)&&batch.find(v=>v?.i!==i)
+ r.done=false
+ // A temporarily unchecked row retains its Lab attachment. completedLabs
+ // excludes it until the row is checked again or the user removes it.
+ if(paired&&d.cards[paired.i]?.rows[paired.j]?.done){
+  // Undoing one side of a round must not erase the other lift's rest.
+  d.lastSet=paired
+  if(d.rest){
+   const own=Math.round(c.x.rest*60),other=Math.round(d.cards[paired.i].x.rest*60)
+   d.rest={...d.rest,...paired,seconds:Math.max(0,d.rest.seconds-Math.max(own,other)+other)}
+  }
+ }else{
+  if(d.rest?.i===i&&d.rest.j===j)d.rest=null
+  if(d.lastSet?.i===i&&d.lastSet.j===j)d.lastSet=null
+ }
+ delete d.lastRound
+ if(!j)delete f.first
+ delete f.last
+ delete f.stop
+}
 function trackClick(e){
  const btn=e.target.closest('button[data-do]')
  if(!btn)return
@@ -737,23 +822,20 @@ function trackClick(e){
  }
  if(typeof sessionStore!=='undefined'&&(!sessionStore.current(state,d)||!sessionStore.sameDraft(d)))return sessionStore.keepConflict(d)
  if(d.openedDay&&d.openedDay!==localDate()&&!d.hold)return reviewWorkoutDate(d)
+ if(act==='retrySave'){saveLive();return}
+ const invalid=$('#track input:invalid')
+ if(invalid&&!['cancel','stop','painNow'].includes(act)){invalid.reportValidity();return}
+ if(typeof quickLog!=='undefined'){
+  if(act==='pair')return quickLog.choose(d)
+  if(act==='logBoth')return quickLog.log(d,btn)
+  if(act==='undoBoth')return quickLog.undo(d)
+ }
  if(typeof workoutUI!=='undefined'&&workoutUI.control(d,act,key,v,btn))return
  const card=btn.closest('[data-card]')
  if(act==='done'&&card){
   const row=btn.closest('[data-row]'),c=d.cards[+card.dataset.card],r=c.rows[+row.dataset.row]
-  const warning=!r.done&&state.evidenceVersion===2&&equipmentIssue(state,c.x.n,d.w,r)
-  if(warning&&!confirm(warning+' Stop here. Only log a set that already happened. Record this attempt?'))return
-  if(!r.done&&implementLoad(c.x)&&!(r.value>0)){
-   const kg=row.querySelector('[data-field=value]')||$('#workContent [data-card="'+card.dataset.card+'"] [data-row="'+row.dataset.row+'"] [data-field=value]')
-   kg.focus()
-   kg.setCustomValidity('Enter the weight in kg.')
-   kg.reportValidity()
-   kg.setCustomValidity('')
-   return
-  }
+  if(!r.done&&!canLogRow(d,+card.dataset.card,+row.dataset.row))return
  }
- const invalid=$('#track input:invalid')
- if(invalid&&act!=='cancel'&&act!=='stop'){invalid.reportValidity();return}
  if(act==='finish'){
   if(d.hold)return alert('Stop or cancel the hold first.')
   try{
@@ -780,11 +862,6 @@ function trackClick(e){
   const row=c.rows.filter(r=>r.done)[+key]
   if(!row?.lab||!confirm('Remove Lab summary for set '+(+key+1)+'?'))return
   delete row.lab
- }
- if(act==='done'&&!r.done&&!d.hold){
-  delete d.noWork
-  if(f.pain)return alert('Stop this exercise and save the joint report.')
-  if(relatedStop(d,c))return alert('Stop related work. Save the session and review Recovery.')
  }
  if(act==='wake')d.wake=!d.wake
  changeRest(d,act)
@@ -817,6 +894,7 @@ function trackClick(e){
  }
  if(act==='remove'&&c.rows.length>1&&!d.hold){
   if(c.rows.at(-1).done&&!confirm('Remove this logged set?'))return
+  delete d.lastRound
   c.rows.pop();delete f.last
   // The removed row can own the timer, the effort prompt and keyboard focus.
   for(const key of ['rest','lastSet','focus']){
@@ -832,11 +910,8 @@ function trackClick(e){
  if(act==='done'||act==='stop'){
   if(d.hold&&(i!==d.hold.i||j!==d.hold.j))return alert('Finish the running hold first.')
   if(r.done){
-   r.done=false
-   if(d.rest?.i===i&&d.rest.j===j)d.rest=null
-   if(!j)delete f.first
+   unlogSet(d,i,j)
    if(!c.rows.some(z=>z.done))c.f=f.pain?{pain:true,location:f.location,side:f.side,painScore:f.painScore,unusual:f.unusual}:{}
-   delete f.last
   }else{
    if(c.timed&&!d.hold){d.hold={startedAt:Date.now(),i,j};d.rest=null}
    else{
@@ -846,8 +921,7 @@ function trackClick(e){
      if(d.hold.interrupted||n>Math.max(c.target*2,c.target+15))return confirmStableHold(d,c,r,n,i,j)
      r.reps=n;r.elapsed=n;d.hold=null
     }
-    r.done=true
-    d.rest={startedAt:Date.now(),seconds:Math.round(c.x.rest*60),i,j}
+    logSet(d,i,j)
    }
   }
  }

@@ -5,7 +5,7 @@ const measureUI=(()=>{
  const fields=(n,z={},omit=[])=>'<div class="measureGrid">'+measurementFields(n).filter(([k])=>!omit.includes(k)).map(([k,label,type])=>{
   const v=z[k]??'',id=' data-setup="'+k+'"'
   let input
-  if(type==='text')input='<input type="text" maxlength="100"'+id+' value="'+esc(v)+'">'
+  if(type==='text')input='<textarea rows="1" class="expandField" maxlength="100"'+id+'>'+esc(v)+'</textarea>'
   else if(typeof type[0]==='string')input='<select'+id+'><option value="">Unknown</option>'+type.map(o=>opt(o,o,v)).join('')+'</select>'
   else input='<input type="number"'+id+' min="'+type[0]+'" max="'+type[1]+'" step="'+type[2]+'" inputmode="'+(type[2]===1?'numeric':'decimal')+'" value="'+esc(v)+'">'
   return '<label>'+esc(label)+input+'</label>'
@@ -76,20 +76,33 @@ const measureUI=(()=>{
   const initial=r.setup||{},timed=c.timed,wall=c.depth
   const label=timed?'Clean seconds':'Clean reps'
   show(n+' · Set '+(j+1+(c.splitDone||0)),'<form id="setDetails"><div class="measureGrid"><label>'+label+'<input type="number" name="count" value="'+esc(r.reps)+'" min="0" max="'+(timed?86400:999)+'" required></label>'+
-   '<label>'+(wall?'Distance (cm)':esc(c.unit))+'<input type="number" min="0" step=".01" name="mass" value="'+esc(r.value)+'" max="'+(wall?60:300)+'" required'+(wall&&c.b?' readonly':'')+'></label>'+
+   '<label>'+(wall?'Distance (cm)':implementLoad(c.x)?'Weight (kg)':'Added weight (kg)')+'<input type="number" inputmode="decimal" min="0" step=".01" name="mass" value="'+esc(r.value)+'" max="'+(wall?60:300)+'" required'+(wall&&c.b?' readonly':'')+'></label>'+
    '<label>Reps in reserve<select name="effort">'+effortOptions(r.rir??'')+'</select></label></div>'+
    '<p class="detail">Zero means no clean rep left. Unsure leaves this effort out of comparisons. End a hold as soon as the line breaks.</p>'+
    fields(n,initial)+(r.elapsed!=null?'<p>Elapsed time · '+esc(r.elapsed)+' s. Count only stable seconds.</p>':'')+
    '<label class="field"><input type="checkbox" name="reuse" checked>Use this setup for remaining unlogged sets</label>'+
    '<label class="field"><input type="checkbox" name="verified" '+(c.f.confirmed?'checked':'')+'>I used the recorded setup for this exercise</label>'+
-   '<p role="alert" class="measureError"></p><button class="primary wide">Apply set details</button></form>')
+   '<p role="alert" class="measureError"></p><button class="primary wide">Apply set details</button>'+
+   (live.quick&&r.done&&!live.hold?'<button type="button" class="btn wide" id="undoOne">Undo this set only</button>':'')+'</form>')
   const form=$('#setDetails')
+  const undo=form.querySelector('#undoOne')
+  if(undo)undo.onclick=()=>{
+   if(live?.cards[i]!==c||!sessionStore.current(state,live)||!sessionStore.sameDraft(live))return sessionStore.keepConflict(live)
+   if(live.openedDay!==localDate()){$('#dialog').close();return reviewWorkoutDate(live)}
+   if(!r.done||live.hold)return
+   unlogSet(live,i,j)
+   live.focus={i,j}
+   $('#dialog').close()
+   drawTrack();saveLive()
+   workoutUI.scrollToSet(live)
+  }
   form.onsubmit=e=>{
    e.preventDefault()
    if(live?.cards[i]!==c||!sessionStore.current(state,live)||!sessionStore.sameDraft(live))return sessionStore.keepConflict(live)
    const z=readFields(form),els=form.elements
    const reps=measureValue(n,z,+els.count.value)
    let problem=measuredIssue(n,z,els.verified.checked)
+   if(implementLoad(c.x)&&!(+els.mass.value>0))problem='Enter the weight in kg.'
    if(r.elapsed!=null&&reps>r.elapsed)problem='Clean time cannot exceed elapsed time'
    if(problem){form.querySelector('.measureError').textContent=problem;return}
    Object.assign(r,{reps,value:+els.mass.value,rir:els.effort.value,setup:z})
@@ -100,9 +113,8 @@ const measureUI=(()=>{
    }
    c.f.confirmed=els.verified.checked
    if(z.line==='Broke'||['lower','transition','press'].some(k=>['Break','Missed'].includes(z[k])))c.f.form=true
-   if(j===0)c.f.first=r.rir
-   if(c.b)c.f.test=r.rir
-   if(j===c.rows.length-1)c.f.last=r.rir
+   if(r.done)setReserve(c,j,r.rir)
+   else if(c.b)c.f.test=r.rir
    if(!saveLive())return
    $('#dialog').close()
    drawTrack()

@@ -11,6 +11,7 @@ async function exercise(){
    createGain(){return {gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){}}}
   }
   click('[data-track="0"]')
+  click('#track [data-do=focus]')
   const rows=draft().cards
   const i=rows.findIndex(c=>c.timed)
   assert(i>=0)

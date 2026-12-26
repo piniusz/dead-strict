@@ -1,0 +1,455 @@
+/* Workout controls and responsive form layout */
+/* Flexible labels and full values. Size the controls by the space inside
+   each card, including a nested dialog or a user-selected large font. */
+#track.sessionUI .trackWrap {padding:.6rem clamp(.5rem,3vw,1rem) 1.5rem}
+#track.sessionUI .sessionBar{padding-inline:clamp(.5rem,3vw,1rem);padding-bottom:.25rem}
+#track.sessionUI .workNav,#track.sessionUI .shortTools{
+ align-items:center;justify-content:space-between;gap:.22rem;flex-wrap:wrap
+}
+#track.sessionUI .workNav button,#track.sessionUI .shortTools button{
+ flex:0 1 auto;padding:.25rem .4rem;line-height:1.25;min-width:min-content;
+ height:auto;white-space:normal;overflow-wrap:normal;word-break:normal;font-size:.9rem
+}
+#track.sessionUI .workNav b,#track.sessionUI .shortTools b{
+ padding:.25rem .52rem;margin:auto;text-align:center;min-width:min-content;
+ color:var(--green);font-size:.875rem;line-height:1.3;font-variant-numeric:tabular-nums
+}
+#track.sessionUI .workNav .wakeToggle,#track.sessionUI .shortTools .wakeToggle{flex:0 0 44px;padding:0}
+#track.sessionUI .workNav [data-do=finish]{padding:.4rem;color:var(--green)}
+#track.sessionUI .logMode{
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.15rem;
+ background:var(--paper);border:1px solid var(--line);border-radius:.95rem;padding:.18rem;margin-bottom:.6rem
+}
+#track.sessionUI .logMode button{
+ font-size:.91rem;line-height:1.25;background:none;border:0;border-radius:.72rem;
+ padding:.35rem .2rem;color:var(--muted);overflow-wrap:break-word
+}
+#track.sessionUI .logMode button[aria-pressed=true]{background:var(--brand);color:var(--active)}
+#track.sessionUI .jumpLine,#track.sessionUI .shortJump{margin:0 0 .85rem}
+#track.sessionUI .trackWrap :is(.jumpLine,.shortJump) select{
+ width:100%;margin:0;font-size:1rem;font-weight:700;color:var(--ink);border-color:var(--line)
+}
+#track.sessionUI .trackWrap{container:workArea / inline-size}
+#track.sessionUI .quickHeading,#track.sessionUI .quickHead{
+ display:flex;align-items:center;justify-content:space-between;gap:.4rem;min-width:0
+}
+#track.sessionUI .quickHeading{flex-wrap:wrap;margin:0 .2rem .4rem}
+#track.sessionUI .quickHeading b{font-size:.94rem;color:var(--muted)}
+#track.sessionUI .quickHeading [data-do=pair]{
+ min-height:44px;background:var(--mint);color:var(--green);border-color:transparent;padding:.42rem .8rem
+}
+#track.sessionUI .quickCard{
+ container:entry / inline-size;background:var(--paper);border:1px solid var(--line);
+ border-radius:1rem;padding:.18rem clamp(.52rem,2.6vw,1rem) .68rem;min-width:0;
+ margin-bottom:.62rem;box-shadow:0 2px 6px #113e2b05
+}
+#track.sessionUI .quickCard.finished{padding-bottom:.25rem}
+#track.sessionUI .quickHead{gap:.3rem}
+#track.sessionUI .quickTitle{
+ display:flex;justify-content:flex-start;align-items:center;text-align:left;gap:.38rem;
+ flex:1;border:0;padding:.3rem 0;background:none;color:var(--ink);min-width:0
+}
+#track.sessionUI .quickTitle strong{font-size:1.08rem;line-height:1.22;letter-spacing:-.02em;overflow-wrap:break-word}
+#track.sessionUI .quickTitle .setCount{
+ margin-left:auto;white-space:nowrap;flex-shrink:0;border-radius:.5rem;
+ background:var(--soft);padding:.16rem .38rem;color:var(--muted);
+ font-variant-numeric:tabular-nums;font-size:.84rem
+}
+#track.sessionUI .quickTitle .chevron{font-size:1.4rem;line-height:1;color:var(--green)}
+#track.sessionUI .quickHead .labLaunch button{
+ border:0;padding:.35rem;font-size:.88rem;color:var(--green);background:none;min-width:44px
+}
+#track.sessionUI .quickCard p{font-size:.895rem;margin:0;line-height:1.36;overflow-wrap:break-word}
+#track.sessionUI .quickCard .quickGoal{font-weight:700;color:var(--green)}
+#track.sessionUI .quickCard .quickCue{color:var(--muted)}
+#track.sessionUI .quickCard :is(.effortNote,.twarn){margin-top:.4rem}
+#track.sessionUI .quickFields{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:.36rem;align-items:end;margin-top:.44rem
+}
+#track.sessionUI .quickFields label{display:grid;min-width:0;gap:.18rem;margin:0}
+#track.sessionUI .quickFields label>span{font-size:.875rem;line-height:1.24;color:var(--muted);font-weight:700}
+#track.sessionUI .quickFields :is(input,select),#track.sessionUI .quickFields button{
+ min-height:max(44px,2.85rem);margin:0;padding:.42rem .1rem;
+ font-size:1rem;line-height:1.24;text-align:center;border-radius:.72rem;
+ min-width:0;width:100%;font-weight:700;font-variant-numeric:tabular-nums
+}
+#track.sessionUI .quickFields :is(input,select){
+ background:var(--soft);appearance:none;color:var(--ink);border:1px solid var(--line)
+}
+#track.sessionUI .quickFields input{appearance:textfield}
+#track.sessionUI .quickFields input::-webkit-inner-spin-button,
+#track.sessionUI .quickFields input::-webkit-outer-spin-button{appearance:none;margin:0}
+#track.sessionUI .quickFields select{text-align-last:center;padding-right:.8rem;text-overflow:clip}
+#track.sessionUI .quickFields .reserve{position:relative}
+#track.sessionUI .quickFields .reserve:after{
+ content:"";pointer-events:none;position:absolute;bottom:max(21px,1.34rem);
+ right:.49rem;width:.32rem;height:.32rem;transform:rotate(45deg);
+ border:solid currentColor;border-width:0 2px 2px 0;color:var(--muted)
+}
+#track.sessionUI .quickFields button{
+ border-color:transparent;background:var(--brand);color:var(--active);overflow-wrap:break-word;font-size:.89rem
+}
+#track.sessionUI .quickFields.single {grid-template-columns:minmax(0,1fr)}
+#track.sessionUI .quickEdit{
+ text-align:left;width:100%;margin-top:.32rem;gap:.5rem;line-height:1.4;padding:.45rem 0;
+ background:none;border:0;border-top:1px solid var(--line);border-radius:0;color:var(--green);
+ justify-content:space-between;font-size:.875rem
+}
+#track.sessionUI .quickEdit strong{flex-shrink:0}
+#track.sessionUI .quickHint{font-size:.88rem;color:var(--muted);margin:1rem 0}
+#track.sessionUI .superset{
+ background:var(--mint);padding:.35rem;border-radius:1.15rem;margin-bottom:.85rem
+}
+#track.sessionUI .superset .quickHeading{margin:0 .3rem .3rem .5rem}
+#track.sessionUI .superset .quickHeading b{color:var(--green);font-size:1rem}
+#track.sessionUI .superset [data-do=pair]{background:var(--paper)}
+#track.sessionUI .superset .quickCard{margin-bottom:.35rem}
+#track.sessionUI .sideLetter{
+ background:var(--mint);color:var(--green);font-size:.9rem;padding:.24rem .46rem;border-radius:.45rem
+}
+#track.sessionUI .superset .quickFields button{background:var(--mint);color:var(--green)}
+#track.sessionUI .pairSummary{display:grid}
+#track.sessionUI .pairSummary p{
+ font-size:.92rem;text-align:center;padding:.5rem;color:var(--green);margin:0;font-weight:700
+}
+#track.sessionUI .pairSummary:empty{display:none}
+#pairForm .pairFields{display:grid;gap:.8rem}
+#pairForm label{display:grid;gap:.3rem;margin:0}
+#track.sessionUI .workButtons [data-do^=undo]{color:var(--green);background:var(--mint);border-color:transparent}
+#track.sessionUI #trackError{max-width:var(--trackWidth);margin:.2rem auto;font-weight:700}
+#track.sessionUI .workDock{max-height:calc(var(--work-height,100dvh) * .55);overflow-y:auto;overscroll-behavior:contain}
+#track.sessionUI .workButtons {flex-wrap:wrap;gap:.4rem}
+#track.sessionUI .workButtons>* {flex:1 1 7.3rem;min-width:min(100%,6rem)}
+#track.sessionUI .workButtons button{overflow-wrap:break-word;min-height:44px;line-height:1.24}
+#track.sessionUI #restPill b{flex:1 0 5.55em}
+#track.sessionUI #restPill button{min-width:44px;font-size:.875rem;white-space:nowrap}
+#track.sessionUI #restPill:not([hidden]){justify-content:center}
+#track.sessionUI #restPill:not([hidden]) b:only-child{text-align:center}
+@container entry (min-width:16.4rem){
+ #track.sessionUI .quickFields:not(.single){
+  grid-template-columns:minmax(2.8rem,.85fr) minmax(5.1rem,1.32fr) minmax(2.8rem,.74fr) minmax(4.55rem,1fr)
+ }
+}
+@container entry (max-width:15rem){
+ #track.sessionUI .quickHead{flex-wrap:wrap;gap:0}
+ #track.sessionUI .quickTitle{flex-basis:100%;flex-wrap:wrap}
+ #track.sessionUI .quickTitle strong{flex:1 1 7rem}
+ #track.sessionUI .quickHead .labLaunch{width:100%}
+ #track.sessionUI .quickHead .labLaunch button{padding:0}
+}
+@container entry (max-width:11rem){
+ #track.sessionUI .quickFields{grid-template-columns:minmax(0,1fr)}
+ #track.sessionUI .quickEdit{flex-wrap:wrap}
+}
+@container workArea (max-width:15rem){
+ #track.sessionUI .logMode{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:23rem){
+ #track.sessionUI .workNav b{display:none}
+ #track.sessionUI .workNav button{padding-inline:.25rem}
+ #track.sessionUI .quickCard{padding-inline:.5rem}
+ #track.sessionUI .quickTitle strong{font-size:1rem}
+ #track.sessionUI .quickTitle .chevron{display:none}
+ #track.sessionUI .trackWrap{padding-inline:.5rem}
+}
+@media (max-height:32rem){
+ #track.sessionUI .sessionBar{display:none}
+ #track.sessionUI .shortTools{display:flex;margin-bottom:.45rem}
+ #track.sessionUI .workDock{padding-block:.2rem}
+}
+#track.sessionUI.lowKeyboard .sessionBar{display:none}
+#track.sessionUI.lowKeyboard .shortTools{display:flex}
+#track.sessionUI.lowKeyboard .workDock{padding-block:.2rem}
+@media (max-height:16rem){
+ #track.sessionUI .jumpLine{display:none}
+ #track.sessionUI .shortJump{display:block}
+}
+
+
+/* The header can move inside the scroller in landscape or with a keyboard.
+   Keep the scroller and the timer in their own rows even then. */
+#track.sessionUI .sessionBar{grid-row:1}
+#track.sessionUI #workContent{grid-row:2;min-width:0}
+#track.sessionUI .workDock{grid-row:3;min-width:0}
+#track.sessionUI .setPair{grid-template-columns:repeat(auto-fit,minmax(min(100%,11.2rem),1fr))}
+#track.sessionUI .setPanel,#track.sessionUI .focusSet{grid-template-columns:minmax(0,1fr)}
+#track.sessionUI .setPair>div{grid-template-columns:minmax(0,1fr)}
+#track.sessionUI .stepper,#track.sessionUI .trackCard .trow .stepper{
+ display:grid;grid-template-columns:minmax(44px,1fr) minmax(7.5ch,2fr) minmax(44px,1fr);
+ gap:0;align-items:stretch;width:100%;font-size:1.07rem
+}
+#track.sessionUI .stepper input,#track.sessionUI .trackCard .trow .stepper input{
+ width:100%;padding:0 .06rem;min-height:max(46px,2.7em);height:auto;font-size:1em;
+ font-weight:700;font-variant-numeric:tabular-nums;line-height:1.32
+}
+#track.sessionUI .stepper button,#track.sessionUI .trackCard .trow .stepper button{
+ width:100%;min-width:0;padding:0;min-height:44px;height:auto
+}
+#track.sessionUI .trackCard{container:sets / inline-size;border-color:var(--line)}
+#track.sessionUI .trackCard .trow.thead{display:none}
+#track.sessionUI .trackCard .trow:not(.thead){
+ display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+ grid-template-areas:"num goal goal action" "count count value value";
+ text-align:start;gap:.32rem .46rem;align-items:end;padding:.55rem .15rem;
+ border-top:1px solid var(--line);font-size:.92rem
+}
+#track.sessionUI .trackCard .trow:not(.thead)>:nth-child(1){grid-area:num;font-weight:700}
+#track.sessionUI .trackCard .trow:not(.thead)>:nth-child(2){grid-area:goal;color:var(--muted)}
+#track.sessionUI .trackCard .trow:not(.thead)>:nth-child(-n+2){align-self:center;line-height:1.3}
+#track.sessionUI .trackCard .trow:not(.thead)>:first-child:before{content:"Set "}
+#track.sessionUI .trackCard .trow:not(.thead)>:nth-child(2):before{content:"Goal "}
+#track.sessionUI .trackCard .trow:not(.thead)>:nth-child(3){grid-area:count}
+#track.sessionUI .trackCard .trow:not(.thead)>:nth-child(4){grid-area:value}
+#track.sessionUI .trackCard .trow:not(.thead)>:nth-child(5){grid-area:action;min-width:44px;align-self:center;padding:.3rem .6rem}
+#track.sessionUI .stepLabel{
+ grid-column:1/-1;color:var(--muted);font-size:.88rem;font-weight:700;
+ padding:.35rem .25rem .25rem;text-align:center;line-height:1.3
+}
+#track.sessionUI .trackCard .trow:not(.thead)>:nth-child(5){justify-self:end;width:auto;max-width:100%}
+#track.sessionUI .tchips button{font-size:.92rem;min-width:44px;padding:.42rem;flex:1 0 auto;overflow-wrap:break-word}
+#track.sessionUI .stepEdit label,#track.sessionUI .tflex{flex-wrap:wrap}
+#track.sessionUI .stepEdit input{width:max(5.5rem,80px);font-size:1rem}
+#track.sessionUI .rateOptions{grid-template-columns:repeat(auto-fit,minmax(min(100%,max(44px,2.65rem)),1fr))}
+#track.sessionUI .rateOptions button:last-child{grid-column:span 2;min-height:44px;font-size:.875rem}
+#track.sessionUI .rateLabel>*{min-width:0}
+#track.sessionUI .focusFlags{grid-template-columns:repeat(auto-fit,minmax(min(100%,9.75rem),1fr))}
+#track.sessionUI .trackCard .editSet{gap:.4rem;line-height:1.4;overflow-wrap:break-word}
+#track.sessionUI .trackCard .editSet span{flex:none}
+@container sets (max-width:23rem){
+ #track.sessionUI .trackCard .trow:not(.thead){
+  grid-template-areas:"num goal goal action" "count count count count" "value value value value"
+ }
+ #track.sessionUI .trackCard .trow .stepper{grid-template-columns:minmax(4.5rem,1.3fr) minmax(44px,1fr) minmax(7.5ch,1.6fr) minmax(44px,1fr)}
+ #track.sessionUI .trackCard .trow .stepLabel{grid-column:1;text-align:left;align-self:center;padding:.25rem .45rem}
+}
+@container sets (max-width:16.5rem){
+ #track.sessionUI .trackCard .trow .stepper{grid-template-columns:minmax(44px,1fr) minmax(7.5ch,1.6fr) minmax(44px,1fr)}
+ #track.sessionUI .trackCard .trow .stepLabel{grid-column:1/-1;text-align:center}
+ #track.sessionUI .trackCard .trow:not(.thead){
+  grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"num goal action" "count count count" "value value value"
+ }
+}
+@container sets (max-width:11.5rem){
+ #track.sessionUI .trackCard .trow .stepper{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #track.sessionUI .trackCard .trow .stepper input{grid-column:1/-1;grid-row:2}
+ #track.sessionUI .trackCard .trow:not(.thead){grid-template-areas:"num num num" "goal goal goal" "count count count" "value value value" "action action action"}
+ #track.sessionUI .trackCard .trow:not(.thead)>:nth-child(5){width:100%}
+}
+@container workArea (max-width:14rem){
+ #track.sessionUI .setPanel .stepper{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #track.sessionUI .setPanel .stepper input{grid-column:1/-1;grid-row:1}
+ #track.sessionUI .setPanel,#track.sessionUI .trackCard{padding:.44rem}
+ #track.sessionUI .rateOptions button:last-child{grid-column:1/-1}
+}
+
+
+/* Native picker with a wrapping selected value. */
+.fullChoice {
+ position:relative;display:grid;grid-template-columns:minmax(0,1fr);
+ width:100%;max-width:100%;min-width:0;margin:.24rem 0 0;
+ border:1px solid var(--line);border-radius:.7rem;
+ background:var(--paper);color:var(--ink);font-size:1rem;
+ font-weight:500;line-height:1.36;cursor:pointer
+}
+.fullChoice>.choiceText {
+ display:flex;align-items:center;min-height:max(44px,2.85rem);
+ padding:.59rem 2.25rem .59rem .75rem;line-height:1.36;text-align:left;
+ word-break:normal;white-space:normal;overflow-wrap:anywhere;letter-spacing:normal
+}
+.fullChoice:after {
+ content:"";pointer-events:none;position:absolute;right:.98rem;top:50%;
+ border:solid currentColor;border-width:0 .13rem .13rem 0;
+ width:.43rem;height:.43rem;transform:translateY(-76%) rotate(45deg);color:var(--muted)
+}
+body .fullChoice>select {
+ position:absolute!important;inset:0!important;display:block;
+ width:100%!important;height:100%!important;min-height:0!important;
+ max-width:100%!important;min-width:0!important;margin:0!important;
+ border:0!important;padding:0!important;font-size:max(16px,1rem)!important;
+ opacity:0;cursor:pointer
+}
+.fullChoice:has(>select:disabled) {opacity:.67;cursor:default}
+.fullChoice>select:disabled{cursor:default}
+.fullChoice:focus-within{outline:3px solid var(--green);outline-offset:2px}
+.fullChoice:has(>select:user-invalid){border-color:var(--danger)}
+#track.sessionUI .fullChoice{background:var(--paper);font-weight:700}
+.measureGrid .fullChoice,.jumpLine .fullChoice,.shortJump .fullChoice,.pairFields .fullChoice{margin:0}
+.appearance .fullChoice{flex:1 1 9rem;max-width:15rem}
+@media (forced-colors:active){
+ .fullChoice{border-color:ButtonText}
+ .fullChoice:focus-within{outline-color:Highlight}
+}
+/* Do not allocate a single fixed-height line to controls with longer names. */
+@media screen{
+ body :is(.btn,.switch button,.tools .btn,.square,.actions button,.subtle,.daypicker button,.timeButtons button,.weeks button,.road button,.studyPair button,.labVotes button,.coachActions button) {
+  height:auto;min-height:44px;white-space:normal;line-height:1.28;overflow-wrap:break-word
+ }
+ body :is(.btn,.switch button,.actions button,.tools .btn){padding-block:.56rem}
+ body :is(.square,.avatar){flex:none;width:44px;padding:0}
+ body .btn svg,body button>i{flex:none}
+ body :is(.actions,.line,.tools,.coachActions,.meta,.smallactions,.ask,.appearance,.timeButtons,.daypicker,.weeks,.switch,.testfields,.readiness){
+  flex-wrap:wrap;min-width:0
+ }
+ body :is(.actions,.line,.tools,.coachActions,.meta,.smallactions,.ask,.appearance,.testfields,.readiness)>*{
+  max-width:100%;min-width:0
+ }
+ body :is(fieldset,legend,label,section,summary,form,details,.group,.card,.bench,.testitem,.measureGrid,.learnPair,.testfields){
+  min-width:0;max-width:100%
+ }
+ body :is(label,legend,summary,h1,h2,h3,h4,b,small,.exname,.detail,.dose,.loadTarget,.toolGrid button,.planLine,.noteLink){
+  white-space:normal;word-break:normal;overflow-wrap:break-word
+ }
+ body :is(input:not([type=checkbox],[type=radio],[type=range],[type=file]),textarea,select){
+  min-inline-size:0;max-inline-size:100%;font-size:max(16px,1rem);line-height:1.38;
+  min-height:max(44px,2.8rem);height:auto
+ }
+ :is(#dialog,#formLab,#setup,#assessment) :is(input:not([type=checkbox],[type=radio],[type=range],[type=file]),textarea){
+  width:100%;min-width:0;max-width:100%;font-size:max(16px,1rem);line-height:1.4
+ }
+ body input[type=number]{font-variant-numeric:tabular-nums;appearance:textfield}
+ body input[type=number]::-webkit-inner-spin-button,body input[type=number]::-webkit-outer-spin-button{appearance:none;margin:0}
+ .ask,.testfields,.learnPair,.learnTriple,.studyPair,.reviewOptions,.measureGrid{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));
+  align-items:end;gap:.72rem
+ }
+ body fieldset.ask{grid-template-columns:repeat(auto-fit,minmax(min(100%,6rem),1fr));align-items:stretch;gap:.42rem}
+ .ask label{display:flex;align-items:stretch}
+ .ask label span{width:100%;min-height:44px;display:grid;place-items:center;line-height:1.25;padding:.5rem .3rem}
+ #dialog .ask label{min-width:0}
+ #dialog .ask legend{line-height:1.4}
+ .testfields label,.measureGrid label,.learnPair label,.learnTriple label,.studyPair label{min-width:0;margin:0}
+ .measureGrid,.measureGrid>label{grid-auto-columns:minmax(0,1fr)}
+ .testfields input,.measureGrid input,.learnPair input,.learnTriple input,.studyPair input{margin-bottom:0}
+ #dialog #modal label.field,.testitem label.field,.labCheck{flex-wrap:nowrap;align-items:flex-start;line-height:1.45}
+ :is(#dialog,#formLab,.testitem,.frequencyRow) label.field input[type=checkbox],.labCheck input[type=checkbox]{flex-shrink:0;margin-top:.17rem}
+ .readiness .fullChoice{flex:1 1 14rem;margin:0}
+ body .readiness{align-items:center;gap:.45rem}
+ #days .readyChoice .readiness{display:grid;grid-template-columns:minmax(0,1fr);gap:.25rem;padding:.45rem .8rem}
+ #days>.day{container:day / inline-size;overflow:visible}
+ #days>.day>:first-child{border-start-start-radius:inherit;border-start-end-radius:inherit}
+ #days .liftRow{min-width:0;grid-template-columns:44px minmax(0,1fr) minmax(0,max-content)}
+ #days .liftRow .setInfo{flex-wrap:wrap;min-width:0;max-width:100%}
+ #days .liftRow .setInfo small{font-size:.77rem;line-height:1.4;letter-spacing:.04em}
+ #days .liftRow .liftBody,#days .loadTarget,#days .dose{min-width:0;max-width:100%}
+ #days .liftRow .liftActions button{height:auto;line-height:1.3;white-space:normal}
+ #review .reviewTarget{grid-template-columns:2.7rem minmax(0,1fr);gap:.3rem .6rem}
+ #review .reviewTarget>*:nth-child(3){grid-column:2}
+ #review .reviewTarget b,.pullPoint b{white-space:normal}
+ .pullTrend .pullPoint{flex-wrap:wrap}
+ .timeButtons,.daypicker,.switch,.weeks{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,4.55rem),1fr));align-items:stretch
+ }
+ .timeButtons button,.daypicker button,.weeks button,.switch button{min-width:0;padding-inline:.25rem}
+ .timeButtons{grid-template-columns:repeat(auto-fit,minmax(min(100%,5.25rem),1fr))}
+ .weekline button:not([aria-label]){min-width:0;height:auto}
+ .weekline button[aria-label]{flex:none}
+ .weekPreviewDay summary,.planLine,.noteLink,.proofCounts p{flex-wrap:wrap}
+ .weekPreviewDay summary span{flex-shrink:1;min-width:0}
+ .planLine>span,.noteLink>span:first-child{flex:1 1 10rem}
+ .planLine b{max-width:100%;white-space:normal}
+ .noteLink>span:last-child{max-width:100%}
+ .toolGrid button,.deviceTools button,.tools .btn,#cloud.btn{height:auto;line-height:1.32}
+ #formLab :is(.labTitle,.labBanner,.labLine,.labActions,.labBar,.labVotes,.labTrim){min-width:0;flex-wrap:wrap}
+ #formLab :is(.labTitle,.labLine,.labActions,.labBar,.labVotes,.labTrim)>*{min-width:0;max-width:100%}
+ #formLab :is(#labClock,#labSetupLine,#labCards,#labRest b){
+  white-space:normal;overflow:visible;line-height:1.42;overflow-wrap:break-word
+ }
+ #formLab #labCards{display:flex;flex-wrap:wrap;gap:.42rem}
+ #formLab #labCards>*{max-width:100%;white-space:normal}
+ #formLab .studyPair{grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.65rem}
+ #formLab #labWorkout button{height:auto;line-height:1.3;overflow-wrap:break-word}
+}
+@container day (max-width:32rem){
+ #days .liftRow{grid-template-columns:44px minmax(0,1fr)}
+ #days .liftRow .setInfo{grid-column:2;grid-row:auto;justify-content:flex-start;gap:.36rem 1rem}
+ #days .liftRow .setInfo span{display:flex;flex-wrap:wrap;align-items:baseline;gap:.28rem}
+}
+
+
+textarea.expandField{
+ display:block;width:100%;margin:.28rem 0 0;padding:.6rem .72rem;
+ font:inherit;font-weight:400;font-size:max(1rem,16px);line-height:1.4;
+ border:1px solid var(--line);border-radius:.7rem;
+ background:var(--paper);color:var(--ink);white-space:pre-wrap;
+ resize:vertical;overflow-wrap:anywhere;field-sizing:content
+}
+textarea.expandField:focus-visible{outline:3px solid var(--green);outline-offset:2px}
+textarea.expandField::placeholder{color:var(--muted)}
+textarea.expandField:disabled{opacity:.68}
+.measureGrid textarea.expandField{margin:0;min-width:0}
+#track.sessionUI textarea.expandField{font-size:max(16px,1rem)}
+@media screen{
+ #dock{flex-wrap:wrap;container:navigation / inline-size}
+ #dock button{
+  height:auto;min-width:0;min-height:44px;
+  white-space:normal;word-break:normal;overflow-wrap:break-word;line-height:1.22
+ }
+ body>header nav.wrap{height:auto;flex-wrap:wrap;min-width:0}
+ body>header nav.wrap #cloud.btn{height:auto;white-space:normal;line-height:1.3}
+ #cloudLabel{min-width:0;overflow-wrap:break-word}
+ #formLab .labList{container:replays / inline-size}
+ #formLab .labRow{
+  grid-template-columns:minmax(2rem,.54fr) minmax(4.4rem,1fr) minmax(3.2rem,.8fr) minmax(6.6rem,1.4fr);
+  gap:.35rem;line-height:1.32;padding:.48rem .6rem;min-height:44px
+ }
+ #formLab .labRow>span,#formLab .labCall{min-width:0;max-width:100%;white-space:normal;overflow-wrap:break-word}
+ #formLab .labMeter{line-height:1.4;padding:.28rem}
+ #formLab .labNumbers{grid-template-columns:repeat(auto-fit,minmax(min(100%,5.7rem),1fr));gap:.5rem 0}
+ #formLab .labNumbers strong{overflow-wrap:break-word;font-variant-numeric:tabular-nums}
+ #formLab .labVotes button,#formLab #labVerdict .labVotes button{flex:1 1 4.5rem;height:auto;padding:.45rem;min-height:44px}
+ #formLab .labBanner div{min-width:0}
+ #formLab #labWorkout{max-height:46dvh;overflow-y:auto}
+ #formLab #labWorkout div:not([hidden]){flex-wrap:wrap}
+}
+@media screen and (min-width:901px){
+ /* A flex item with inline size containment cannot infer its width from the labels. */
+ #dock{container-type:normal;flex:1 1 auto;justify-content:center;height:auto}
+ #dock button{flex:0 1 auto;padding:.45rem}
+}
+@media screen and (max-width:900px){
+ #dock{display:flex;align-items:stretch;gap:.12rem;padding-inline:.28rem}
+ #dock button{
+  flex:1 1 0;padding:.38rem .06rem;min-height:3.52rem;
+  gap:.16rem;font-size:.875rem;flex-direction:column
+ }
+ #dock [data-view=progress],#dock [data-view=lab]{flex-grow:1.34}
+ main.wrap{padding-bottom:calc(var(--dock-space,6.6rem) + 1.3rem + env(safe-area-inset-bottom))}
+ @container navigation (max-width:18rem){
+  #dock button,#dock [data-view=progress],#dock [data-view=lab]{flex:1 1 calc((100% - .3rem)/3)}
+ }
+ @container navigation (max-width:13rem){
+  #dock button,#dock [data-view=progress],#dock [data-view=lab]{flex:1 1 calc((100% - .16rem)/2)}
+ }
+}
+@container replays (max-width:19rem){
+ #formLab .labRow{grid-template-columns:2.1rem minmax(0,1fr) minmax(0,1fr);gap:.25rem}
+ #formLab .labRow span:last-child{grid-column:2/-1;justify-content:flex-start}
+ #formLab .labHead span:last-child{display:none}
+}
+@media screen and (max-width:24rem){
+ #formLab .labBanner div{width:100%}
+ #formLab .labBanner svg{display:none}
+}
+@media screen and (max-height:32rem){
+ #dock{position:static;width:100%;flex-basis:100%}
+}
+
+@media screen and (max-width:900px){
+ #dock.flowNavigation{position:static;order:10;grid-column:1/-1;width:100%;flex-basis:100%}
+}
+
+/* Reserve the safety action even when the keyboard or enlarged timer
+   leaves only a small portion of the viewport available. */
+#track.sessionUI .workDock {
+ display:grid;grid-template-columns:minmax(0,1fr);
+ grid-template-rows:auto minmax(0,1fr) auto
+}
+#track.sessionUI .workDock #trackError{grid-row:1;max-height:24dvh;overflow-y:auto}
+#track.sessionUI .workDock #restPill:not([hidden]){
+ grid-row:2;min-height:0;max-height:100%;width:100%;overflow:auto
+}
+#track.sessionUI .workDock .workButtons{grid-row:3;width:100%}
+#track.sessionUI .quickFields :is(input,select):focus-visible{background:var(--paper)}
+#track.sessionUI .quickFields button:active,#track.sessionUI .pairSummary button:active{box-shadow:inset 0 0 0 3px var(--ink)}
+#track.sessionUI .workButtons [data-do^=undo]:disabled{background:var(--soft);color:var(--muted);opacity:.8}

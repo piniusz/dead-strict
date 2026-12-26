@@ -391,7 +391,7 @@ function jointTracker(run){
 q('#labAnalyze').onclick=async()=>{
  if(!ready||job)return
  const details=q('#labDetails')
- for(const field of details.querySelectorAll('input,select')){
+ for(const field of details.querySelectorAll('input,select,textarea')){
   if(!field.checkValidity()){details.open=true;field.reportValidity();return}
  }
  if(!pull()&&q('#studyDepth').value===''){
@@ -641,7 +641,7 @@ function labFields(){
  ${numLab('studyLoad','Added kg · 0 for none',0,300)}
  ${numLab('studyDepth','<span id="studyDepthName"></span>',0,120)}</div>
  <div id="wallSetup" class="studyPair" hidden><label>Head relative to hands<select id="wallDirection"><option value="">Check direction</option><option value="target">Raised head target</option><option value="floor">Level with hands</option><option value="deficit">Deficit</option></select></label>${numLab('wallHands','Hand support height · cm',0,120)}</div>
- <label>Setup name (optional)<input id="studyVariation" maxlength="45" placeholder="e.g. low box, rings, fixed bar"></label>
+ <label>Setup name (optional)<textarea rows="1" class="expandField" id="studyVariation" maxlength="45" placeholder="e.g. low box, rings, fixed bar"></textarea></label>
  <label class="labCheck"><input id="studySymptoms" type="checkbox"> Pain or unusual symptoms</label>
  <p>Choose AMRAP only for a maximum test. Use the same setup name for comparable sets. No changes to your plan.</p>`
  q('#labRange').append(el)

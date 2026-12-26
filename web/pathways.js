@@ -65,10 +65,10 @@ function goalSettings(){
   '<p>Log first and last reps in reserve (RIR) and confirm recovery. Effort changes need two comparable workouts at least seven days apart. Your completed workouts stay intact.</p>'+
   (tracking?'<p role="status">Finish your saved workout before changing this setting.</p>':'')+'</section>':'')+
  (wall?'<h3>Wall depth</h3><p>Measure from your hand surface to the head target. After the floor, use a stable elevated hand position. Enter only a height with full lockout clearance and a safe exit. Leave both at 0 to stop at the floor.</p><div class="testfields">'+num('handHeight','Hand surface above floor (cm)',60)+num('wallLimit','Maximum usable deficit (cm)',60)+'</div><p>Example · On 10 cm handles a 9 cm head target gives a 1 cm deficit. Progress at most 1 cm per review. Shoulder level must be verified separately.</p>'+
- '<h3>Box setup</h3><p>Keep foot position, hand spacing and the bottom target consistent. Editing these notes changes which logged box sessions count for progression. Leave setup confirmation unchecked when they differ.</p><label>Repeatable setup notes<input name="boxSetup" maxlength="160" placeholder="Foot height and position, hand spacing, scale reference" value="'+esc(s.boxSetup||'')+'"></label>':'')+
+ '<h3>Box setup</h3><p>Keep foot position, hand spacing and the bottom target consistent. Editing these notes changes which logged box sessions count for progression. Leave setup confirmation unchecked when they differ.</p><label>Repeatable setup notes<textarea rows="1" class="expandField" name="boxSetup" maxlength="160" placeholder="Foot height and position, hand spacing, scale reference">'+esc(s.boxSetup||'')+'</textarea></label>':'')+
  (pull?'<h3>Pulling station</h3>'+(confirmGrip?'<p>Identify the setup actually used for your current test. Leave blank if unsure.</p>'+gripField(wt,''):'')+num('stationKg','Verified combined working limit (kg)',600)+'<p>Use a limit confirmed for weighted pulling on this installed setup. This includes bodyweight. Set 0 if unverified. Weighted work stays on hold until confirmed.</p>':'')+
  (wall?'<h3>Vest</h3>'+num('vestLimit','Active vest limit in kg · Enter 0 for bodyweight only',40):'')+
- (c.push==='dip'?'<h3>Dip station</h3><label>Bar type and width<input maxlength="80" name="dipSetup" placeholder="Parallel bars, 55 cm" value="'+esc(c.dipSetup||'')+'"></label>'+num('dipLimit','Verified dip limit, bodyweight plus load (kg)',600)+'<p>This limit is independent of the pull-up station. Leave 0 to pause weighted dips.</p>':'')+
+ (c.push==='dip'?'<h3>Dip station</h3><label>Bar type and width<textarea rows="1" class="expandField" maxlength="80" name="dipSetup" placeholder="Parallel bars, 55 cm">'+esc(c.dipSetup||'')+'</textarea></label>'+num('dipLimit','Verified dip limit, bodyweight plus load (kg)',600)+'<p>This limit is independent of the pull-up station. Leave 0 to pause weighted dips.</p>':'')+
  '<h3>Accessory volume</h3><label>Weekly approach<select name="accessoryVolume">'+[['smart','Adaptive · Start lower, earn extra sets'],['low','Lower · Keep the starting volume'],['full','Full · Use the original allocation']].map(([k,v])=>opt(k,v,c.accessoryVolume||'smart')).join('')+'</select></label><p>'+(c.days>=3?'Days 1 and 3 each start with up to 2 lateral sets, 2 triceps sets and 1 curl set when enabled. Curls stay off during pulling rehab. ':'')+'Two recovered weeks of each slot and its main work unlock extra volume in Adaptive. Recovery overrides still apply.</p>'+
  '<p role="alert" id="goalError"></p><button class="primary wide">Save settings</button></form>')
  if(typeof studio!=='undefined')studio.previewPriority(s)
@@ -257,14 +257,14 @@ function elbowScreen(){
  const update=()=>{
   const hide=screen.value!=='clear'
   $('#elbowMore').hidden=hide
-  $('#elbowMore').querySelectorAll('input,select').forEach(el=>el.disabled=hide)
+  $('#elbowMore').querySelectorAll('input,select,textarea').forEach(el=>el.disabled=hide)
  }
  const pull=form.elements.namedItem('pull')
  const refresh=()=>{
   update()
   const box=$('#sportOptions')
   box.hidden=screen.value!=='clear'||pull.value!=='graded'
-  box.querySelectorAll('input,select').forEach(el=>el.disabled=box.hidden)
+  box.querySelectorAll('input,select,textarea').forEach(el=>el.disabled=box.hidden)
  }
  screen.onchange=refresh;pull.onchange=refresh;refresh()
  form.onsubmit=e=>{
@@ -306,7 +306,7 @@ function elbowDialog(){
  if(!paused&&status!=='check'&&status!=='logged'){
   html+=sportPanel(state,p,status)
   const practice=q.pull==='graded'&&!sportGate(state,p)
-  const response=practice?elbowSelect('pullResult','Pulling practice',{skip:'Skipped',easy:'Pain-free · 4+ reps left',hard:'Pain-free but demanding / incomplete',pain:'Elbow or shoulder symptoms'})+'<label>Setup (optional)<input name="setup"  maxlength="60" placeholder="Cable kg, grip or foot position"></label>':''
+  const response=practice?elbowSelect('pullResult','Pulling practice',{skip:'Skipped',easy:'Pain-free · 4+ reps left',hard:'Pain-free but demanding / incomplete',pain:'Elbow or shoulder symptoms'})+'<label>Setup (optional)<textarea rows="1" class="expandField" name="setup"  maxlength="60" placeholder="Cable kg, grip or foot position"></textarea></label>':''
   html+='<section class="brief"><div class="eyebrow">'+esc(q.side)+' · Step '+(p.level+1)+' of 5 · '+(status==='due'?'Due':'Next session')+'</div><h3>'+dose[0]+' · '+dose[1]+'</h3><p>'+dose[2]+'</p><p>Rest 60 sec between sets. Leave several reps in reserve. Stop for sharp or increasing pain, more than 2/10, shoulder symptoms or loss of control. Never push through pain to finish.</p></section>'+
   '<p>Every other day or less often, independent of your training days. Use the same light resistance. If both elbows are affected, work each separately and log the worse response.</p>'
   if(!p.changed&&p.good>=2&&p.level<4&&status==='due')html+='<button class="btn wide" id="elbowAdvance">Try '+elbowDoses[p.level+1].join(' · ')+'</button>'

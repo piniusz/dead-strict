@@ -34,7 +34,7 @@ const studio=(()=>{
   const value={source:liveBinding(),draft:{...draft},from:from??+(pending?.dataset.from||0),
    page:+(pending?.dataset.step||(same?old.page:0)||0),editing:editing||!!pending,updated:Date.now()}
   if(pending){
-   value.fields=[...pending.querySelectorAll('input,select')].map(el=>el.type==='checkbox'?el.checked:el.value)
+   value.fields=[...pending.querySelectorAll('input,select,textarea')].map(el=>el.type==='checkbox'?el.checked:el.value)
   }else if(same)value.fields=old.fields
   if(!write(key,value))return saveProblem('The unfinished baseline could not be saved. Keep this page open.')
   return true
@@ -46,7 +46,7 @@ const studio=(()=>{
    if(!$('#assessment')||saved.from)assessment(saved.from||0,false)
    const form=$('#assessment')
    if(form){
-    const inputs=[...form.querySelectorAll('input,select')]
+    const inputs=[...form.querySelectorAll('input,select,textarea')]
     if(saved.fields?.length===inputs.length){
      inputs.forEach((el,i)=>{if(el.type==='checkbox')el.checked=!!saved.fields[i];else el.value=saved.fields[i]})
      form.oninput?.()

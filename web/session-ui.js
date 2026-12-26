@@ -1,5 +1,5 @@
 
-// The focused and all-sets views share one draft and the same save path.
+// Quick log, Focus and All sets share one draft and the same save path.
 const workoutUI=(()=>{
  const signalMode=()=>read('timer-mode','silent')
  // Some mobile keyboards resize only the visual viewport. Keep the workout
@@ -14,6 +14,10 @@ const workoutUI=(()=>{
   dialog.style.setProperty('--work-height',Math.floor(view.height)+'px')
   dialog.style.setProperty('--work-top',Math.floor(view.offsetTop)+'px')
   dialog.classList.toggle('lowKeyboard',view.height<370)
+  const field=document.activeElement
+  if(field?.matches('#workContent :is(input,textarea,select)'))requestAnimationFrame(()=>{
+   if(field.isConnected&&field===document.activeElement)field.scrollIntoView({block:'nearest'})
+  })
  }
  for(const evt of ['resize','scroll'])window.visualViewport?.addEventListener(evt,viewport,{passive:true})
  const position=d=>{
@@ -50,29 +54,26 @@ const workoutUI=(()=>{
  function control(d,act,key,v,btn){
   const {i,j}=position(d),c=d.cards[i]
   let stay=true
-  if(act==='overview')d.overview=!d.overview
-  else if(act==='jumpSet'){d.focus={i:+key,j:+v};d.overview=false}
+  if(['quick','focus','overview'].includes(act)){
+   d.quick=act==='quick'
+   d.overview=act==='overview'
+   write('workout-view',act)
+  }
+  else if(act==='jumpSet'){d.focus={i:+key,j:+v};d.quick=false;d.overview=false}
   else if(act==='undoSet'){
    const prev=d.lastSet,card=d.cards[prev?.i],row=card?.rows[prev?.j]
    if(!row?.done)return true
-   row.done=false
-   if(d.rest?.i===prev.i&&d.rest?.j===prev.j)d.rest=null
-   if(!prev.j)delete card.f.first
-   delete card.f.last;delete card.f.stop
-   d.focus=prev;d.lastSet=null
+   unlogSet(d,prev.i,prev.j)
+   d.focus=prev
   }else if(act==='rate'){
    // During rest, rate the set just logged, even after moving to another lift.
    const at=btn.closest('.rateGroup')
    const card=d.cards[+at.dataset.card],index=+at.dataset.row,row=card.rows[index]
-   row.rir=row.rir===key?'':key
-   if(!index)card.f.first=row.rir
-   if(card.rows.length-1===index||index===card.x.minSets-1)card.f.last=row.rir
-   if(card.b)card.f.test=row.rir
-   if(card.f.stop==='Planned'&&!['2','3','4','5+'].includes(card.f.last))delete card.f.stop
-  }else if(act==='painNow'){painReport(d);return true}
+   setReserve(card,index,row.rir===key?'':key)
+  }else if(act==='painNow'){painReport(d,+btn.dataset.fromLab);return true}
   else if(act==='options'){preferences(d);return true}
   else if(act==='adjustCard'){
-   d.overview=true
+   d.quick=false;d.overview=true
    d.focus={i:+key,j:0}
   }else if(act==='finish'){
    if(!d.hold&&!d.finishReady&&needsReason(d)){stopReasons(d);return true}
@@ -81,20 +82,28 @@ const workoutUI=(()=>{
   }else stay=false
   if(stay){
    drawTrack();saveLive()
-   if(['overview','jumpSet','adjustCard','undoSet'].includes(act))scrollToSet(d)
+   if(act==='quick')$('#workContent').scrollTop=0
+   else if(['focus','overview','jumpSet','adjustCard','undoSet'].includes(act))scrollToSet(d,act==='undoSet')
   }
   return stay
  }
- function scrollToSet(d){
+ function scrollToSet(d,edit=false){
   const {i,j}=position(d)
+  if(d.quick){
+   const card=$('#workContent .quickCard[data-card="'+i+'"]')
+   card?.scrollIntoView({block:'nearest'})
+   card?.querySelector('.quickTitle')?.focus({preventScroll:true})
+   return
+  }
   const el=$('#track [data-card="'+i+'"] [data-row="'+j+'"] [data-field="reps"]')
   if(d.overview)el?.scrollIntoView({block:'center'})
   else $('#workContent').scrollTop=0
-  if(el)el.focus({preventScroll:true})
+  const target=edit?el:d.overview?el?.closest('.trow')?.querySelector('[data-do=done]'):$('.focusSet h1')
+  target?.focus({preventScroll:true})
  }
- function painReport(d){
+ function painReport(d,labIndex){
   const pending=d.cards.findIndex(c=>c.f.pain&&(!c.f.location||!specified(c.f.painScore)))
-  const i=pending>=0?pending:(d.hold||d.rest||position(d)).i,c=d.cards[i]
+  const i=pending>=0?pending:d.cards[labIndex]?labIndex:(d.hold||d.rest||position(d)).i,c=d.cards[i]
   const prior={...c.f}
   // Save the stop immediately. Closing the sheet cannot clear it.
   d.hold=null;d.rest=null
@@ -203,7 +212,7 @@ const workoutUI=(()=>{
   const min=x.minSets&&done===x.minSets
   const canStop=min&&!f.changed&&!f.form&&!f.pain&&!f.slow&&!f.shortRest&&['2','3','4','5+'].includes(f.last)&&rows.filter(v=>v.done).every(v=>v.reps>=c.target&&v.value===c.val)
   const segments=rows.map((v,k)=>'<button data-do="jumpSet:'+i+':'+k+'" class="'+(v.done?'logged ':'')+(j===k?'now':'')+'" aria-label="'+esc(x.n)+' · Set '+(k+1+(c.splitDone||0))+(v.done?' logged':' unlogged')+'" '+(j===k?'aria-current="step"':'')+'><i></i></button>').join('')
-  return '<section class="focusSet" data-card="'+i+'"><div class="movementTitle"><div><div class="eyebrow">'+(b?'Retest':'Set '+badge)+'</div><h1>'+esc(x.n)+'</h1></div>'+labCardAction(c)+'</div>'+
+  return '<section class="focusSet" data-card="'+i+'"><div class="movementTitle"><div><div class="eyebrow">'+(b?'Retest':'Set '+badge)+'</div><h1 tabindex="-1">'+esc(x.n)+'</h1></div>'+labCardAction(c)+'</div>'+
    '<div class="setSegments" aria-label="Select set">'+segments+'</div>'+
    '<b class="focusNote">'+esc(f.deeper?wallGuide(state,c.next):x.note)+'</b><p class="focusTarget">'+target+' · '+esc(x.rest)+' min rest</p>'+pending+
    (x.adjustment||x.checkSetup?'<p class="effortNote">'+esc(x.adjustment?.reason||x.checkSetup)+'</p>':'')+
@@ -212,7 +221,7 @@ const workoutUI=(()=>{
    measureUI.editButton(c,row,j)+effortControls(c,i,j)+'</section>'+
    (canStop?'<div class="rangeFinish">'+trackBtn('pick:stop:Planned',f.stop==='Planned'?'Planned stop selected · Undo':'Finish at '+x.minSets+' sets',f.stop==='Planned')+'</div>':'')+
    '<div class="focusFlags">'+trackBtn('toggle:confirmed',f.confirmed?'Setup confirmed':'Confirm setup',!!f.confirmed)+trackBtn('toggle:changed','Setup changed',!!f.changed)+trackBtn('toggle:slow','Slower rep',!!f.slow)+trackBtn('toggle:form','Form break',!!f.form)+'</div>'+
-   (f.changed?'<label>What changed?<input maxlength="120" data-field="note" value="'+esc(f.note||'')+'"></label>':'')+
+   (f.changed?'<label>What changed?<textarea rows="1" class="expandField" maxlength="120" data-field="note">'+esc(f.note||'')+'</textarea></label>':'')+
    (undo&&!live.hold?'<button class="undoSet" data-do="undoSet">Undo last set · '+esc(live.cards[last.i].x.n)+'</button>':'')+
    '<details class="setMore"><summary>Effort, technique &amp; more</summary>'+
    (x.note?'<p>'+esc(x.note)+'</p>':'')+(c.previous?'<p>Previous · '+esc(c.previous)+'</p>':'')+
@@ -234,9 +243,13 @@ const workoutUI=(()=>{
   const attr=was.action?'[data-do="'+was.action+'"]':was.field?'[data-field="'+was.field+'"]':was.id?'#'+was.id:''
   if(!attr)return
   let target=el.querySelector((was.card!=null?'[data-card="'+was.card+'"] ':'')+(was.row!=null?'[data-row="'+was.row+'"] ':'')+attr)
+  if(!target&&was.card!=null&&live.quick){
+   const card=el.querySelector('.quickCard[data-card="'+was.card+'"]')
+   target=card?.querySelector(attr)||card?.querySelector('.quickEdit,.quickTitle')
+  }
   if(!target)target=el.querySelector(attr)
-  if(!target||target.hidden||target.disabled)target=el.querySelector('.workButtons .saveSet button,.workButtons [data-do=finish],#restPill [data-do=stop]')||el.querySelector('.jumpLine [data-do=finish]')
-  if(target?.closest('.jumpLine')&&getComputedStyle(target.closest('.sessionBar')).display==='none')target=el.querySelector('.shortJump [data-do=finish]')
+  if(!target||target.hidden||target.disabled)target=el.querySelector('.workButtons .saveSet button,.workButtons [data-do=finish],#restPill [data-do=stop]')||el.querySelector('.sessionBar [data-do=finish]')
+  if(target?.closest('.sessionBar')&&getComputedStyle(target.closest('.sessionBar')).display==='none')target=el.querySelector('.shortTools '+attr)
   target?.focus({preventScroll:true})
   const content=$('#workContent')
   if(target&&content.contains(target)){
@@ -245,14 +258,14 @@ const workoutUI=(()=>{
   }
  }
  function accessibility(el,d){
-  for(const node of el.querySelectorAll('[data-card] button,[data-card] input,[data-card] select')){
+  for(const node of el.querySelectorAll('[data-card] button,[data-card] input,[data-card] textarea,[data-card] select')){
    const i=+node.closest('[data-card]').dataset.card,c=d.cards[i]
    if(!c)continue
    const j=node.closest('[data-row]')?.dataset.row??node.dataset.editSet
    const action=node.dataset.do||'',verb=node.getAttribute('aria-label')||node.textContent
    const prefix=c.x.n+(j==null?'':' · Set '+(+j+1+(c.splitDone||0)))
    const selector=action.startsWith('rate:')?' · Reps in reserve':action.startsWith('pick:')?' · '+(node.parentNode.querySelector('small')?.textContent||'Select'):(node.dataset.field&&!verb?' · '+(node.closest('label')?.textContent||node.dataset.field):'')
-   if(!verb.startsWith(c.x.n))node.setAttribute('aria-label',prefix+selector+' · '+verb)
+   if(!verb.startsWith(c.x.n))node.setAttribute('aria-label',prefix+selector+(verb?' · '+verb:''))
    if(/^pick:|^toggle:|^rate:|^done$/.test(action))node.setAttribute('aria-pressed',String(node.classList.contains('selected')||action==='done'&&c.rows[j]?.done||false))
   }
  }
@@ -263,26 +276,31 @@ const workoutUI=(()=>{
   const active=d.hold,done=d.cards.reduce((n,z)=>n+z.rows.filter(v=>v.done).length,0)
   const total=d.cards.reduce((n,z)=>n+z.rows.length,0)
   const complete=d.cards.every(v=>v.f.pain||v.f.stop==='Planned'||relatedStop(d,v)||v.rows.every(z=>z.done))
-  const quick=trackBtn('back','‹ Train')+trackBtn('overview',d.overview?'Current set':'All sets')+trackBtn('options','Options')
   const jump='<select id="jumpLift" aria-label="Jump to exercise">'+d.cards.map((v,k)=>opt(k,(k+1)+' · '+v.x.n+' ('+v.rows.filter(z=>z.done).length+'/'+v.rows.length+')',i)).join('')+'<option value="finish">Finish workout</option></select>'
+  const nav=trackBtn('back','‹ Train')+'<b aria-live="polite">'+(active?'Timing':done+' / '+total+' logged')+'</b>'+
+   screenToggle(d.wake)+trackBtn('options','Options')+trackBtn('finish','Finish')
+  const last=d.lastSet,canUndo=d.cards[last?.i]?.rows[last?.j]?.done
+  const undo=quickLog.undoable(d)?trackBtn('undoBoth','Undo both'):canUndo?trackBtn('undoSet','Undo set',false,'Undo last set · '+d.cards[last.i].x.n):''
   const step=(j+1+(c.splitDone||0)),action=r.done?'Undo set '+step:c.timed?'Start hold':'Log set '+step+' ✓'
   const useFinish=complete||d.overview||c.f.pain||relatedStop(d,c)
   const restoreReport=d.cards.some(v=>v.f.pain&&!v.f.location)
   const draftDate='<details class="sessionDate"><summary>'+esc(d.date)+' · Workout date</summary><label>Workout date<input id="trackDate" required type="date" max="'+localDate()+'" value="'+esc(d.date)+'"></label></details>'
-  const activeInfo=active?'Timing':done+' / '+total+' logged'
+  const primary=useFinish?'<button class="primary" data-do="finish">Finish &amp; save</button>':
+    '<div class="saveSet" data-card="'+i+'"><div data-row="'+j+'"><button class="primary" data-do="done">'+action+'</button></div></div>'
+  const toolbar=d.quick?(undo||(!complete?trackBtn('undoSet','Undo set',false,'No sets to undo',true):''))+(complete?primary:''):primary
   el.classList.add('sessionUI')
+  el.classList.toggle('quickView',!!d.quick)
   viewport()
-  el.innerHTML='<div class="tbar sessionBar"><div>'+trackBtn('back','‹ Train')+trackBtn('overview',d.overview?'Current set':'All sets')+'<b>'+activeInfo+'</b>'+trackBtn('options','Options')+'</div><div class="jumpLine">'+jump+screenToggle(d.wake)+'<button type="button" data-do="finish">Finish</button></div><button hidden data-do="discard">Discard</button></div>'+
-   '<div id="workContent"><div class="trackWrap"><div class="shortTools">'+quick+'</div><div class="shortJump">'+jump.replace('id="jumpLift"','id="smallJump"')+trackBtn('finish','Finish')+'</div><p id="trackError" role="alert"></p>'+
+  el.innerHTML='<div class="tbar sessionBar"><div class="workNav">'+nav+'</div><button hidden data-do="discard">Discard</button></div>'+
+   '<div id="workContent"><div class="trackWrap"><div class="shortTools">'+nav+'</div>'+quickLog.modes(d)+
+   '<div class="jumpLine"'+(d.quick?' hidden':'')+'>'+jump+'</div><div class="shortJump"'+(d.quick?' hidden':'')+'>'+jump.replace('id="jumpLift"','id="smallJump"')+'</div>'+
    (restoreReport?'<p class="twarn">Finish the pain report before saving. Choose Stop for pain to reopen it.</p>':'')+
    (d.elbowCheck?'<p class="twarn">No pulls or curls. Follow your clinician’s plan.</p>':'')+
-   (d.overview?d.cards.map(trackCard).join(''):current(c,i,j))+draftDate+
+   (d.quick?quickLog.list(d):d.overview?d.cards.map(trackCard).join(''):current(c,i,j))+draftDate+
    '<p class="sessionFoot">W'+d.w+' · Day '+(d.i+1)+' · '+
    (JSON.stringify(read(liveKey,null))===JSON.stringify(d)?'Draft saved on this device':'Changes awaiting save')+'</p></div></div>'+
-   '<div class="workDock"><div id="restPill" hidden></div><div class="workButtons">'+
-   (active?'':useFinish?'<button class="primary" data-do="finish">Finish &amp; save</button>':
-    '<div class="saveSet" data-card="'+i+'"><div data-row="'+j+'"><button class="primary" data-do="done">'+action+'</button></div></div>')+
-   '<button data-do="painNow" class="painNow">Stop for pain</button></div><div class="srOnly" role="status" id="timerStatus"></div></div>'
+   '<div class="workDock"><p id="trackError" role="alert"></p><div id="restPill" hidden></div><div class="workButtons">'+
+   (active?'':toolbar)+'<button data-do="painNow" class="painNow">Stop for pain</button></div><div class="srOnly" role="status" id="timerStatus"></div></div>'
   $('#jumpLift').onchange=$('#smallJump').onchange=e=>{
    const k=e.target.value
    if(k==='finish')return $('#track [data-do=finish]').click()
@@ -298,7 +316,7 @@ const workoutUI=(()=>{
   return JSON.stringify([d.binding?state.cycleId:'',d.i,d.cards.filter(c=>c.id).map(c=>[c.x.n,c.x.s,c.x.rest,c.unit,c.b?.t.name||''])])
  }
  function clockSave(d){
-  if(!d.startedAt||!d.expected||d.noWork||d.date!==localDate()||d.interrupted||d.hiddenAt||d.closedAt||d.cards.some(c=>c.f.pain||c.f.shortRest||c.splitDone||c.id&&c.rows.filter(r=>r.done).length!==c.x.s))return
+  if(!d.startedAt||!d.expected||d.pairedWork||d.noWork||d.date!==localDate()||d.interrupted||d.hiddenAt||d.closedAt||d.cards.some(c=>c.f.pain||c.f.shortRest||c.splitDone||c.id&&c.rows.filter(r=>r.done).length!==c.x.s))return
   const duration=Math.round((Date.now()-d.startedAt)/60000)
   if(duration<1||duration>240)return
   const list=read('durations',[])

@@ -113,7 +113,9 @@ function guide(){
  <p>Use Time today to choose 30, 45 or 60 minutes before starting. Only optional exercises can move out. The day still shows any overrun after protecting main work, supporting lifts and rest. Compare weekly schedules in More before changing the next baseline.</p>
  <h3>Effort adjustments</h3><p>For wall partials, Box HSPU and weighted pull-ups, choose More → Goal settings. Log each set, confirm the setup and record first and last RIR. Flag shorter rests. Check your joints the next morning.</p>
  <p>A changed press setup can call for a repeat. Two hard starts on strength pull-ups can lower the load one step. If reserve falls late twice, you may see a range such as 3–4 × 5. After three clean sets with at least 2 RIR, select Finish at 3 sets or do the fourth only if you can keep 2 RIR. See Training review for the reason.</p>
- <h3>While logging</h3><p>Use the set controls to record actual work. During rest, the effort prompt names the set you finished. Choose Unsure if needed. Open the measured setup under each set for load, support and range. Use All sets for direct edits. The jump menu switches exercises. Choose Stop for pain even if you have no completed reps.</p>
+ <h3>While logging</h3><p>Quick log shows the next set for every exercise. Adjust reps and load or depth, then tap Log set on the exercise you did. Enter RIR for clean reps left in reserve. Leave it blank if unsure. Tap Edit to correct your last set or confirm its setup. Use Stop for pain even with zero completed reps.</p>
+ <p>Tap the exercise name to open Focus. During rest, the effort prompt names the set you finished. Use All sets for direct edits, added sets, support and range.</p>
+ <h3>Supersets</h3><p>In Quick log, choose + Superset, select two exercises and tap Pair exercises. Log them separately in either order or tap Log both after finishing both sets. Keep the planned rest before repeating each lift. If one side is ahead, finish the other side individually. Undo both reopens the round. Edit lets you undo one side.</p>
  <h3>After each session</h3><p>Log actual reps or seconds and technique. Check joints tomorrow. Slow reps repeat. Missed reps or form loss reduce work. A worse morning, new unusual symptoms or discomfort at 5/10 or above pause related work. Open Recovery before returning. Two comfortable assisted days with morning checks and your explicit confirmation lead to one lighter session. Stop any painful exercise. Seek clinical guidance for persistent or worsening symptoms.</p>
  <h3>How progress is decided</h3><p>Each training day progresses independently. Open Progress and select a lift to compare completed sets, matched work and recovery. Confirm actual load, setup, full rest and a later check-in. Count two recovered loading weeks at least seven days apart in the same slot. A recent change in setup needs review. Unresolved pauses and missing recovery checks still apply across the lift. The last set is compared with the listed RIR. Zero reserve or missing the buffer by two or more reps calls for a repeat.</p>
  <p>Box work builds reps, then adds sets in Development. Intensification uses the latest tested load and longer rests. Enable calibrated targets to try one small increase across both box days per block when capacity allows. A reviewed setup change uses that allowance. For harder retests, log all reps and confirm actual load or depth on two qualifying weeks. Forecasts assume clean work. An open session waits for the previous log.</p>
@@ -245,8 +247,8 @@ function reviewBlock(start){
  card.querySelector('.offline').hidden=mode!=='offline'
  get('offline').disabled=mode!=='offline'
  box.hidden=!fresh||switching
- box.querySelectorAll('input,select').forEach(x=>x.disabled=box.hidden)
- const wall=card.querySelector('.switchWall');if(wall){wall.hidden=!switching;wall.querySelectorAll('input,select').forEach(x=>x.disabled=!switching)}
+ box.querySelectorAll('input,select,textarea').forEach(x=>x.disabled=box.hidden)
+ const wall=card.querySelector('.switchWall');if(wall){wall.hidden=!switching;wall.querySelectorAll('input,select,textarea').forEach(x=>x.disabled=!switching)}
  const r={max:+get('max').value,date:get('date').value,bw,testRir:switching?null:get('testRir')?.value}
  if(get('grip'))r.grip=get('grip').value
  if(t.weighted)r.kg=+get('kg').value

@@ -22,6 +22,7 @@ async function test(){
    assert.match(api.changedPrescriptions(before,after),/changed prescriptions/)
   }
   click('#days [data-track="0"]')
+  click('#track [data-do=focus]')
   const card=draft().cards[0]
   assert.equal(card.x.n,main)
   for(const z of card.rows)click('#track .workDock [data-do=done]')

@@ -42,6 +42,7 @@ async function test(){
    }
    click('#dock [data-view=train]')
    click('[data-track="0"]')
+   click('#track [data-do=focus]')
    click('#track .workDock [data-do=done]')
    assert(!$('#restPill').hidden)
    click('#track .focusSet [data-do=lab]')
@@ -59,6 +60,31 @@ async function test(){
   }
   t.close()
  }
- console.log('Both production modules load. Direct Lab access, progress tools, live rest, return to Track and Stop for pain passed.')
+ {
+  const t=run('start'),{$,click,save}=t
+  await load(t)
+  click('[data-track="0"]')
+  click('#track [data-do=pair]')
+  save('#pairForm')
+  click('#track [data-do=logBoth]')
+  assert.equal(t.draft().rest.i,1)
+  const first='.quickCard[data-card="0"] [data-do=lab]'
+  click(first)
+  assert.equal($('#labMode').value,'wall')
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal($('#labMode').parentElement.querySelector('.choiceText').textContent,'Wall HSPU')
+  assert(!$('#labRest').hidden)
+  click('#labWorkout [data-do=back]')
+  assert.deepEqual(t.draft().pair,[0,1])
+  assert($('#track [data-do=undoBoth]'))
+  click(first)
+  click('#labWorkout [data-do=labPain]')
+  assert.equal($('#painReport [name=exercise]').value,'0')
+  assert(t.draft().cards[0].f.pain)
+  assert(!t.draft().cards[1].f.pain)
+  assert(!t.draft().rest)
+  t.close()
+ }
+ console.log('Both production modules load. Lab access, live rest, return to Quick log and reporting symptoms on the filmed lift passed.')
 }
 test().catch(e=>{console.error(e);process.exit(1)})

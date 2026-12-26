@@ -15,7 +15,7 @@ const key='setform2-live-workout'
 }
 {
  const t=run('start')
- t.click(launch);t.click(done);t.click(pain);t.click('#close')
+ t.click(launch);t.click('#track [data-do=focus]');t.click(done);t.click(pain);t.click('#close')
  assert(t.draft().cards[0].f.pain)
  t.click(pain)
  assert.equal(t.$('#painReport [name=exercise]').value,'0')
@@ -44,7 +44,7 @@ const key='setform2-live-workout'
 }
 {
  const t=run('start')
- t.click(launch);t.click(done)
+ t.click(launch);t.click('#track [data-do=focus]');t.click(done)
  const stale=JSON.stringify(t.draft())
  t.click('#track [data-do="rate:3"]')
  const latest=t.store.getItem(key)
@@ -66,7 +66,7 @@ const key='setform2-live-workout'
 }
 {
  const t=run('start')
- t.click(launch);t.click(done)
+ t.click(launch);t.click('#track [data-do=focus]');t.click(done)
  const data={...t.store}
  const s=t.data()
  s.cycleId='different-cycle';s.revision++
@@ -85,7 +85,7 @@ const key='setform2-live-workout'
 }
 {
  const t=run('start')
- t.click(launch);t.click(done)
+ t.click(launch);t.click('#track [data-do=focus]');t.click(done)
  const data={...t.store},d=t.draft()
  d.date=d.openedDay='2026-03-16'
  data[key]=JSON.stringify(d)
@@ -117,7 +117,7 @@ const key='setform2-live-workout'
 }
 {
  const t=run('start')
- t.click(launch)
+ t.click(launch);t.click('#track [data-do=focus]')
  const before=t.store.getItem('setform2-active')
  t.exec('const set=Storage.prototype.setItem; Storage.prototype.setItem=function(k,v){if(k==="setform2-active")throw Error("quota");return set.call(this,k,v)}')
  t.click(done);t.click(finish)
@@ -133,7 +133,7 @@ const key='setform2-live-workout'
 }
 {
  const t=run('start')
- t.click(launch);t.click(done);t.click(pain)
+ t.click(launch);t.click('#track [data-do=focus]');t.click(done);t.click(pain)
  t.change('#painReport [name=area]','Shoulder');t.change('#painReport [name=side]','Right');t.change('#painReport [name=rating]','4')
  t.save('#painReport')
  const id='1-0-0',entry=()=>t.data().logs[id],prior=entry()
@@ -169,7 +169,7 @@ const key='setform2-live-workout'
 }
 {
  const t=run('start')
- t.click(launch)
+ t.click(launch);t.click('#track [data-do=focus]')
  // Complete the last open set after a jump, then edit the finished day.
  t.exec("for(const card of live.cards)for(const r of card.rows)r.done=true;live.focus={i:0,j:live.cards[0].rows.length-1};live.cards[0].rows.at(-1).done=false;drawTrack();saveLive()")
  t.click(done)
@@ -180,7 +180,7 @@ const key='setform2-live-workout'
  assert.equal(t.draft().rest,null)
  assert.equal(t.draft().cards[0].rows.length,2)
  assert.equal(t.draft().focus.j,1)
- t.click('#track [data-do=overview]')
+ t.click('#track [data-do=focus]')
  assert(t.$('#track .workDock [data-do=finish]'))
  assert(t.$('#restPill').hidden)
  assert(!t.$('#track [data-do=undoSet]'))
@@ -194,7 +194,7 @@ const key='setform2-live-workout'
  assert(!t.$(done))
  t.click('#track [data-do=overview]')
  assert(t.$('#track [data-card="3"] [data-do=done]').disabled)
- t.click('#track [data-do=overview]')
+ t.click('#track [data-do=focus]')
  t.exec("live.cards[2].rows[0].done=true;live.focus=live.lastSet={i:0,j:9};drawTrack()")
  t.check()
  assert(t.$('#track .focusSet'))

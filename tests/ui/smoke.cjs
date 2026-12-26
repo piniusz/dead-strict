@@ -2,6 +2,7 @@ const {run,assert}=require('./dom.cjs')
 const t=run('start')
 const {click,all,get,$,change,draft,save,data,close}=t
 click('[data-track="0"]')
+click('#track [data-do=focus]')
 assert($('#track').open)
 assert.equal(all('.focusSet').length,1)
 const step='#track .focusSet [data-do="plus:reps"]'
@@ -19,7 +20,7 @@ click('#track [data-do="overview"]')
 assert(all('.trackCard').length>=2)
 click('#track .trackCard [data-do="done"]')
 assert(draft().cards[0].rows[0].done)
-click('#track [data-do="overview"]')
+click('#track [data-do="focus"]')
 click('#track [data-do="painNow"]')
 change('#painReport [name=area]','Shoulder')
 change('#painReport [name=rating]','6')
@@ -46,6 +47,7 @@ close()
 {
  const t=run('start'),{click,save,change,data,draft,close,$}=t
  click('[data-track="0"]')
+ click('#track [data-do=focus]')
  click('#track [data-do="measure:0"]')
  change('#setDetails [data-setup=hands]','50 cm')
  click('#setDetails [name=verified]')
@@ -71,6 +73,7 @@ close()
 {
  const t=run('start'),{click,save,data,draft,close,$}=t
  click('[data-track="0"]')
+ click('#track [data-do=focus]')
  const log='#track .workDock [data-do=done]'
  const prompt='.rateGroup'
  click(log)
@@ -100,6 +103,7 @@ close()
 {
  const t=run('start'),{click,save,change,data,$,close}=t
  click('[data-track="0"]')
+ click('#track [data-do=focus]')
  for(let j=0;j<3;j++){
   click('#track [data-do="measure:'+j+'"]')
   change('#setDetails [name=mass]','2')

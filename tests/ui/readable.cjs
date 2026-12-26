@@ -1,0 +1,91 @@
+// Check dynamic captions against the actual native form values, without
+// pretending the in-memory DOM can lay out or paint a device screen.
+const {run,assert}=require('./dom.cjs')
+const settle=()=>new Promise(resolve=>setImmediate(resolve))
+function captions(t){
+ for(const el of t.all('select:not([data-field=rir])')){
+  if(el.multiple||el.size>1)continue
+  const wrapper=el.parentElement
+  assert(wrapper.classList.contains('fullChoice'),el.id||el.name)
+  const span=wrapper.querySelector('.choiceText')
+  assert.equal(span.getAttribute('aria-hidden'),'true')
+  assert.equal(span.textContent,[...el.options].find(o=>o.selected)?.label||'',el.id||el.name)
+  assert.equal(wrapper.querySelectorAll('select').length,1)
+  assert(!wrapper.closest('.fullChoice .fullChoice'))
+ }
+ t.check()
+}
+async function test(){
+ const t=run('start'),{win,click,change,save,$,all}=t
+ await settle();captions(t)
+ click('[data-track="0"]')
+ await settle();captions(t)
+ assert.equal(all('.quickFields .reserve .fullChoice').length,0)
+ click('#track [data-do=pair]')
+ await settle();captions(t)
+ const choice=$('#pairForm [name=second]')
+ assert(choice.labels.length)
+ assert.equal(choice.parentNode.querySelector('.choiceText').textContent,'Weighted pull-up')
+ change('#pairForm [name=second]','4')
+ assert.equal(choice.parentNode.querySelector('.choiceText').textContent,'Cable pressdown')
+ assert.equal(new win.FormData($('#pairForm')).get('second'),'4')
+ save('#pairForm')
+ assert.deepEqual(t.draft().pair,[0,4])
+ click('#track [data-do=focus]')
+ await settle();captions(t)
+ change('#jumpLift','1')
+ await settle();captions(t)
+ assert.match($('#jumpLift').parentNode.textContent,/Weighted pull-up/)
+ assert.equal($('.focusSet h1').textContent,'Weighted pull-up')
+ click('.focusSet [data-do="toggle:changed"]')
+ const note='The first two sets used a wider grip and a different belt. I adjusted the chain length for the last two sets.'
+ change('#track textarea[data-field=note]',note)
+ click('#track [data-do=quick]')
+ click('.quickCard[data-card="1"] .quickTitle')
+ assert.equal($('#track textarea[data-field=note]').value,note)
+ assert.equal(t.draft().cards[1].f.note,note)
+ click('#track [data-do="measure:0"]')
+ await settle();captions(t)
+ const fields=all('#setDetails [data-setup]')
+ assert(fields.length>0)
+ for(const el of fields)assert(el.labels.length)
+ const text=fields.find(el=>el.matches('textarea'))
+ if(text){
+  const value='Long setup with commas, symbols & angle brackets <5 cm> ' + 'x'.repeat(35)
+  change('#setDetails [data-setup="'+text.dataset.setup+'"]',value)
+  save('#setDetails')
+  assert.equal(t.draft().cards[1].rows[0].setup[text.dataset.setup],value)
+ }else click('#close')
+ click('#track [data-do=back]')
+ click('[data-log="1-0-0"]')
+ await settle();captions(t)
+ const reason=$('#feedback [name=stopReason]')
+ const original=reason.selectedOptions[0].label
+ change('#feedback [name=stopReason]','Equipment')
+ assert.equal(new win.FormData($('#feedback')).get('stopReason'),'Equipment')
+ $('#feedback').reset()
+ await new Promise(resolve=>win.requestAnimationFrame(resolve))
+ await settle();captions(t)
+ assert.equal(reason.parentNode.querySelector('.choiceText').textContent,original)
+ const long='Unusually long equipment option with <markup> and & characters for a narrow screen'
+ reason.add(new win.Option(long,'fixture',true,true))
+ await settle();captions(t)
+ assert.equal(reason.parentNode.querySelector('.choiceText').textContent,long)
+ assert(!reason.parentNode.querySelector('markup'))
+ reason.hidden=true
+ await settle()
+ assert(reason.parentNode.hidden)
+ reason.hidden=false
+ await settle()
+ assert(!reason.parentNode.hidden)
+ click('#close')
+ click('#dock [data-view=more]')
+ click('#details')
+ await settle();captions(t)
+ click('#close')
+ click('#quickGoals')
+ await settle();captions(t)
+ t.close()
+ console.log('Wrapping captions mirror native picker labels, changes, reset, option updates and form submissions. Long notes retained.')
+}
+test().catch(e=>{console.error(e);process.exit(1)})
