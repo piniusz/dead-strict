@@ -59,7 +59,7 @@ globalThis.studies=(()=>{
     if(!x?.slotId||a.aux||!first||!w||w>16||recovery(w)||!a.morning?.date||a.morning.response!=='ok'||
      x.variationId||x.modification||a.variationId||a.familiarization||a.calibration||a.stopReason&&a.stopReason!=='Planned'||
      !specified(first.rir)||!/^[0-4]$/.test(String(first.rir))||String(x.r).endsWith('s')||!a.loggedAt||!a.workoutDate||
-     a.morning.date>localDate()||!a.standardSet||evidenceIssue({...s,evidenceVersion:2},null,a,w))continue
+     a.morning.date>localDate()||evidenceIssue({...s,evidenceVersion:2},null,a,w))continue
     const bw=+first.setup?.bw||+bodyAt(s,w)
     if(!bw||!Number.isFinite(bw)||!+first.reps||first.number!==1)continue
     const sig=JSON.stringify([x.goalId,x.stageId,x.slotId,x.slotPurpose,skillSignature(x.n,first.setup),first.unit,+first.value,bw,+first.rir])
@@ -110,7 +110,7 @@ globalThis.studies=(()=>{
   const protocol='<p>Outcome fixed in advance · clean first-set reps at the same reported reserve, load, bodyweight, setup and slot. Review freshness, order and rest for each new session. Count weeks 1–3 on distinct dates, 4–10 days apart. Include ties. Exclude deloads, incomplete blocks and repeat dates.</p>'
   if(!d){
    view('Register peak timing',protocol+(choices.length?'<form id="peakForm">'+optList(choices)+choice('register','Use this reference prospectively. Earlier work cannot count.')+
-    '<button class="primary wide">Register outcome</button></form>':'<p>First record a measured rep exercise with setup confirmed, first-set reserve and a good later recovery check. This supplies a reference only.</p>')+back())
+    '<button class="primary wide">Register outcome</button></form>':'<p>First record a measured rep exercise at the prescribed setup with first-set reserve and a good later recovery check. This supplies a reference only.</p>')+back())
    const form=$('#peakForm')
    if(!form)return
    showRef(form,choices)
@@ -155,7 +155,7 @@ globalThis.studies=(()=>{
   if(!d){
    view('Deep Box comparison',protocol+(rows.length?'<form id="registerPair">'+optList(rows)+box('Usual rest before the set (seconds)','rest',60,900)+
     choice('review','My 16-week cycle and review are complete. I am recovered and cleared for both conditions.')+
-    '<button class="primary wide">Register one comparison</button></form>':'<p>First complete a measured deep Box session with a confirmed setup, reserve of at least one and a later normal recovery check.</p>')+back())
+    '<button class="primary wide">Register one comparison</button></form>':'<p>First complete a measured deep Box session at the prescribed setup, reserve of at least one and a later normal recovery check.</p>')+back())
    const form=$('#registerPair')
    if(!form)return
    showRef(form,rows)

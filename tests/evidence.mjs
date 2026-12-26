@@ -18,7 +18,7 @@ function run(plan,variant,offset=0){
    if(!c.x.key)return
    if(changed)c.f.changed=true
    if(variant==='mixed'&&c.rows.length>1)c.rows.at(-1).value=c.val+1
-   if(variant==='unknown')c.f.confirmed=false
+   if(variant==='noCheckbox')c.f.confirmed=false
    if(variant==='assisted')for(const row of c.rows)row.setup.assistance=['box','wall'].includes(api.movementKind(c.x.n))?'More':'Other'
    if(variant==='interrupted'&&c.rows.length>1){c.rows.at(-1).done=false;c.f.stop='Interrupted'}
    if(variant==='break')c.f.form=true
@@ -26,7 +26,7 @@ function run(plan,variant,offset=0){
  }
  for(const t of movements(s,4)){
   const rule=api.decision(s,t,5,null,'keep')
-  const expected=['control','paired','changedMiddle'].includes(variant)
+  const expected=['control','paired','changedMiddle','noCheckbox'].includes(variant)
   assert.equal(rule.action==='Advance',expected,JSON.stringify({plan,variant,offset,move:t.key,rule}))
   if(variant==='control')seen.add(t.name)
   const row=results[variant]??={checked:0,advanced:0}
@@ -36,7 +36,7 @@ function run(plan,variant,offset=0){
 }
 for(const option of solo){
  for(let i=0;i<7;i++)run(option,'compressed',i)
- for(const v of ['backfill','control','changedMiddle','changedLatest','duplicate','mixed','unknown','assisted','pending','interrupted','break'])run(option,v)
+ for(const v of ['backfill','control','changedMiddle','changedLatest','duplicate','mixed','noCheckbox','assisted','pending','interrupted','break'])run(option,v)
 }
 for(const pair of pairs)run(pair,'paired')
 assert.equal(results.control.advanced,44)

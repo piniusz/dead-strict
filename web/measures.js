@@ -8,7 +8,7 @@ const measureUI=(()=>{
   if(type==='text')input='<textarea rows="1" class="expandField" maxlength="100"'+id+'>'+esc(v)+'</textarea>'
   else if(typeof type[0]==='string')input='<select'+id+'><option value="">Unknown</option>'+type.map(o=>opt(o,o,v)).join('')+'</select>'
   else input='<input type="number"'+id+' min="'+type[0]+'" max="'+type[1]+'" step="'+type[2]+'" inputmode="'+(type[2]===1?'numeric':'decimal')+'" value="'+esc(v)+'">'
-  return '<label>'+esc(label)+input+'</label>'
+  return '<label>'+esc(label)+(optionalSetup[k]?' (optional)':'')+input+'</label>'
  }).join('')+'</div>'
  const readFields=box=>Object.fromEntries([...box.querySelectorAll('[data-setup]')].map(el=>[el.dataset.setup,el.value.trim()]))
  function initial(s,t,w,a){
@@ -26,9 +26,12 @@ const measureUI=(()=>{
   const values=v.setupValues||(!importing?initial(s,t,w,a):{})
   const omit=isWeightedPull({n:t.name})?['grip']:[]
   const both=movementKind(t.name)==='unilateral'
-  return '<details class="testMeasure"'+(both?' open':'')+'><summary>Test setup'+(both?' · Enter both sides':v.setupVerified?' · Verified':' · Check for progression')+'</summary>'+
-   '<p class="detail">Confirm the exact setup to compare results. Unverified work stays in history.'+(both?' The lower count is used.':'')+'</p>'+
-   fields(t.name,values,omit)+'<label class="field"><input type="checkbox" data-verified '+(v.setupVerified?'checked':'')+'>I used this setup for the test</label></details>'
+  return '<details class="testMeasure"'+(both?' open':'')+'><summary>Test setup'+(both?' · Enter both sides':v.setupVerified?' · Recorded':'')+'</summary>'+
+   '<p class="detail">The displayed setup counts automatically. Record any differences.'+(both?' The lower count is used.':'')+'</p>'+
+   fields(t.name,values,omit)+
+   [[v.setupChanged,'setupChanged','Setup changed'],[v.form==='no','form','Form break'],[v.slow==='yes','slow','Slower rep']]
+    .map(([flag,key,label])=>flag?'<label class="field"><input type="checkbox" data-flagged="'+key+'" checked>'+label+' during the test</label>':'').join('')+
+   '<label class="field"><input type="checkbox" data-verified '+(v.setupVerified?'checked':'')+'>I checked these details (optional)</label></details>'
  }
  function readTest(el,t,a){
   const box=el.querySelector('.testMeasure')
@@ -37,6 +40,10 @@ const measureUI=(()=>{
   if(a.grip)z.grip=a.grip
   if(t.name==='Weighted dip')a.dipSetup=z.dipSetup
   if(t.name==='Box HSPU')for(const k of ['feet','hands','boxDepth'])if(specified(z[k]))a[k]=z[k]
+  for(const el of box.querySelectorAll('[data-flagged]:checked')){
+   const key=el.dataset.flagged
+   a[key]=key==='form'?'no':key==='slow'?'yes':true
+  }
   a.setupValues=z
   a.setupVerified=box.querySelector('[data-verified]').checked&&!measuredIssue(t.name,z)
   if(specified(z.bw))a.bw=+z.bw
@@ -53,14 +60,14 @@ const measureUI=(()=>{
   const box=el.querySelector('.testMeasure')
   let p=box.querySelector('.metricHint')
   if(!p){p=document.createElement('p');p.className='metricHint detail';p.setAttribute('role','status');box.append(p)}
-  p.textContent=a.setupVerified?'Setup recorded.':(measuredIssue(t.name,a.setupValues)||'Check setup and technique')+' to establish a comparison.'
+  p.textContent=testEvidenceIssue(t,a)||'Setup recorded.'
  }
  function issue(s,t,a){
   if(a.skip||a.keep)return ''
   const z=a.setupValues||{},kind=movementKind(t.name)
   const msg=measuredIssue(t.name,z,false)
   if(msg)return msg
-  if(kind==='unilateral'&&(!specified(z.left)||!specified(z.right)||!specified(z.assistance)||!specified(z.direction)||z.assistance!=='None'&&!specified(z.support)))return 'Record both sides, assistance and direction. Choose Skip if unknown.'
+  if(kind==='unilateral'&&(!specified(z.left)||!specified(z.right)||!specified(z.assistance)||!specified(z.direction)))return 'Record both sides, assistance and direction. Choose Skip if unknown.'
   if(kind==='box'&&boxDay(t)&&specified(z.boxDepth)&&+z.boxDepth!==parseFloat(t.setup))return 'Depth differs from the selected Box test. Change the baseline or skip this test.'
   if(t.name==='Weighted dip'&&a.dipSetup!==s.c.dipSetup)return 'Match the dip supports selected in Goal settings.'
   if(t.name==='Wall HSPU partials'&&a.depth!=null&&z.direction&&z.direction!==(a.depth>0?'Raised target':a.depth<0?'Deficit':'Floor'))return 'Check whether the head target is above, level with or below the hands.'
@@ -81,7 +88,7 @@ const measureUI=(()=>{
    '<p class="detail">Zero means no clean rep left. Unsure leaves this effort out of comparisons. End a hold as soon as the line breaks.</p>'+
    fields(n,initial)+(r.elapsed!=null?'<p>Elapsed time · '+esc(r.elapsed)+' s. Count only stable seconds.</p>':'')+
    '<label class="field"><input type="checkbox" name="reuse" checked>Use this setup for remaining unlogged sets</label>'+
-   '<label class="field"><input type="checkbox" name="verified" '+(c.f.confirmed?'checked':'')+'>I used the recorded setup for this exercise</label>'+
+   '<label class="field"><input type="checkbox" name="verified" '+(c.f.confirmed?'checked':'')+'>I checked these details (optional)</label>'+
    '<p role="alert" class="measureError"></p><button class="primary wide">Apply set details</button>'+
    (live.quick&&r.done&&!live.hold?'<button type="button" class="btn wide" id="undoOne">Undo this set only</button>':'')+'</form>')
   const form=$('#setDetails')
@@ -129,16 +136,14 @@ const measureUI=(()=>{
  function reviewCard(c){
   if(!c.rows.some(r=>r.done))return ''
   const issue=c.rows.filter(r=>r.done).map(r=>measuredIssue(c.x.n,r.setup)).find(Boolean)
-  const label=c.f.confirmed?'Setup confirmed ✓':'Confirm measured setup'
-  return '<div class="measureStatus">'+trackBtn('toggle:confirmed',label,!!c.f.confirmed)+
-   (issue?'<small>'+esc(issue)+' in Set details for a comparable record.</small>':'')+'</div>'
+  return issue?'<div class="measureStatus"><small>'+esc(issue)+' in Set details for a comparable record.</small></div>':''
  }
  function manualFields(a,x,importing){
   const known=a.sets?.length
   const values=known?a.sets[0].setup:importing||a.loggedAt?{}:x.reference||{}
   const standard=!x.model&&x.n!=='Box HSPU'&&x.modification!=='peak'
   return '<details class="testMeasure" id="manualMeasurements"><summary>Set measurements'+(known?' · '+known+' recorded':'')+'</summary>'+
-   '<p>Enter the actual work above. Confirm shared measurements or edit each set separately. Blank data stays unverified.</p>'+
+   '<p>Record the work performed. Matching sets count automatically. Edit individual sets if anything differed.</p>'+
    (a.snapshot&&!a.snapshot.reference?'<label class="field"><input type="checkbox" name="reviewReference">I checked these original measurements against my training record.</label>':'')+
    (importing||a.importPending?'<p class="caution">Imported work needs explicit review of each load, setup and range. Missing measurements stay out of progression.</p>':'')+
    fields(x.n,values)+(standard?'<label class="field"><input type="checkbox" name="standardSet" '+(a.standardSet?'checked':'')+'>I used the recorded setup</label>':'')+

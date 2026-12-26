@@ -130,6 +130,9 @@ function trackBenchmark(s,c,date,w){
  const {b,f}=c,{t,a}=b,{value,setup}=c.rows[0],reps=measureValue(t.name,setup,c.rows[0].reps)
  if(date<a.date||!Number.isInteger(reps))throw Error('Check the test date and enter whole reps or seconds.')
  const r={date,max:reps,mode:'test',confirmed:false,change:false,testRir:modelSpec(s,t,a)?f.test??'':null}
+ if(f.changed)r.setupChanged=true
+ if(f.form)r.form='no'
+ if(f.slow)r.slow='yes'
  if(setup){r.setupValues={...setup};r.setupVerified=!!f.confirmed&&!measuredIssue(t.name,setup);if(specified(setup.bw))r.bw=+setup.bw}
  if(reps<(b.weighted?4:t.seconds?4:2)||reps>(b.weighted?8:t.seconds?600:100))throw Error(t.name+' · Check the test range or uncheck this set and skip the test in Plan.')
  if(t.name==='Weighted dip'){
@@ -391,7 +394,7 @@ function trackCard(c,i){
    if(f.slow&&x.model)feedback+='<label class="field"><input type="checkbox" data-field="cleanFirst" '+(f.cleanFirst?'checked':'')+'>First set was clean and at normal speed</label>'
    if(f.changed)feedback+='<label>Setup or support<textarea rows="1" class="expandField" maxlength="120" data-field="note" placeholder="Depth, load or assistance">'+esc(f.note||'')+'</textarea></label>'
    if(f.stick)feedback+=chips('point','Sticking point',stickingOptions(x))
-   if(new Set(rows.filter(r=>r.done).map(r=>r.value)).size>1)feedback+='<small>Mixed loads or depths · Each value stays in history. Standard setup confirmation is off.</small>'
+   if(new Set(rows.filter(r=>r.done).map(r=>r.value)).size>1)feedback+='<small>Mixed loads or depths · Each value stays in history. This session won’t count as a matched dose.</small>'
   }
  }
  if(!completed||!detail||b)feedback+=toggle('pain',f.pain?'Clear joint report':'Stop for joint pain')
@@ -1029,11 +1032,11 @@ function recapSets(s,c,sets){
   const unit=measuredUnit(base,row.setup)
   const i=c.rows.indexOf(row),prior=previous[i],past=prior?.log.snapshot
   const comparable=!mixed&&!c.f.changed&&!c.f.form&&!c.b&&!c.x.returning&&prior&&
-   (!c.x.reference||c.f.confirmed&&prior.log.sets?.[i]?.setup&&skillSignature(c.x.n,row.setup)===skillSignature(c.x.n,prior.log.sets[i].setup))&&
+   (!c.x.reference||prior.log.sets?.[i]?.setup&&compatibleSetup(c.x.n,c.x.reference,row.setup||{})&&compatibleSetup(c.x.n,row.setup||{},prior.log.sets[i].setup))&&
    prior.unit===unit&&prior.value!=null&&prior.value!==''&&+prior.value===row.value&&
    past.handHeight===c.x.handHeight&&past.step===c.x.step&&past.modification===c.x.modification&&
    prior.log.form==='yes'&&!prior.log.supportUsed&&
-   (!(c.x.model||c.x.n==='Box HSPU')||prior.log.standardSet==='on')
+   (!(c.x.model||c.x.n==='Box HSPU')||standardWork(prior.log))
   const label=comparable?'Best this session':mixed?'Set '+(i+1):'This session'
   const result=row.reps+(c.timed?' sec':' reps')+' @ '+recapLoad(row.value,unit,c.x)
   const last=prior?'Last: '+prior.n+(c.timed?' sec':' reps')+' @ '+recapLoad(prior.value,prior.unit,c.x):''

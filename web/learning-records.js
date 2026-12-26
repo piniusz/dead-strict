@@ -153,7 +153,7 @@ function capacityObservation(state, log, row, rules) {
   if (row.tags.adjustedAfterSet1) return { reason: 'Calibration load adjustment' }
   const focus = state.reviews?.[rules.blockStart(row.week)]?.[snapshot.testKey]?.focus
   if (['support', 'range', 'bottom'].includes(focus)) return { reason: 'Modified work' }
-  const reason = rules.observationReason({ ...log, actual: String(log.actual ?? '') }, row.week)
+  const reason = rules.observationReason({ ...log, actual: String(log.actual ?? '') }, row.week, state.evidenceVersion === 2)
   if (row.readiness !== 'normal') return { reason: 'Readiness adjustment' }
   if (reason) return { reason }
   if (row.context.protect) return { reason: 'Protected work' }
@@ -233,7 +233,7 @@ export function trainingRecords(input, rules, tracks = new Map(), bindings = new
       depthCm: movement?.depthCm ?? null, depthSource: movement?.depthSource ?? null,
       readiness,
       setup: JSON.stringify(setup), modelKey: model?.key ?? null,
-      standard: Boolean(log.standardSet && setup[0] && !mixed),
+      standard: Boolean(setup[0] && !mixed && rules.standardWork(log, state.evidenceVersion === 2)),
       morning: ['ok', 'worse'].includes(log.joints),
       ...volume, jointUnits: exposure, weights: entry?.joints ?? null
     }

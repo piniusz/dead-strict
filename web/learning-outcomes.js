@@ -123,12 +123,24 @@ function fitPeriod(points, reference) {
   return summary
 }
 
+// A test can have confirmed recovery and still use a different load or
+// setup. Retain the visit in the ledger without using it as a comparison.
+function comparableTest(state, start, key, test, rules) {
+  if (state.evidenceVersion !== 2) return true
+  if (!key || !state.c?.days) return false
+  const movement = rules.movements(state, start).find(t => t.key === key)
+  if (!movement) return false
+  const base = state.reviews?.[start]?.[key]?.doseTest || rules.bench(state, start, movement)
+  return !rules.retestIssue(movement, base, test)
+}
+
 function benchmarkEvidence(state, start, row, rules, retests) {
   if (!row.testKey) return []
   const results = []
   for (const week of [start, start + 4]) {
     const test = state.tests?.[week]?.[row.testKey]
     if (!test || !matchesSeries(row, test) || test.keep || test.skip || !dateOrNull(test.date) || !(test.max > 0)) continue
+    if (!comparableTest(state, start, row.testKey, test, rules)) continue
     if (resolveExerciseId({ ...test, movement: row.testKey }) !== row.id) continue
     results.push({
       week, identitySource: 'direct', date: test.date, confirmed: test.confirmed ?? null,
@@ -156,7 +168,8 @@ function periodRetests(state, start, rules) {
       seriesSetup: test.seriesSetup ?? null, execution: test.execution,
       slotPurpose: test.slotPurpose, variationId: test.variationId, targetCm: test.targetCm,
       slotId: test.slotId, goalId: test.goalId, stageId: test.stageId,
-      reps: confirmed && identity.id && test.max > 0 ? rules.benchmarkCapacity(test) : null,
+      reps: confirmed && identity.id && test.max > 0 && comparableTest(state, start, identity.testKey, test, rules)
+        ? rules.benchmarkCapacity(test) : null,
       testRir: test.testRir ?? null,
       setup: [test.grip, test.kg, test.depth, test.wallDeficit, test.handHeight, test.vest, test.bw]
     })

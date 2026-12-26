@@ -294,7 +294,7 @@ with the original cycle. Legacy plans require no migration.
 
 The Track fixture in scripts/test-learning.mjs intentionally leaves the
 last morning pending. Three sessions generated 13 exercise logs. All
-three have valid dates, paired main-lift RIR and confirmed main setups.
+three have valid dates, paired main-lift RIR and matched main setups. Measured logs use their original prescription and individual sets, even if the optional confirmation was left blank. A missing RIR still cannot supply a capacity estimate.
 Two have complete morning checks and eligible training observations.
 None has measured RIR for every set. The audit resolved all 13 logs,
 their 13 snapshots and four tests. Separate fixtures cover saved copies,

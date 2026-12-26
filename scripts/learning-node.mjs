@@ -7,7 +7,7 @@ import { createLearningLayer } from '../web/learn.js'
 const engine = readFileSync(new URL('../web/engine.js', import.meta.url), 'utf8')
 const rules = new Function(engine + `
   return {
-    observationReason, strain, reserveDrop, recovery, blockStart, bodyAt,
+    observationReason,standardWork,retestIssue, strain, reserveDrop, recovery, blockStart, bodyAt,
     benchmarkCapacity, recoveryGroup, returnStatus, needsReentry, movements, bench
   }
 `)()

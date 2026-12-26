@@ -37,7 +37,7 @@ After three matched, uninterrupted visits, Train can show the range of your actu
 
 ## What counts as evidence
 
-Enter your actual reps or clean seconds and confirm the measured setup. An increase based on training logs needs comparable, recovered loading weeks on distinct dates at least seven days apart in each required role. Same-day records remain in history. A backfilled log uses its workout date. The latest unmatched session can hold an increase even after earlier clean work. A lower planned set count can meet its target without giving credit for the optional set.
+Enter your actual reps or clean seconds. Work logged as prescribed counts automatically, including previously saved Quick log sessions. Flag changes to setup, assistance, rest or technique. Hand and foot marks, load implement and support notes are optional. A difference between two recorded values prevents a match. Load, signed depth, grip and the later recovery check still matter. An increase based on training logs needs comparable, recovered loading weeks on distinct dates at least seven days apart in each required role. Same-day records remain in history. A backfilled log uses its workout date. The latest unmatched session can hold an increase even after earlier clean work. A lower planned set count can meet its target without giving credit for the optional set.
 
 - **Wall HSPU and Box HSPU** use distinct surfaces, depth, contact and hand positions. A raised target and a deficit have opposite directions. Shallow volume and deep strength work have separate records.
 - **Weighted pull-ups, chin-ups and dips** use actual added mass, implement and bodyweight at that time. Keep each grip distinct. Dips have an independent station limit and bar setup. **Weekly bodyweight** changes future open targets from the indicated week. The bodyweight in **Training review** records a measurement only. Past prescriptions keep their original mass.
@@ -86,7 +86,7 @@ own RIR and morning check independent of it.
 - For floor-supported hands, enter the head target height. To work below the hands after reaching floor level, first enter stable hand height and your actual usable deficit in Goal settings. Zero leaves the floor as the limit. A 10 cm hand height with a 9 cm head target gives a 1 cm deficit.
 - For a deeper trial, confirm the setup, actual depth and at least 4×2 or 3×3 on two clean loading weeks, plus normal recovery. Reviews can offer one extra centimetre. Week 12 has no fresh tests. Use the full-ROM checkbox only when the shoulders reach hand level with a strict return to lockout. Three consecutive reps there are the first milestone.
 - For a heavier box test, record the load, including 0 for bodyweight, and at least three top-of-range sets on two qualifying weeks. An enabled model can make a small initial calibration trial if the baseline is above range. The two days share one automatic increase allowance per block. A reviewed setup change also uses the allowance. Adjustable vests have an absolute limit. Fixed mode uses the tested vest and disables automatic vest changes.
-- Keep repeatable foot position, hand spacing, support and bottom target notes in Goal settings. A changed setup makes previous observations less useful. Leave setup confirmation empty when support differs.
+- Keep repeatable foot position, hand spacing, support and bottom target notes in Goal settings. A changed setup makes previous observations less useful. Use **Setup changed** when support differs.
 
 ## Pulling and recovery
 
@@ -116,6 +116,7 @@ node tests/graded.mjs
 node tests/block-review.cjs
 node tests/step-up.mjs
 node tests/effort.mjs
+node tests/quick-log.mjs
 node tests/ui-progress.cjs
 node tests/ui-mobile.cjs
 node scripts/test-pulling.mjs

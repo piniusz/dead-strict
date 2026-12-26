@@ -1,0 +1,126 @@
+// Read-time regression. Old v2 logs have measurements and reference values
+// but no standardSet, and a false setupVerified even for perfect matches.
+import assert from 'node:assert/strict'
+import {api,fixture,progress} from './helpers/training.mjs'
+import {doseLedger,outcomeLedger} from '../scripts/learning-node.mjs'
+
+const options={push:'wall',pull:'pullup',p:2,q:3,days:3,side:false,arms:false,rings:false}
+const original=fixture(options)
+original.effortAdjustments=true
+const items=api.movements(original,1)
+const pull=items.find(t=>t.name==='Weighted pull-up'),wall=items.find(t=>t.name==='Wall HSPU partials')
+const box=items.find(t=>t.name==='Box HSPU')
+const saved=progress(original,1)
+for(const log of Object.values(saved.logs))delete log.standardSet
+for(const result of Object.values(saved.tests[1]))result.setupVerified=false
+const fresh=(s,t)=>({...structuredClone(s.tests[1][t.key]),max:s.tests[1][t.key].max+1,date:'2026-09-02'})
+const decision=(s,t,r=fresh(s,t))=>api.decision(s,t,5,r,'test')
+const ledgerRow=(s,key)=>doseLedger(s).flatMap(d=>d.records).find(r=>r.key===key)
+const point=(s,key)=>api.trainingPoints(s).find(p=>p.id===key)
+const id=t=>'3-'+t.tracks[0]
+const baseline=JSON.stringify(saved)
+for(const t of items){
+ const key=id(t)
+ assert.equal(decision(saved,t).action,'Advance')
+ assert.equal(point(saved,key).reason,'')
+ assert.equal(ledgerRow(saved,key).capacity.reason,null)
+}
+assert.equal(JSON.stringify(saved),baseline,'reading old logs must not stamp or rewrite them')
+for(const [t,k,other,reason] of [[wall,'hands','wide',/hand/i],[box,'feet','higher',/foot/i],
+ [pull,'implement','Vest',/implement/i],[pull,'support','other',/support/i]]){
+ const key=id(t)
+ for(const absent of ['test','retest','set','all']){
+  const s=structuredClone(saved),a=s.logs[key]
+  const r=fresh(s,t)
+  if(['test','all'].includes(absent)){
+   delete s.tests[1][t.key].setupValues[k]
+   delete a.snapshot.reference[k]
+  }
+  if(['retest','all'].includes(absent))r.setupValues[k]=''
+  if(['set','all'].includes(absent))a.sets[0].setup[k]=' '
+  assert.equal(api.compareTest(s.tests[1][t.key],r,s.c),t===pull?4:1)
+  assert.equal(decision(s,t,r).action,'Advance',k+' omitted on '+absent)
+  assert.equal(ledgerRow(s,key).capacity.reason,null)
+  assert.equal(api.fitModel(s,api.modelSpec(s,t,r)).clean.some(p=>p.id===key),true)
+ }
+ const s=structuredClone(saved),a=s.logs[key]
+ const r=fresh(s,t)
+ r.setupValues[k]=other
+ assert.equal(decision(s,t,r).action,'Repeat')
+ assert.match(decision(s,t,r).reason,reason)
+ assert.equal(api.compareTest(s.tests[1][t.key],r,s.c),null)
+ a.standardSet='on'
+ a.sets.at(-1).setup[k]=other
+ assert.match(api.measuredSetsIssue(a,true),reason)
+ assert.doesNotMatch(decision(s,t).reason,/restore the tested load/i)
+ assert.equal(decision(s,t).action,'Repeat')
+ assert.match(ledgerRow(s,key).capacity.reason,reason)
+ assert.match(point(s,key).reason,reason)
+}
+console.log('Saved logs count without confirmation. Optional blanks match and recorded changes hold review and learning.')
+
+for(const [t,change,reason] of [[wall,1,/depth/i],[wall,-1,/depth/i],[pull,-2.5,/load/i],[pull,2.5,/load/i],[box,2.5,/load/i]]){
+ for(const all of [false,true]){
+  const s=structuredClone(saved),key=id(t),a=s.logs[key]
+  for(const z of all?a.sets:[a.sets.at(-1)]){
+   z.value+=change
+   if(z.systemKg)z.systemKg+=change
+  }
+  if(all){
+   a.modelValue=String(a.sets[0].value)
+   if(t!==wall)a.actualLoad=a.modelValue
+  }
+  a.standardSet='on'
+  const result=decision(s,t)
+  assert.equal(result.action,'Repeat')
+  assert.match(result.reason,reason)
+  assert.equal(result.doseTest.max,s.tests[1][t.key].max)
+  assert(!ledgerRow(s,key).standard)
+  assert.equal(point(s,key).error,null)
+ }
+}
+for(const [k,v,reason] of [['shortRest',true,/rest/i],['setupChanged',true,/setup/i],
+ ['supportUsed','extra band',/support/i],['importPending',true,/import/i]]){
+ const s=structuredClone(saved)
+ s.logs[id(pull)][k]=v
+ assert.match(decision(s,pull).reason,reason)
+}
+console.log('All-set and mixed load and depth deviations, assistance, setup changes, short rests and import checks passed')
+
+{
+ const s=structuredClone(saved),key='4-'+items.indexOf(pull)
+ const r={...fresh(s,pull),week:4,day:1,confirmed:true,mode:'test',testRir:'2',point:null}
+ r.setupValues.implement=''
+ s.benchmarks={[key]:r}
+ assert.equal(point(s,key).capacity,r.max+2)
+ assert.equal(outcomeLedger(s)[0].retests[0].reps,r.max+2)
+ r.setupValues.implement='Vest'
+ r.setupVerified=true
+ assert(!point(s,key))
+ assert.equal(outcomeLedger(s)[0].retests[0].reps,null)
+ delete r.setupValues.implement
+ r.kg-=2.5
+ assert.equal(decision(s,pull,r).action,'Repeat')
+ assert(!point(s,key))
+ r.kg+=2.5
+ r.confirmed=false
+ assert(!point(s,key))
+}
+{
+ const s=progress(original,1,2)
+ const cards=()=>api.plan(s,3)[0].list.find(x=>x.n===pull.name)
+ for(const w of [1,2]){
+  const a=s.logs[w+'-0-1']
+  delete a.standardSet
+  a.firstRir='3';a.lastRir='1'
+  for(const r of a.sets)r.setup.implement=''
+ }
+ assert.equal(cards().adjustment.kind,'range')
+ for(const w of [1,2])s.logs[w+'-0-1'].lastRir='4'
+ assert(cards().stepUp)
+ s.logs['2-0-1'].sets.at(-1).value-=2.5
+ assert(!cards().stepUp)
+ s.logs['2-0-1'].lastRir='1'
+ assert(!cards().adjustment)
+}
+console.log('Cached retests, dose ledger, effort changes and step-ups all read the measured sets')

@@ -332,7 +332,7 @@ const studio=(()=>{
   show(t.name,'<div class="decisionCard"><div class="eyebrow">Block review · W'+(end-4)+'–'+(end-1)+'</div><h2>'+msg+'</h2><p>'+esc(e.msg)+'</p></div>'+
    (t.name==='Box HSPU'?'<p>'+esc(boxDescription(s,t,bench(s,s.week,t)))+'. Box progress cannot verify a wall position.</p>':'')+
    '<div class="proofCounts">'+counts.map(([k,n])=>'<p><span>'+k+'</span><b>'+n+'</b></p>').join('')+'</div>'+
-   '<p>Record actual sets, confirm the tested setup and full rest, and check recovery. Two full weeks at least seven days apart count. A change to the most recent setup needs review.</p>'+
+   '<p>Log the actual sets and check recovery. Flag any setup changes or shorter rests. Two full weeks at least seven days apart count. A change to the most recent setup needs review.</p>'+
    '<h3>Training records</h3>'+(rows.map(r=>'<button class="noteLink" data-edit-log="'+esc(r.id)+'"><span><small>'+esc(r.a.workoutDate||'Date missing')+' · W'+r.n+' · Day '+(parseInt(r.tr)+1)+'</small><b>'+esc(r.a.actual||'No reps')+'</b><span>'+esc(r.issue||'Matched and recovered')+'</span></span>'+ic('next',16)+'</button>').join('')||'<p>No training records for this block.</p>')+
    skillDigest(t,rows)+
    '<details class="brief"><summary>Replay · Effort and timing</summary><p>For review only. These observations never write targets.</p>'+
@@ -346,7 +346,7 @@ const studio=(()=>{
   const z=a.sets[0]?.setup||{},set=a.sets
   const head='<h3>Last measured session</h3>'
   const total=k=>set.reduce((n,r)=>n+Number(r.setup?.[k]||0),0)
-  const clean=rows.filter(r=>!r.issue&&r.a.sets?.[0]&&skillSignature(t.name,r.a.sets[0].setup)===skillSignature(t.name,z)).flatMap(r=>r.a.sets.map(y=>y.reps))
+  const clean=rows.filter(r=>!r.issue&&r.a.sets?.[0]&&compatibleSetup(t.name,r.a.sets[0].setup||{},z)).flatMap(r=>r.a.sets.map(y=>y.reps))
   let text=''
   if(kind==='balance'&&total('attempts'))text=total('entries')+' stable entries / '+total('attempts')+' attempts · '+total('exits')+' controlled exits · best '+Math.max(...set.map(r=>+r.setup?.best||0))+' s.'
   if(kind==='unilateral'&&set.every(r=>specified(r.setup?.left)&&specified(r.setup?.right)))text=total('left')+' left · '+total('right')+' right · '+set.reduce((n,r)=>n+Math.min(+r.setup.left,+r.setup.right),0)+' reps on the weaker side across sets. Keep assistance fixed.'

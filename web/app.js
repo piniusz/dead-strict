@@ -343,7 +343,7 @@ function feedback(id){
  extraFields(old,x,id)+(typeof measureUI!=='undefined'?measureUI.manualFields(old,x,!!state.imported?.[id])+measureUI.setSummary(old):'')+(typeof symptomDetails==='function'?symptomDetails(old):'')+
  (x.s>1||old.stopReason==='Pain'?'<label>Reason for stopping<select name="stopReason">'+
   [['','Choose a reason if needed'],['Unknown','Unsure'],...(x.minSets?[['Planned','Planned stop at '+x.minSets+' sets']]:[]),['Time','Time'],['Interrupted','Interrupted'],['Equipment','Equipment unavailable'],['Pain','Stopped for pain'],['Fatigue','Fatigue'],['Failed','Failed']].map(([k,v])=>opt(k,v,old.stopReason)).join('')+
-  '</select></label>'+(x.minSets?'<p class="detail">For a planned stop, enter each set, confirm the setup and record at least 2 RIR on the last set. Choose Yes for completion.</p>':'<p class="detail">Time and interruptions hold the target. Leave skipped sets blank.</p>'):'')+
+  '</select></label>'+(x.minSets?'<p class="detail">For a planned stop, log each set as prescribed and record at least 2 RIR on the last set. Choose Yes for completion.</p>':'<p class="detail">Time and interruptions hold the target. Leave skipped sets blank.</p>'):'')+
  (x.model&&((state.effortAdjustments===true&&effortLift(state,x))||x.adjustment||old.shortRest)?'<label class="field"><input type="checkbox" name="shortRest" '+(old.shortRest?'checked':'')+'>Rest cut short</label>':'')+
  '<button type="button" class="btn wide" id="allClean">All clean · Target met, good form, no slowing</button>'+
  ask('complete','Completed the target sets and reps?',yn)+ask('form','Kept the intended form and range?',yn)+ask('slow','Significant slowing or loss of control?',yn)+ask('joints','How were your joints the next morning?',[['','Pending'],['ok','No worse'],['worse','Worse']])+
@@ -436,7 +436,7 @@ function feedback(id){
  if(a.sets?.length>40){$('#advice').textContent='Use up to 40 sets.';return}
  if(a.sets?.some(r=>measuredIssue(x.n,r.setup,false)||r.elapsed!=null&&r.reps>r.elapsed)){$('#advice').textContent='Check the set measurements or elapsed time.';return}
  if(x.slot&&a.actual.trim()&&actual.some(n=>!Number.isInteger(n)||n<0)){$('#advice').textContent='Enter whole reps per set.';return}
- if(x.modification==='peak'&&a.complete==='yes'&&(!a.actual.trim()||a.actualLoad===''||!a.standardSet)){$('#advice').textContent='Enter each set and its load, and confirm the setup. If your work differed, mark the target incomplete.';return}
+ if(x.modification==='peak'&&a.complete==='yes'&&(!a.actual.trim()||a.actualLoad===''||!standardWork(a))){$('#advice').textContent='Enter each set at the prescribed load and setup. If your work differed, mark the target incomplete.';return}
  if(a.standardSet&&x.model?.kind==='depth'&&a.modelValue===''){$('#advice').textContent='Enter the depth used or remove setup confirmation.';return}
  if(!resume&&a.complete==='yes'&&(a.actual.trim()||x.minSets)&&!rangeMet(x,a)&&(actual.length<x.s||actual.slice(0,x.s).some(r=>r<parseInt(x.r)))){$('#advice').textContent='The logged work is below target. Check your sets or choose No for completion.';return}
  const corrected=(v,n)=>v&&(v.unusual&&!n?.unusual||v.location&&!n?.location||+v.discomfort>+(n?.discomfort||0))
@@ -488,7 +488,7 @@ function assessment(from=0,scroll=true){
  (locked?'<p>Paused after joint symptoms. Leave this out until cleared.</p>':'')+
  '<div class="testfields"><label>Clean '+(t.seconds?'seconds':'reps')+'<input name="max" type="number" inputmode="numeric" min="'+(isWeightedPull({n:t.name})?5:t.seconds?4:2)+'" max="'+(isWeightedPull({n:t.name})?8:t.seconds?600:100)+'" step="1" value="'+esc(v.max||'')+'" required></label>'+
  (boxDay(t)?vestField(v.vest??boxVest(c,t,old),40):'')+
- gripField(t,v.grip||old?.grip)+(t.weighted?'<label>Added kg<input name="kg" type="number" min=".25" max="200" step=".25" value="'+esc(v.kg||'')+'" required></label>':'')+
+ gripField(t,v.grip??old?.grip??(!from?targetGrip(c):''))+(t.weighted?'<label>Added kg<input name="kg" type="number" min=".25" max="200" step=".25" value="'+esc(v.kg||'')+'" required></label>':'')+
  '<label>Test date<input name="date" type="date" max="'+today+'" value="'+esc(v.date||today)+'" required></label></div>'+
  (typeof measureUI!=='undefined'?measureUI.testFields(from?state:{c},t,from||1,old,v):'')+
  (old&&!old.skip&&!locked&&from>1?'<label class="field"><input name="keep" type="checkbox" '+(v.keep?'checked':'')+'>Keep previous result and progression</label>':'')+
@@ -714,10 +714,10 @@ function calibrationFields(a,x){
  const m=a.snapshot?.model||x.model
  if(!m)return (x.modification==='peak'||x.n==='Box HSPU')?'<label class="field"><input type="checkbox" name="standardSet" '+(a.standardSet?'checked':'')+'>Confirmed all prescribed reps, grip, range, load and support</label>':''
  const depth=m.kind==='depth'
- return '<section class="brief"><strong>First set · performance model</strong><p>'+esc(m.summary)+'</p><details class="cue"><summary>How to log the setup</summary>For a harder setup, record every set and confirm the measurement. '+(depth?'Check the distance below.':'Check added weight. Use 0 for bodyweight.')+'</details><label>First-set RIR<select name="firstRir"><option value="">Unknown</option>'+['0','1','2','3','4','5+'].map(n=>opt(n,n,a.firstRir||(a.actual?.trim().match(/^\d+$/)?a.lastRir:''))).join('')+'</select></label>'+
+ return '<section class="brief"><strong>First set · performance model</strong><p>'+esc(m.summary)+'</p><details class="cue"><summary>How to log the setup</summary>Record each set. Matching measurements count automatically. '+(depth?'Check the distance below.':'Check added weight. Use 0 for bodyweight.')+'</details><label>First-set RIR<select name="firstRir"><option value="">Unknown</option>'+['0','1','2','3','4','5+'].map(n=>opt(n,n,a.firstRir||(a.actual?.trim().match(/^\d+$/)?a.lastRir:''))).join('')+'</select></label>'+
  '<label class="field"><input type="checkbox" name="cleanFirst" '+(a.cleanFirst?'checked':'')+'>If later sets slowed, my first set still had normal speed and clean form.</label>'+
  (depth?'<label>Actual '+(m.partial?'head target':'deficit')+' (cm)<input type="number" min="0" max="60" step=".25" name="modelValue" value="'+esc(a.modelValue??(a.needsReview||a.loggedAt?'':Math.abs(m.next)))+'"></label>':'')+
- '<label class="field"><input type="checkbox" name="standardSet" '+(a.standardSet?'checked':'')+'>Same setup, grip and support as tested. No extra assistance or other difficulty change.</label></section>'
+ '<label class="field"><input type="checkbox" name="standardSet" '+(a.standardSet?'checked':'')+'>I checked the setup, grip and support. This is optional for matching sets.</label></section>'
 }
 
 function baselineSteps(form,items,update){
@@ -756,7 +756,7 @@ function baselineSteps(form,items,update){
     const label=a.skip?'Skipped':resultLabel(t,a)+' · '+a.date
     return '<button type="button" class="noteLink" data-review-test="'+i+'"><span><small>'+esc(label)+'</small><b>'+esc(t.name)+'</b>'+
      (!a.skip&&setup?'<span>'+esc(setup)+'</span>':'')+
-     (issue?'<span class="reviewWarning">Setup unverified · Check before progressing</span>':'')+
+     (issue?'<span class="reviewWarning">'+esc(issue)+'</span>':'')+
      '</span><span>Edit '+ic('next',16)+'</span></button>'
    }).join('')
    for(const link of review.querySelectorAll('[data-review-test]'))link.onclick=()=>{

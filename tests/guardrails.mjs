@@ -98,7 +98,9 @@ console.log(names.size+' pressing and pulling exercises plus one neutral core ex
 {
  let s=progress(fixture(config),1)
  const t=api.movements(s,4)[0]
- const a={...api.bench(s,4,t),max:30,setupVerified:false}
+ const normal={...api.bench(s,4,t),max:6,setupVerified:false}
+ assert.equal(api.decision(s,t,5,normal,'test').action,'Advance')
+ const a={...normal,max:30,setupChanged:true}
  const stopped=api.decision(s,t,5,a,'test')
  assert(stopped.reviewHold)
  assert.equal(stopped.doseTest.max,api.bench(s,4,t).max)
@@ -107,7 +109,7 @@ console.log(names.size+' pressing and pulling exercises plus one neutral core ex
  s.logs[id].sets[0].setup.hands='different'
  assert(!api.reviewEvidence(s,t,5).good)
  assert.equal(api.trainingPoints(s).find(p=>p.id===id).error,null)
- console.log('Unverified high retest cannot change dose, measured setup correction removes learning credit')
+ console.log('Flagged high retest cannot change dose, measured setup correction removes learning credit')
 }
 {
  const s=fixture(config)
@@ -145,7 +147,9 @@ console.log(names.size+' pressing and pulling exercises plus one neutral core ex
  assert.equal(api.fitModel(s,spec).clean.length,4)
  const other=api.modelSpec(s,t,{...base,setupValues:{...base.setupValues,implement:'Vest'}})
  assert.equal(api.fitModel(s,other).clean.length,0)
- const unknown=api.modelSpec(s,t,{...base,setupVerified:false})
+ const automatic=api.modelSpec(s,t,{...base,setupVerified:false})
+ assert.equal(api.fitModel(s,automatic).clean.length,4)
+ const unknown=api.modelSpec(s,t,{...base,setupValues:{...base.setupValues,bw:''}})
  assert.equal(api.fitModel(s,unknown).clean.length,0)
  console.log('Only measured, matching setups inform calibration')
 }

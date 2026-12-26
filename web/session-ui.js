@@ -250,7 +250,7 @@ const workoutUI=(()=>{
    (b&&c.depth?'<b>'+esc(f.deeper?Math.abs(c.next):row.value)+' cm</b>':trackStepper(c,row,'value',c.unit))+'</div></div>'+
    measureUI.editButton(c,row,j)+effortControls(c,i,j)+'</section>'+
    (canStop?'<div class="rangeFinish">'+trackBtn('pick:stop:Planned',f.stop==='Planned'?'Planned stop selected · Undo':'Finish at '+x.minSets+' sets',f.stop==='Planned')+'</div>':'')+
-   '<div class="focusFlags">'+trackBtn('toggle:confirmed',f.confirmed?'Setup confirmed':'Confirm setup',!!f.confirmed)+trackBtn('toggle:changed','Setup changed',!!f.changed)+trackBtn('toggle:slow','Slower rep',!!f.slow)+trackBtn('toggle:form','Form break',!!f.form)+'</div>'+
+   '<div class="focusFlags">'+(x.reference?'':trackBtn('toggle:confirmed',f.confirmed?'Setup confirmed':'Confirm setup',!!f.confirmed))+trackBtn('toggle:changed','Setup changed',!!f.changed)+trackBtn('toggle:slow','Slower rep',!!f.slow)+trackBtn('toggle:form','Form break',!!f.form)+'</div>'+
    (f.changed?'<label>What changed?<textarea rows="1" class="expandField" maxlength="120" data-field="note">'+esc(f.note||'')+'</textarea></label>':'')+
    (undo&&!live.hold?'<button class="undoSet" data-do="undoSet">Undo last set · '+esc(live.cards[last.i].x.n)+'</button>':'')+
    '<details class="setMore"><summary>Effort, technique &amp; more</summary>'+
