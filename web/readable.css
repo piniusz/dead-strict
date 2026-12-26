@@ -16,6 +16,31 @@
 }
 #track.sessionUI .workNav .wakeToggle,#track.sessionUI .shortTools .wakeToggle{flex:0 0 44px;padding:0}
 #track.sessionUI .workNav [data-do=finish]{padding:.4rem;color:var(--green)}
+/* Keep cancellation separate from Finish, including in the shorter toolbar
+   shown when the keyboard is open. Let the label wrap at the word break. */
+#track.sessionUI :is(.workNav,.shortTools){
+ container:workoutTools / inline-size;width:100%
+}
+#track.sessionUI :is(.workNav,.shortTools) [data-do=discard]{
+ flex:1 1 min-content;max-width:max-content;min-height:44px;
+ padding:.3rem .44rem;border:0;border-radius:.72rem;
+ font-size:.89rem;line-height:1.15;color:var(--danger);background:var(--danger-bg)
+}
+#track.sessionUI :is(.workNav,.shortTools) b{white-space:nowrap;flex-shrink:0}
+@container workoutTools (max-width:28rem){
+ #track.sessionUI :is(.workNav,.shortTools) b{padding-inline:.25rem}
+ #track.sessionUI :is(.workNav,.shortTools) b span{display:none}
+}
+@container workoutTools (max-width:22rem){
+ #track.sessionUI :is(.workNav,.shortTools) b{display:none}
+ #track.sessionUI :is(.workNav,.shortTools) button{padding-inline:.25rem}
+}
+#trackHome [data-discard],#dialog :is(#endDraft,#confirmCancelWorkout){
+ min-height:44px;height:auto;background:var(--danger-bg);color:var(--danger);
+ border:1px solid transparent;line-height:1.3;white-space:normal
+}
+#trackHome [data-resume]{min-height:44px}
+#cancelWorkout .measureError:empty{display:none}
 #track.sessionUI .logMode{
  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.15rem;
  background:var(--paper);border:1px solid var(--line);border-radius:.95rem;padding:.18rem;margin-bottom:.6rem

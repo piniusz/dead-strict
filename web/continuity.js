@@ -59,7 +59,7 @@ const sessionStore=(()=>{
  }
  function clear(d){
   if(!d||!sameDraft(d))return false
-  try{localStorage.removeItem(keyName(liveKey));return true}
+  try{localStorage.removeItem(keyName(liveKey));return localStorage.getItem(keyName(liveKey))===null}
   catch{return false}
  }
  function conflicts(){

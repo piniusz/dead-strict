@@ -150,6 +150,36 @@ const workoutUI=(()=>{
    $('#track [data-do=finish]').click()
   }
  }
+ function cancelWorkout(d,fromTracker){
+  const done=(d.cards||[]).reduce((n,c)=>n+(c.rows||[]).filter(r=>r.done).length,0)
+  const symptoms=(d.cards||[]).some(c=>c.f?.pain)
+  const work=done?'This will discard '+done+' logged set'+(done===1?'':'s')+' and any unsaved notes.':'This will discard the unfinished workout.'
+  show('Cancel workout?','<div id="cancelWorkout"><p><b>Week '+Number(d.w)+' · Day '+(Number(d.i)+1)+'</b></p>'+
+   '<p>'+work+(d.hold?' The running hold will stop.':'')+' Your saved workouts and plan will stay unchanged.</p>'+
+   (symptoms?'<p class="caution">Your unsaved pain report will also be discarded. Keep the workout and finish it to save the report.</p>':'')+
+   '<p role="alert" class="measureError"></p>'+
+   '<button type="button" class="primary wide" id="keepWorkout">Keep workout</button>'+
+   '<button type="button" class="btn wide" id="confirmCancelWorkout">Cancel workout</button></div>')
+  $('#keepWorkout').onclick=()=>$('#dialog').close()
+  $('#confirmCancelWorkout').onclick=()=>{
+   const error=$('#cancelWorkout [role=alert]')
+   // A timer or a second tab may have updated the draft while the sheet
+   // was open. Never remove another workout or a newer writer's copy.
+   if((fromTracker?live!==d:!!live)||!sessionStore.sameDraft(d)||sessionStore.conflicts().length){
+    error.textContent='The workout changed. Reopen Train to review the latest draft.'
+    $('#confirmCancelWorkout').disabled=true
+    return
+   }
+   if(!clearDraft(d)){
+    error.textContent='Could not remove the draft from this device. Check storage and try again.'
+    return
+   }
+   $('#dialog').close()
+   if(fromTracker)exitTrack()
+   else render()
+   toast('Workout cancelled')
+  }
+ }
  function preferences(d){
   const mode=signalMode(),vibrate=typeof navigator.vibrate==='function',sound=!!(window.AudioContext||window.webkitAudioContext)
   const opts=[['silent','Silent · screen and live text'],...(sound?[['sound','Sound']]:[]),...(vibrate?[['vibrate','Vibrate']]:[]),...(sound&&vibrate?[['both','Sound and vibrate']]:[])]
@@ -158,7 +188,7 @@ const workoutUI=(()=>{
    '<button id="tryCue" class="btn wide">Test cue</button>'+
    '<label>Workout date<input id="editDate" type="date" required max="'+localDate()+'" value="'+esc(d.date)+'"></label>'+
    '<button id="useOptions" class="primary wide">Apply</button>'+
-   '<button id="endDraft" class="btn wide">Discard this workout</button>')
+   '<button id="endDraft" class="btn wide">Cancel workout</button>')
   $('#tryCue').onclick=()=>{
    const value=$('#signalMode').value
    if(['sound','both'].includes(value))enableTrackAudio(true)
@@ -171,7 +201,7 @@ const workoutUI=(()=>{
    if(!saveLive())return
    $('#dialog').close();drawTrack()
   }
-  $('#endDraft').onclick=()=>{$('#dialog').close();$('#track [data-do=discard]').click()}
+  $('#endDraft').onclick=()=>cancelWorkout(d,true)
  }
  function signal(mode=signalMode(),message='Rest complete'){
   const status=$(typeof inTrackLab!=='undefined'&&inTrackLab?'#labTimerStatus':'#timerStatus')
@@ -277,7 +307,8 @@ const workoutUI=(()=>{
   const total=d.cards.reduce((n,z)=>n+z.rows.length,0)
   const complete=d.cards.every(v=>v.f.pain||v.f.stop==='Planned'||relatedStop(d,v)||v.rows.every(z=>z.done))
   const jump='<select id="jumpLift" aria-label="Jump to exercise">'+d.cards.map((v,k)=>opt(k,(k+1)+' · '+v.x.n+' ('+v.rows.filter(z=>z.done).length+'/'+v.rows.length+')',i)).join('')+'<option value="finish">Finish workout</option></select>'
-  const nav=trackBtn('back','‹ Train')+'<b aria-live="polite">'+(active?'Timing':done+' / '+total+' logged')+'</b>'+
+  const nav=trackBtn('back','‹ Train',false,'Back to Train and keep workout')+trackBtn('discard','Cancel workout')+
+   '<b aria-live="polite">'+(active?'Timing':done+'/'+total+'<span> logged</span>')+'</b>'+
    screenToggle(d.wake)+trackBtn('options','Options')+trackBtn('finish','Finish')
   const last=d.lastSet,canUndo=d.cards[last?.i]?.rows[last?.j]?.done
   const undo=quickLog.undoable(d)?trackBtn('undoBoth','Undo both'):canUndo?trackBtn('undoSet','Undo set',false,'Undo last set · '+d.cards[last.i].x.n):''
@@ -291,7 +322,7 @@ const workoutUI=(()=>{
   el.classList.add('sessionUI')
   el.classList.toggle('quickView',!!d.quick)
   viewport()
-  el.innerHTML='<div class="tbar sessionBar"><div class="workNav">'+nav+'</div><button hidden data-do="discard">Discard</button></div>'+
+  el.innerHTML='<div class="tbar sessionBar"><div class="workNav">'+nav+'</div></div>'+
    '<div id="workContent"><div class="trackWrap"><div class="shortTools">'+nav+'</div>'+quickLog.modes(d)+
    '<div class="jumpLine"'+(d.quick?' hidden':'')+'>'+jump+'</div><div class="shortJump"'+(d.quick?' hidden':'')+'>'+jump.replace('id="jumpLift"','id="smallJump"')+'</div>'+
    (restoreReport?'<p class="twarn">Finish the pain report before saving. Choose Stop for pain to reopen it.</p>':'')+
@@ -337,5 +368,5 @@ const workoutUI=(()=>{
   return times.length>=3?'Your last '+times.length+' matched visits · '+times[0]+'–'+times.at(-1)+' min, typical '+median(times)+' min · '+delta:
    'Estimated time · '+times.length+' of 3 matching visits for a personal range'
  }
- return {draw,advance,control,position,signalMode,signal,clockSave,durationText,scrollToSet}
+ return {draw,advance,control,position,signalMode,signal,clockSave,durationText,scrollToSet,cancelWorkout}
 })()

@@ -230,7 +230,7 @@ function morningTitle(date,count,today){
 }
 function renderTrackHome(){
  const host=$('#trackHome'),d=read(liveKey,null)
- host.innerHTML=(d?'<div class="morning"><b>Workout in progress · W'+Number(d.w)+' · Day '+(Number(d.i)+1)+'</b><button data-resume>Resume</button><button data-discard>Discard</button></div>':'')+Object.entries(morningGroups(state,localDate())).sort().map(([date,ids])=>'<section class="morning checkDue"><b>'+esc(morningTitle(date,ids.length,localDate()))+'</b><span>How do your joints feel?</span><button data-ok="'+esc(date)+'">All good ✓</button><button data-flag="'+esc(date)+'">Something hurts</button></section>').join('')
+ host.innerHTML=(d?'<div class="morning"><b>Workout in progress · W'+Number(d.w)+' · Day '+(Number(d.i)+1)+'</b><button data-resume>Resume</button><button type="button" data-discard>Cancel workout</button></div>':'')+Object.entries(morningGroups(state,localDate())).sort().map(([date,ids])=>'<section class="morning checkDue"><b>'+esc(morningTitle(date,ids.length,localDate()))+'</b><span>How do your joints feel?</span><button data-ok="'+esc(date)+'">All good ✓</button><button data-flag="'+esc(date)+'">Something hurts</button></section>').join('')
  const visit=state.endedVisits?.at(-1)
  if(visit?.date===localDate())host.innerHTML+='<p class="effortNote">Day '+(Number(visit.day)+1)+' visit saved · '+esc(visit.reason)+' · No sets added. Resume when ready.</p>'
  if(state.recoveredWorkouts?.length)host.innerHTML+='<details><summary>Recovered workout notes</summary>'+state.recoveredWorkouts.map((note,i)=>'<p>'+esc(note)+' <button type="button" data-dismiss-note="'+i+'">Dismiss</button></p>').join('')+'</details>'
@@ -251,7 +251,10 @@ function renderTrackHome(){
    return
   }
   if(k.resume!=null)startTrack(d.w,d.i)
-  if(k.discard!=null&&confirm('Discard this unfinished workout, including any unsaved symptoms?')){if(!clearDraft(d))return;render()}
+  if(k.discard!=null){
+   if(typeof workoutUI!=='undefined')return workoutUI.cancelWorkout(d,false)
+   if(confirm('Discard this unfinished workout, including any unsaved symptoms?')&&clearDraft(d))render()
+  }
   if(k.ok&&trackCommit(morningResult(state,k.ok)))render()
   if(k.flag)morningSheet(k.flag)
  }
@@ -611,7 +614,7 @@ function tickTrack(){
  const mode=hold?'hold':'rest'
  if(pill.dataset.mode!==mode){
   pill.dataset.mode=mode
-  pill.innerHTML='<b></b>'+(hold?trackBtn('stop','Stop & log')+trackBtn('cancel','Cancel'):trackBtn('less','−15s')+trackBtn('more','+15s')+trackBtn('skip','Skip'))
+  pill.innerHTML='<b></b>'+(hold?trackBtn('stop','Stop & log')+trackBtn('cancel','Cancel hold'):trackBtn('less','−15s')+trackBtn('more','+15s')+trackBtn('skip','Skip'))
  }
  pill.querySelector('b').textContent=(hold?seconds<0?'Prep ':'Hold ':seconds<0?'Over +':'Rest ')+time
  if(!inTrackLab)$('#track').style.setProperty('--pill-height',pill.offsetHeight+'px')
@@ -814,6 +817,7 @@ function trackClick(e){
  if(act==='recover'||typeof sessionStore!=='undefined'&&sessionStore.conflicts().length)return sessionStore.resolve()
  if(act==='back'){d.closedAt=Date.now();if(saveLive())exitTrack();else delete d.closedAt;return}
  if(act==='discard'){
+  if(typeof workoutUI!=='undefined')return workoutUI.cancelWorkout(d,true)
   if(confirm('Cancel this workout and discard all unsaved sets? Saved workouts will stay.')){
    if(!clearDraft(d))return
    exitTrack()

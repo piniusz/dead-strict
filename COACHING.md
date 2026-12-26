@@ -173,6 +173,10 @@ In **Quick log**, tap **+ Superset**, choose exercises A and B, then **Pair exer
 - Allow each exercise its prescribed rest before repeating it. Logging both together starts the longer timer. When logging separately the timer keeps the longer remaining interval.
 - **Undo both** reopens the most recent paired entry. **Edit → Undo this set only** reopens one side. A checkmark records the set in the workout draft. **Finish** saves the workout to history.
 
+### Cancel a workout
+
+Choose **Cancel workout** at the top of Quick log, Focus or All sets, or beside **Resume** on Train. Confirm to discard only this unfinished workout, including its sets and any unsaved symptom report. The day stays open and your saved workouts are unchanged. **Keep workout** dismisses the confirmation. To leave and resume later, use **‹ Train**. **Cancel hold** stops just the current timer.
+
 ### If the session is interrupted
 
 The workout draft belongs to this device, plan, cycle and revision. Use **Train** to leave and resume it. A date change asks whether to keep the original date, move the whole draft to today or save prior sets separately and continue. Split work requires a recovery check for each date and stays out of progression. If a second tab changes the draft, compare both copies in **Draft recovery** before proceeding. Download or preserve notes if the plan no longer matches.
