@@ -95,7 +95,6 @@ function trackFeedback(c,date){
  a.sets=sets
  if(sets[0].rir!=='')a.firstRir=sets[0].rir
  if(sets.at(-1).rir!=='')a.lastRir=sets.at(-1).rir
- if(x.originalTarget&&mixed&&!c.depth)a.stepUpLoads=rows.map(r=>r.value)
  if(rows.length<x.s&&f.stop)a.stopReason=f.stop
  if(f.changed||sets.some(r=>r.unit!==c.unit))a.setupChanged=true
  if(f.shortRest)a.shortRest=true
@@ -421,7 +420,7 @@ function trackCard(c,i){
    if(f.slow&&x.model)feedback+='<label class="field"><input type="checkbox" data-field="cleanFirst" '+(f.cleanFirst?'checked':'')+'>First set was clean and at normal speed</label>'
    if(f.changed)feedback+='<label>Setup or support<textarea rows="1" class="expandField" maxlength="120" data-field="note" placeholder="Depth, load or assistance">'+esc(f.note||'')+'</textarea></label>'
    if(f.stick)feedback+=chips('point','Sticking point',stickingOptions(x))
-   if(new Set(rows.filter(r=>r.done).map(r=>r.value)).size>1)feedback+='<small>Mixed loads or depths · Each value stays in history. This session won’t count as a matched dose.</small>'
+   if(new Set(rows.filter(r=>r.done).map(r=>r.value)).size>1)feedback+='<small>Each set stays in history. Meet the planned weight or depth on every work set for normal credit.</small>'
   }
  }
  if(!completed||!detail||b)feedback+=toggle('pain',f.pain?'Clear joint report':'Stop for joint pain')

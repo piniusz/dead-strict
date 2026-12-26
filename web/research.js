@@ -59,7 +59,7 @@ globalThis.studies=(()=>{
     if(!x?.slotId||a.aux||!first||!w||w>16||recovery(w)||!a.morning?.date||a.morning.response!=='ok'||
      x.variationId||x.modification||a.variationId||a.familiarization||a.calibration||a.stopReason&&a.stopReason!=='Planned'||
      !specified(first.rir)||!/^[0-4]$/.test(String(first.rir))||String(x.r).endsWith('s')||!a.loggedAt||!a.workoutDate||
-     a.morning.date>localDate()||evidenceIssue({...s,evidenceVersion:2},null,a,w))continue
+     a.morning.date>localDate()||evidenceIssue({...s,evidenceVersion:2},null,a,w)||!standardWork(a,true))continue
     const bw=+first.setup?.bw||+bodyAt(s,w)
     if(!bw||!Number.isFinite(bw)||!+first.reps||first.number!==1)continue
     const sig=JSON.stringify([x.goalId,x.stageId,x.slotId,x.slotPurpose,skillSignature(x.n,first.setup),first.unit,+first.value,bw,+first.rir])

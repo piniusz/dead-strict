@@ -156,7 +156,7 @@ function easierSetIssue(a){
  const x=a?.snapshot
  if(!x||!x.s||a.resumed||x.returning||x.rehab||a.stopReason==='Pain')return ''
  const depth=x.model?.kind==='depth',ref=setupForRead(x.n,x.reference)
- const target=depth?x.model.next:x.originalTarget?.kg??x.loadKg??x.model?.next??loadOn(x)
+ const target=depth?x.model.next:plannedLoad(x)
  const count=x.originalTarget?.s??x.s
  const rows=Array.isArray(a.sets)?a.sets.slice(0,count):[]
  const distance=(cm,direction)=>direction==='Deficit'?+cm:-cm
@@ -504,8 +504,12 @@ function reviewEvidence(s,t,from,start=Math.max(1,from-4)){
  const required=shared?[t.tracks[0],t.tracks.at(-1)]:t.tracks
  const matched=checked?clean.filter(({a,n})=>{
   const z=a.snapshot
-  if(!z||z.testKey!==t.key||z.n!==t.name||!measuredAsPlanned(a)||!fullWork(a)||a.shortRest||z.modified||z.modification)return false
-  if(shared)return z.grip===prescribedTest(s,n,t)?.grip&&z.model.bw===(s.evidenceVersion===2?+z.reference?.bw:bodyAt(s,n))
+  if(!z||z.testKey!==t.key||z.n!==t.name||!fullWork(a)||a.shortRest||z.modified||z.modification)return false
+  // The proof already checked every measured set against its own target.
+  // Extra trials and calibration still need an exact, repeatable dose.
+  if(s.evidenceVersion===2)return proof.matched.some(r=>r.a===a)
+  if(!measuredAsPlanned(a))return false
+  if(shared)return z.grip===prescribedTest(s,n,t)?.grip&&z.model.bw===bodyAt(s,n)
   return recordedSetup(s,t,{a,n},true)
  }):clean
  const exposure=checked?required.every(tr=>twoTrainingWeeks(matched.filter(r=>r.tr===tr))):
@@ -721,7 +725,7 @@ function fullWork(a){
 // Older summaries without a reference still require their original evidence.
 function standardWork(a,strict=!!a?.snapshot?.reference){
  if(!a)return false
- if(strict)return !measuredSetsIssue(a,true)
+ if(strict)return !measuredSetsIssue(a,true,'exact')
  return !!a.standardSet&&!a.supportUsed&&!a.setupChanged&&a.speed!=='New setup'&&!a.importPending&&!/Per set ·/.test(a.notes||'')
 }
 function measuredAsPlanned(a){
@@ -780,6 +784,7 @@ function adjustFromLogs(s,w,days){
     x.basis=reason
    }
    if(!measuredAsPlanned(last)){
+    if(s.evidenceVersion===2&&!measuredSetsIssue(last,true))continue
     const changed=last.setupChanged||!standardWork(last)&&last.notes?.trim()||
      last.modelValue!=null&&last.modelValue!==''&&+last.modelValue!==Math.abs(z.model.next)
     if(!pull&&changed&&z.s*+z.r<=x.s*+x.r&&+z.r<=+x.r&&(z.s!==x.s||z.r!==x.r)){
@@ -907,7 +912,7 @@ function offerStepUps(s,w,days){
      x.projected||x.returning||x.modification||x.adjustment||x.model?.applied||x.stage>2||s.logs[x.id]||
      s.checks?.[x.id]||s.imported?.[x.id]||s.reviews?.[start]?.[x.testKey]?.action==='Reduce')continue
   const logs=[s.logs[start+'-'+x.track],s.logs[(start+1)+'-'+x.track]]
-  if(s.evidenceVersion===2&&(logs.some((a,i)=>evidenceIssue(s,null,a,start+i))||!twoTrainingWeeks(logs.map((a,n)=>({a,n})))||!sameWorkSetup(...logs)))continue
+  if(s.evidenceVersion===2&&(logs.some((a,i)=>evidenceIssue(s,null,a,start+i)||!standardWork(a,true))||!twoTrainingWeeks(logs.map((a,n)=>({a,n})))||!sameWorkSetup(...logs)))continue
   if(s.effortAdjustments===true&&effortLift(s,x)&&!matchedExposures(s,w,x,logs))continue
   if(!logs.every(a=>{
    const z=a?.snapshot
@@ -1145,8 +1150,10 @@ function boxTrial(s,t,w,a,eligible,liveReview=false){
  // Two completed standard sessions establish a lower bound even without
  // first-set RIR. Never infer extra reserve from the prescribed RIR.
  const demonstrated=historyFor(s,t,blockStart(end),end).filter(({a:r,v,n})=>{
-  const x=r.snapshot,load=r.actualLoad==null||r.actualLoad===''?x?.model?.next??0:+r.actualLoad
-  return v==='Progress'&&(s.evidenceVersion===2?!evidenceIssue(s,t,r,n):standardWork(r))&&x&&!x.modified&&!x.modification&&!r.easy&&!r.resumed&&!r.light&&!x.light&&
+  const x=r.snapshot
+  if(!x||v!=='Progress'||(s.evidenceVersion===2?evidenceIssue(s,t,r,n):!standardWork(r)))return false
+  const load=s.evidenceVersion===2?plannedLoad(x):specified(r.actualLoad)?+r.actualLoad:x.model?.next??0
+  return !x.modified&&!x.modification&&!r.easy&&!r.resumed&&!r.light&&!x.light&&
    load===p.vest&&Math.abs(bw-(x.model?.bw??bodyAt(s,n)))<=1
  }).map(({a:r})=>Number(r.actual?.trim().split(/[, ]+/)[0]||r.snapshot.r)).filter(n=>n>0&&n<=20)
  const capacity=demonstrated.length>=2?Math.max(forecast,Math.min(...demonstrated.slice(-2))):forecast
@@ -1652,7 +1659,7 @@ function observationReason(a,w,strict=!!a.snapshot?.reference){
  if(!['yes','no'].includes(a.complete))return 'Missing outcome'
  if(stepUpOutcome(a)==='Hold')return 'Optional attempt below original target'
  if(strict){
-  const issue=measuredSetsIssue(a,true)
+  const issue=measuredSetsIssue(a,true,'exact')
   if(issue)return issue
   if(!recoveryConfirmed(a))return 'Confirm recovery on a later date'
  }else if(!standardWork(a))return 'Setup or assistance unconfirmed'
@@ -2085,16 +2092,21 @@ function recordedSetup(s,t,r,verifyOnly=false){
  if(!depth&&!box)return false
  // Historical snapshots without measured fields cannot prove a new setup.
  const reps=String(a.actual||'').trim().split(/[, ]+/).map(Number)
- if(!standardWork(a)||!reps.length||reps.some(k=>!Number.isInteger(k)||k<=0)||x.returning||['support','assisted'].includes(x.modification))return false
+ const measured=s.evidenceVersion===2
+ if(measured?evidenceIssue(s,t,a,n):!standardWork(a))return false
+ if(!reps.length||reps.some(k=>!Number.isInteger(k)||k<=0)||x.returning||['support','assisted'].includes(x.modification))return false
+ // Price a normal trial from the verified prescription. A harder set can
+ // satisfy it but cannot move the starting point for the next increase.
  if(depth){
   const target=test?.depth??s.c.block
-  if(a.modelValue==null||a.modelValue===''||+a.modelValue!==Math.abs(target)||x.model&&!!x.model.partial!==(target>=0))return false
+  const cm=measured&&x.model?.kind==='depth'?Math.abs(x.model.next):a.modelValue
+  if(!specified(cm)||+cm!==Math.abs(target)||x.model&&!!x.model.partial!==(target>=0))return false
   if(target<0&&x.handHeight!==s.c.handHeight||target>=0&&+x.handHeight>0)return false
   if(verifyOnly)return reps.length>=x.s&&reps.every(k=>k>=parseInt(x.originalTarget?.r??x.r))
   return reps.filter(k=>k>=2).length>=4||reps.filter(k=>k>=3).length>=3
  }
  if(x.boxSetup!=null&&x.boxSetup!==(s.boxSetup||''))return false
- const kg=a.actualLoad??a.modelValue
+ const kg=measured?plannedLoad(x):a.actualLoad??a.modelValue
  const high=x.model?.high??boxPolicy(box,x.stage??s.reviews?.[blockStart(n)]?.[t.key]?.stage??phase(n)).high
  if(kg==null||kg==='')return false
  const baseline=boxVest(s.c,t,test)
@@ -2102,6 +2114,7 @@ function recordedSetup(s,t,r,verifyOnly=false){
  return verifyOnly?reps.length>=x.s&&reps.every(k=>k>=parseInt(x.originalTarget?.r??x.r)):reps.filter(k=>k>=high).length>=3
 }
 
+function plannedLoad(x){return x.originalTarget?.kg??x.loadKg??x.model?.next??loadOn(x)}
 function loadOn(x){return +(x.note?.match(/\+([\d.]+) kg/)?.[1]||0)}
 function peakOffer(s,start){
  const t=movements(s,start).find(t=>isWeightedPull({n:t.name}))
@@ -2595,9 +2608,20 @@ function compatibleSetup(n,ref,z){
  return !skillFields(n).some(([k,,type])=>typeof type[0]==='number'&&specified(ref[k])&&specified(z[k])?
   +ref[k]!==+z[k]:setupDifference(k,ref[k],z[k]))
 }
-function sameWorkSetup(a,b){
+// Compare the prescribed depth after checking each actual set for difficulty.
+// Retain the measured depth in the log and in exact comparisons.
+function workSetup(x,z,mode){
+ const ref=x.reference
+ if(mode!=='progress'||!ref)return z
+ if(x.n==='Box HSPU'&&specified(ref.boxDepth))return {...z,boxDepth:ref.boxDepth}
+ if(x.model?.kind==='depth')return {...z,direction:ref.direction}
+ if(x.n==='Full-ROM wall HSPU'&&specified(ref.fullDepth))return {...z,direction:ref.direction,fullDepth:ref.fullDepth}
+ return z
+}
+function sameWorkSetup(a,b,mode){
  const n=a?.snapshot?.n
- return !!n&&n===b?.snapshot?.n&&compatibleSetup(n,a.sets?.[0]?.setup||{},b.sets?.[0]?.setup||{})
+ const setup=r=>workSetup(r.snapshot,r.sets?.[0]?.setup||{},mode)
+ return !!n&&n===b?.snapshot?.n&&compatibleSetup(n,setup(a),setup(b))
 }
 function matchingContext(actual,expected){
  if(!actual||!expected)return false
@@ -2620,8 +2644,13 @@ function measuredUnit(unit,setup){
  if(['Raised target','Floor'].includes(setup?.direction))return 'Target cm'
  return unit
 }
+// In Quick log the direction starts at the tested value. Lowering a
+// raised target to zero places it at hand level without changing units.
+function depthSetup(unit,value,z){
+ return unit==='Target cm'&&specified(value)&&+value===0&&z?.direction==='Raised target'?{...z,direction:'Floor'}:z
+}
 function setData(c,r,index){
- const setup={...r.setup}
+ const setup=depthSetup(c.unit,r.value,{...r.setup})
  const row={number:index+1+(c.splitDone||0),reps:measureValue(c.x.n,setup,r.reps),value:r.value,unit:measuredUnit(c.unit,setup),
   rir:r.rir??'',setup}
  for(const k of ['elapsed','interrupted','stableConfirmed','stable','lineBreak'])if(r[k]!=null)row[k]=r[k]
@@ -2629,21 +2658,27 @@ function setData(c,r,index){
  if(specified(setup.bw)&&c.unit==='kg')row.systemKg=+(+setup.bw+Number(r.value)).toFixed(2)
  return row
 }
-function prescriptionIssue(a,value){
+function prescriptionIssue(a,value,minimumSets){
  const x=a.snapshot,m=x.model,depth=m?.kind==='depth'
  const unit=depth?'Depth':'Load'
  if(!specified(value)||!Number.isFinite(+value))return 'Missing '+unit.toLowerCase()
  if(specified(a.modelValue)&&+a.modelValue!==+value)return unit+' in the log differs from the model entry'
  const target=depth?Math.abs(m.next):x.loadKg??loadOn(x)
  const original=depth?null:x.originalTarget?.kg
- if(+value!==+target&&!(specified(original)&&+value===+original))return unit+' differs from the prescription'
  if(!depth&&m&&+target!==+m.next)return 'Prescribed load and model target disagree'
+ if(minimumSets){
+  const minimum=specified(original)?+original:+target
+  const meets=r=>depth&&m.partial?+r.value<=minimum:+r.value>=minimum
+  if(!minimumSets.every(meets))return unit+' below the prescribed difficulty'
+ }else if(+value!==+target&&!(specified(original)&&+value===+original))return unit+' differs from the prescription'
  for(const loads of [a.stepUpLoads,a.setLoads]){
-  if(loads&&(!Array.isArray(loads)||loads.some(v=>!specified(v)||+v!==+value)))return 'Different loads within the session'
+  if(!loads)continue
+  if(!Array.isArray(loads)||minimumSets&&loads.length!==minimumSets.length||
+     loads.some((v,i)=>!specified(v)||+v!==+(minimumSets?minimumSets[i].value:value)))return 'Check the individual set loads'
  }
  return ''
 }
-function measuredSetsIssue(a,strict){
+function measuredSetsIssue(a,strict,mode='progress'){
  const x=a.snapshot||{},sets=a.sets,n=x.n
  if(a.stopReason==='Pain')return 'Review symptoms before returning to this exercise'
  if(a.limitReview)return 'Review the measured load and active equipment limit'
@@ -2656,20 +2691,25 @@ function measuredSetsIssue(a,strict){
  if(texts.length!==sets.length||sets.some((r,i)=>!r||+r.reps!==texts[i]))return 'Reconcile the individual sets with the log'
  const depth=x.model?.kind==='depth',unit=depth?x.model.partial?'Target cm':'Deficit cm':'kg'
  if(sets.some(r=>r.unit!==unit))return depth?'Depth units or direction differ from the prescription':'Check the load units'
- if(sets.some(r=>!specified(r.value)||!Number.isFinite(+r.value)))return depth?'Missing set depth':'Missing set load'
- if(sets.some(r=>+r.value!==+first.value))return depth?'Depth differs between sets':'Load differs between sets'
+ if(sets.some(r=>!specified(r.value)||!Number.isFinite(+r.value)||+r.value<0))return depth?'Missing or invalid set depth':'Missing or invalid set load'
+ const minimum=mode==='progress'&&!a.aux&&(depth||isWeightedPull(x)||n==='Weighted dip'||n==='Box HSPU')
+ if(!minimum&&sets.some(r=>+r.value!==+first.value))return depth?'Depth differs between sets':'Load differs between sets'
  const value=depth?a.modelValue:a.actualLoad
  if(!specified(value)||+first.value!==+value)return depth?'Set depth differs from the log':'Set load differs from the log'
  if(!a.aux){
-  const issue=prescriptionIssue(a,value)
+  const issue=prescriptionIssue(a,value,minimum?sets:null)
   if(issue)return issue
+  if(mode==='progress'){
+   const easier=easierSetIssue(a)
+   if(easier)return easier
+  }
  }
  if(a.setupChanged||a.speed==='New setup')return 'Setup marked as changed'
  if(!strict||a.aux)return ''
  if(!x.reference)return 'Review the original test setup'
- const kind=movementKind(n),ref=setupForRead(n,x.reference),initial=setupForRead(n,first.setup)
+ const kind=movementKind(n),ref=setupForRead(n,x.reference),initial=workSetup(x,setupForRead(n,first.setup),mode)
  for(const r of sets){
-  const z=setupForRead(n,r.setup),issue=measuredIssue(n,z)
+  const z=depthSetup(r.unit,r.value,setupForRead(n,r.setup)),issue=measuredIssue(n,z)
   if(issue)return issue
   if(z.line==='Broke'||r.lineBreak||r.interrupted&&!r.stableConfirmed)return 'Confirm clean time and technique'
   if(z.range&&z.range!=='Full')return 'Range differs from the full test range'
@@ -2687,12 +2727,13 @@ function measuredSetsIssue(a,strict){
    const direction=+r.value===0?'Floor':r.unit==='Deficit cm'?'Deficit':'Raised target'
    if(z.direction!==direction||direction==='Deficit'&&!(+z.handHeight>=+r.value))return 'Confirm depth, direction and hand support height'
   }
+  const setup=workSetup(x,z,mode)
   for(const [key,label,type] of skillFields(n)){
    const v=ref[key]
-   if(!specified(v)||typeof type[0]==='number'&&specified(z[key])&&+z[key]===+v)continue
-   if(setupDifference(key,v,z[key]))return (optionalSetup[key]||label)+' differs from the test'
+   if(!specified(v)||typeof type[0]==='number'&&specified(setup[key])&&+setup[key]===+v)continue
+   if(setupDifference(key,v,setup[key]))return (optionalSetup[key]||label)+' differs from the test'
   }
-  if(!compatibleSetup(n,initial,z))return 'Setups differ between sets'
+  if(!compatibleSetup(n,initial,setup))return 'Setups differ between sets'
  }
  return ''
 }
@@ -2723,6 +2764,7 @@ function evidenceIssue(s,t,a,n,includeRecovery=true){
  if(t&&s.evidenceVersion===2){
   const test=prescribedTest(s,n,t)
   if(a.sets.some(r=>equipmentIssue(s,x.n,n,r)))return 'Review active equipment and measured mass'
+  if(x.model?.kind==='depth'&&!x.model.partial&&a.sets.some(r=>+r.value>wallCeiling(s)))return 'Depth exceeds the active wall deficit limit'
   if(x.grip&&x.grip!==test?.grip)return 'Restore the tested grip'
   if(x.n==='Weighted dip'&&x.reference?.dipSetup!==s.c.dipSetup)return 'Check the dip setup'
   if(x.n==='Box HSPU'&&(x.boxSetup||'')!==(s.boxSetup||''))return 'Restore the tested Box positions'
@@ -2757,7 +2799,7 @@ function proofFor(s,t,work){
   if(last?.issue&&!lower||group.some(r=>r.day==null))recent=last?.issue?last:group.find(r=>r.day==null)
   if(s.evidenceVersion===2&&last&&!last.issue){
    const series=matched.filter(r=>r.tr===tr)
-   const aligned=series.filter(r=>sameWorkSetup(r.a,last.a))
+   const aligned=series.filter(r=>sameWorkSetup(r.a,last.a,'progress'))
    if(series.length>1&&(aligned.length<2||last.day-aligned[0].day<7))changed=last
   }
  }

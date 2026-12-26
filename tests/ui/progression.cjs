@@ -2,7 +2,8 @@
 // The clock moves between visits. No setup checkbox or effort entry is used.
 const {run,assert}=require('./dom.cjs')
 // pre-v52.json was saved by the baseline form at 9417244.
-async function block(lighter,legacy=false){
+async function block(changeKg=0,legacy=false){
+ const lighter=changeKg<0
  const {api,fixture,dates}=await import('../helpers/training.mjs')
  const sim=fixture({push:'wall',pull:'pullup',p:2,q:3,days:3,arms:false,side:false,rings:false})
  let today='2026-08-03'
@@ -32,6 +33,8 @@ async function block(lighter,legacy=false){
   assert(data().effortAdjustments)
  }
  const control=k=>'#track [data-do="'+k+'"]'
+ const doses=[]
+ const remember=(c,w,i)=>doses.push([w,i,c.x.s,c.target,c.val,c.x.checkSetup])
  for(let w=1;w<=(legacy?8:4);w++){
   if(w!==data().week){
    click('[data-w="'+w+'"]')
@@ -49,9 +52,10 @@ async function block(lighter,legacy=false){
      click('.focusSet [data-do="plus:reps"]')
      click('#track .workDock [data-do=done]')
     }else{
+     if(c.x.n==='Weighted pull-up'&&w<4)remember(c,w,i)
      const prefix='.quickCard[data-card="'+k+'"] '
      for(const row of c.rows){
-      if(lighter&&w<4&&c.x.n==='Weighted pull-up')change(prefix+'[data-field=value]',row.value-2.5)
+      if(changeKg&&w<4&&c.x.n==='Weighted pull-up')change(prefix+'[data-field=value]',row.value+changeKg)
       click(prefix+'[data-do=done]')
      }
     }
@@ -73,6 +77,7 @@ async function block(lighter,legacy=false){
   for(const [key,a] of Object.entries(before.logs)){
    if(parseInt(key)%4===0)continue
    const easier=lighter&&a.snapshot.n==='Weighted pull-up'
+   if(changeKg&&a.snapshot.n==='Weighted pull-up')assert(a.sets.every(r=>r.value===a.snapshot.model.next+changeKg))
    assert.equal(api.verdict(a),easier?'Hold':'Progress',key)
    if(easier)assert.match(api.verdictLabel(a),/^Hold · Load below/)
   }
@@ -91,7 +96,7 @@ async function block(lighter,legacy=false){
   const after=data()
   assert.equal(after.week,nextWeek,$('#reviewError')?.textContent)
   const results=items.map(t=>after.reviews[nextWeek][t.key])
-  console.log('W'+nextWeek,legacy?'9417244':lighter?'Lighter sets':'Prescribed sets',results.map(r=>r.action))
+  console.log('W'+nextWeek,legacy?'9417244':lighter?'Lighter sets':changeKg?'Heavier sets':'Prescribed sets',results.map(r=>r.action))
   for(const t of items){
    const r=after.reviews[nextWeek][t.key]
    assert.equal(after.tests[nextWeek][t.key].max,after.tests[nextWeek-4][t.key].max+1)
@@ -105,6 +110,15 @@ async function block(lighter,legacy=false){
    }else assert.equal(r.action,'Advance',t.name+' · '+r.reason)
   }
  }
+ if(!legacy)for(const i of [0,2])remember(api.trackItems(data(),5,i).find(c=>c.x.n==='Weighted pull-up'),5,i)
  t.close()
+ return doses
 }
-block(false,true).then(()=>block(false)).then(()=>block(true)).catch(e=>{console.error(e);process.exit(1)})
+async function main(){
+ await block(0,true)
+ const standard=await block()
+ assert.equal(standard[0][4],25)
+ assert.deepEqual(await block(2.5),standard,'+27.5 instead of +25 earns the normal step only')
+ await block(-2.5)
+}
+main().catch(e=>{console.error(e);process.exit(1)})

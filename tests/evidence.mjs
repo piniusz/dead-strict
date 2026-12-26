@@ -26,7 +26,10 @@ function run(plan,variant,offset=0){
  }
  for(const t of movements(s,4)){
   const rule=api.decision(s,t,5,null,'keep')
-  const expected=['control','paired','changedMiddle','noCheckbox'].includes(variant)
+  // The added kg is harder on weighted work. A taller head target is
+  // easier, and a kg entry cannot establish difficulty on untargeted skills.
+  const heavier=variant==='mixed'&&(t.weighted||t.name==='Box HSPU')
+  const expected=heavier||['control','paired','changedMiddle','noCheckbox'].includes(variant)
   assert.equal(rule.action==='Advance',expected,JSON.stringify({plan,variant,offset,move:t.key,rule}))
   if(variant==='control')seen.add(t.name)
   const row=results[variant]??={checked:0,advanced:0}

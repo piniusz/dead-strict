@@ -21,7 +21,10 @@ function feedbackRecord(x,fields,old={},resume=x.paused||old.resumed){
   a.snapshot.adjustment={...x.adjustment}
   if(x.minSets)a.snapshot.minSets=x.minSets
  }
- if(old.stepUpLoads&&a.actualLoad===old.actualLoad)a.stepUpLoads=old.stepUpLoads
+ if(a.snapshot.originalTarget&&a.snapshot.model?.kind!=='depth'&&a.sets?.length){
+  if(a.sets.some(r=>r.value!==a.sets[0].value))a.stepUpLoads=a.sets.map(r=>r.value)
+  else delete a.stepUpLoads
+ }else if(old.stepUpLoads&&a.actualLoad===old.actualLoad)a.stepUpLoads=old.stepUpLoads
  if(old.lab)a.lab=old.lab
  if(old.labs)a.labs=old.labs
  if(!old.snapshot&&x.logSlot&&!resume)Object.assign(a.snapshot,x.logSlot)

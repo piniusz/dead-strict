@@ -74,9 +74,16 @@ for(const [t,change,reason] of [[wall,1,/depth/i],[wall,-1,/depth/i],[pull,-2.5,
   }
   a.standardSet='on'
   const result=decision(s,t)
-  assert.equal(result.action,'Repeat')
-  assert.match(result.reason,reason)
-  assert.equal(result.doseTest.max,s.tests[1][t.key].max)
+  const harder=t===wall?change<0:change>0
+  assert.equal(api.verdict(a),harder?'Progress':'Hold')
+  if(harder){
+   assert.equal(api.measuredSetsIssue(a,true),'')
+   assert.deepEqual(result,decision(saved,t),'harder work earns exactly the prescribed step')
+  }else{
+   assert.equal(result.action,'Repeat')
+   assert.match(result.reason,reason)
+   assert.equal(result.doseTest.max,s.tests[1][t.key].max)
+  }
   assert(!ledgerRow(s,key).standard)
   assert.equal(point(s,key).error,null)
  }
@@ -87,7 +94,84 @@ for(const [k,v,reason] of [['shortRest',true,/rest/i],['setupChanged',true,/setu
  s.logs[id(pull)][k]=v
  assert.match(decision(s,pull).reason,reason)
 }
-console.log('All-set and mixed load and depth deviations, assistance, setup changes, short rests and import checks passed')
+console.log('Harder sets earn normal credit. Easier sets, assistance, setup changes, short rests and imports still hold.')
+
+// Exercise the signed range in both directions. Keep harder work separate
+// from a new test or an extra calibration step.
+{
+ const deficit=fixture({...options,handHeight:20,wallLimit:16},{[wall.name]:{depth:-8,handHeight:20}})
+ const floor=logweek(fixture(options,{[wall.name]:{depth:1}}),1,c=>{
+  if(c.x.n===wall.name)c.rows.at(-1).value=0
+ })
+ const touch=floor.logs['1-'+wall.tracks[0]]
+ assert.equal(touch.sets.at(-1).setup.direction,'Floor')
+ assert.equal(api.evidenceIssue(floor,wall,touch,1),'')
+ touch.sets.at(-1).setup.direction='Raised target'
+ assert.equal(api.evidenceIssue(floor,wall,touch,1),'','a saved zero target still reaches the floor')
+ const full=fixture({...options,p:3})
+ const fullWall=api.movements(full,1).find(t=>t.name==='Full-ROM wall HSPU')
+ for(const [initial,t,key] of [[deficit,wall,'value'],[original,box,'boxDepth'],[full,fullWall,'fullDepth']]){
+  let s=structuredClone(initial)
+  s.effortAdjustments=true
+  for(let w=1;w<=3;w++)s=logweek(s,w,c=>{
+   if(c.x.testKey!==t.key)return
+   c.f={}
+   for(const r of c.rows.slice(0,w===2?1:c.rows.length))(key==='value'?r:r.setup)[key]+=w%2+1
+  })
+  const a=s.logs[id(t)]
+  assert.equal(api.verdict(a),'Progress')
+  assert.equal(api.measuredSetsIssue(a,true),'')
+  assert.equal(api.decision(s,t,5,null,'keep').action,'Advance',key)
+  const r=a.sets.at(-1),actual=key==='value'?r:r.setup
+  const target=key==='value'?a.snapshot.model.next:a.snapshot.reference[key]
+  if(key==='value'){
+   actual[key]=17
+   assert.match(api.evidenceIssue(s,t,a,3),/wall deficit limit/)
+  }
+  actual[key]=target-1
+  assert.equal(api.verdict(a),'Hold')
+  assert.equal(api.decision(s,t,5,null,'keep').action,'Repeat')
+ }
+}
+{
+ const s=structuredClone(saved),a=s.logs[id(pull)]
+ const [first,second]=a.sets
+ first.value+=2.5
+ first.systemKg+=2.5
+ a.actualLoad=a.modelValue=String(first.value)
+ a.setLoads=a.sets.map(r=>r.value)
+ assert.equal(decision(s,pull).action,'Advance')
+ a.setLoads[1]--
+ assert.match(decision(s,pull).reason,/individual set loads/)
+ delete a.setLoads
+ first.setup.grip='Rings'
+ assert.match(decision(s,pull).reason,/grip/i)
+ first.setup.grip=a.snapshot.grip
+ second.value-=2.5
+ second.systemKg-=2.5
+ assert.equal(api.verdict(a),'Hold')
+ assert.equal(decision(s,pull).action,'Repeat','a heavier first set cannot offset a lighter one')
+}
+console.log('Deficit, Box and full-ROM depth, equipment ceilings and mixed loads checked against every set.')
+
+{
+ let s=structuredClone(original)
+ for(let w=1;w<=3;w++)s=logweek(s,w,c=>{
+  for(const r of c.rows)r.value+=c.depth?-2:2.5
+  c.f={}
+ })
+ for(const t of items){
+  const credit=state=>{
+   const {good,verified,qualifying,eligible}=api.reviewEvidence(state,t,5)
+   return {good,verified,qualifying,eligible}
+  }
+  assert.deepEqual(credit(s),credit(saved),t.name+' review credit')
+  assert.deepEqual(decision(s,t),decision(saved,t))
+ }
+ assert.equal(api.reviewEvidence(s,wall,5).eligible,true)
+ const wallTest=api.sessionWeek(s,4).flatMap(d=>d.benchmarks).find(b=>b.t.name===wall.name)
+ assert.equal(api.wallNext(s,wall,wallTest.a),s.tests[1][wall.key].depth-1)
+}
 
 {
  const s=structuredClone(saved),key='4-'+items.indexOf(pull)

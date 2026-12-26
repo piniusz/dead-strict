@@ -66,9 +66,15 @@ close()
  save('#feedback')
  const b=Object.values(data().logs)[0]
  assert.equal(b.sets[1].value,13)
- assert.equal(b.setupChanged,true)
+ assert(!b.setupChanged)
+ assert.equal(t.exec("verdict({...state.logs['1-0-0'],joints:'ok'})"),'Hold')
+ click('[data-log="1-0-0"]')
+ change('#individualSets fieldset:nth-child(2) [data-individual=value]','11')
+ save('#feedback')
+ assert.equal(t.exec("measuredSetsIssue(state.logs['1-0-0'],true)"),'')
+ assert.equal(t.exec("verdict({...state.logs['1-0-0'],joints:'ok'})"),'Progress')
  close()
- console.log('Measured wall, partial day, correction passed')
+ console.log('Measured wall, partial day, easier and harder individual corrections passed')
 }
 {
  const t=run('start'),{click,save,data,draft,close,$}=t

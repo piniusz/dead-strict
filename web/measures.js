@@ -184,8 +184,8 @@ const measureUI=(()=>{
   const list=form.querySelector('#individualSets')
   const rows=data.actual.trim().split(/[, ]+/).filter(Boolean).map((count,i)=>{
    const el=form.querySelector('#separateMeasures').checked&&list.children[i]
-   const z=el?readFields(el):single
    const v=el?el.querySelector('[data-individual=value]').value:depth?data.modelValue:data.actualLoad
+   const z=depthSetup(unit,v,el?readFields(el):single)
    const row={...a.sets?.[i],number:i+1,value:specified(v)?+v:'',unit:measuredUnit(unit,z),setup:z,reps:measureValue(x.n,z,+count),rir:el?el.querySelector('[data-individual=effort]').value:''}
    if(unit==='kg'&&specified(z.bw)&&specified(v))row.systemKg=+(+z.bw+Number(v)).toFixed(2)
    else delete row.systemKg
@@ -199,7 +199,8 @@ const measureUI=(()=>{
    else data.actualLoad=String(first.value)
    if(first.rir!=='')data.firstRir=first.rir
    if(last.rir!=='')data.lastRir=last.rir
-   if(rows.some(r=>r.value!==first.value||r.unit!==unit))data.setupChanged=true
+   // Match the tracker. Weight or distance alone is evaluated per set.
+   if(rows.some(r=>r.unit!==unit))data.setupChanged=true
   }
  }
  function setSummary(a){
