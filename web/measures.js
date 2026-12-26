@@ -2,23 +2,26 @@
 // Render a single schema everywhere so the numbers in Track, an edited log
 // and a retest remain directly comparable.
 const measureUI=(()=>{
- const fields=(n,z={},omit=[])=>'<div class="measureGrid">'+measurementFields(n).filter(([k])=>!omit.includes(k)).map(([k,label,type])=>{
-  const v=z[k]??'',id=' data-setup="'+k+'"'
-  let input
-  if(type==='text')input='<textarea rows="1" class="expandField" maxlength="100"'+id+'>'+esc(v)+'</textarea>'
-  else if(typeof type[0]==='string')input='<select'+id+'><option value="">Unknown</option>'+type.map(o=>opt(o,o,v)).join('')+'</select>'
-  else input='<input type="number"'+id+' min="'+type[0]+'" max="'+type[1]+'" step="'+type[2]+'" inputmode="'+(type[2]===1?'numeric':'decimal')+'" value="'+esc(v)+'">'
-  return '<label>'+esc(label)+(optionalSetup[k]?' (optional)':'')+input+'</label>'
- }).join('')+'</div>'
+ const fields=(n,values={},omit=[])=>{
+  const z=setupForRead(n,values)
+  return '<div class="measureGrid">'+measurementFields(n).filter(([k])=>!omit.includes(k)).map(([k,label,type])=>{
+   const v=z[k]??'',id=' data-setup="'+k+'"'
+   let input
+   if(type==='text')input='<textarea rows="1" class="expandField" maxlength="100"'+id+'>'+esc(v)+'</textarea>'
+   else if(typeof type[0]==='string')input='<select'+id+'><option value="">Unknown</option>'+type.map(o=>opt(o,o,v)).join('')+'</select>'
+   else input='<input type="number"'+id+' min="'+type[0]+'" max="'+type[1]+'" step="'+type[2]+'" inputmode="'+(type[2]===1?'numeric':'decimal')+'" value="'+esc(v)+'">'
+   return '<label>'+esc(label)+(optionalSetup[k]?' (optional)':'')+input+'</label>'
+  }).join('')+'</div>'
+ }
  const readFields=box=>Object.fromEntries([...box.querySelectorAll('[data-setup]')].map(el=>[el.dataset.setup,el.value.trim()]))
  function initial(s,t,w,a){
-  const n=t.name,kind=movementKind(n)
+  const n=t.name
   const ref=referenceSetup(s,t,{n,grip:a?.grip},w,a||{})
-  if(kind==='pull'||kind==='dip')ref.range??='Full'
   if(/^(Weighted |Easy |Strict |Parallel bar |Two-arm )/.test(n))ref.assistance??='None'
   return ref
  }
  function brief(n,z={}){
+  z=setupForRead(n,z)
   const labels={bw:'kg bodyweight',handHeight:'cm hand height',fullDepth:'cm at full ROM',boxDepth:'cm deficit',lean:'cm lean',left:'left',right:'right',attempts:'attempts',entries:'stable',exits:'exits',best:'s best'}
   return measurementFields(n).filter(([k])=>specified(z[k])&&!(k==='support'&&z.assistance==='None')).map(([k])=>z[k]+(labels[k]?' '+labels[k]:'')).join(' · ')
  }

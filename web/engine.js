@@ -155,7 +155,7 @@ function stepUpOutcome(a){
 function easierSetIssue(a){
  const x=a?.snapshot
  if(!x||!x.s||a.resumed||x.returning||x.rehab||a.stopReason==='Pain')return ''
- const depth=x.model?.kind==='depth',ref=x.reference||{}
+ const depth=x.model?.kind==='depth',ref=setupForRead(x.n,x.reference)
  const target=depth?x.model.next:x.originalTarget?.kg??x.loadKg??x.model?.next??loadOn(x)
  const count=x.originalTarget?.s??x.s
  const rows=Array.isArray(a.sets)?a.sets.slice(0,count):[]
@@ -163,7 +163,7 @@ function easierSetIssue(a){
  const lighter='Load below the prescribed weight'
  for(const r of rows){
   if(!r||r.number>count||!(+r.reps>0))continue
-  const z=r.setup||{}
+  const z=setupForRead(x.n,r.setup)
   if(specified(r.value)){
    if(depth){
     const direction=z.direction||(r.unit==='Deficit cm'||!r.unit&&!x.model.partial?'Deficit':'Raised target')
@@ -1615,7 +1615,7 @@ function modelSpec(s,t,a){
   // The key identifies a lift and its policy. Individual observations can
   // only calibrate a verified series with the same physical setup.
   const n=a.wallSlot?'Deficit wall HSPU':t.name
-  spec.context=testEvidenceIssue(t,a)?'':skillSignature(n,a.setupValues,true)
+  spec.context=testEvidenceIssue(t,a)?'':skillSignature(n,setupForRead(n,a.setupValues,a),true)
  }
  return spec
 }
@@ -2479,9 +2479,24 @@ function measurementFields(n){
   default:return [...reach,...support]
  }
 }
+// Pre-v52 tests kept grip and bodyweight at the top level. Older drafts
+// and logs may also have blank range and assistance. Read them consistently
+// without updating any saved object or inventing a missing measurement.
+function setupForRead(n,values,test){
+ const z=values||{},kind=movementKind(n)
+ if(kind!=='pull'&&kind!=='dip')return z
+ if(!test&&specified(z.range)&&specified(z.assistance))return z
+ const out={...z}
+ if(!specified(out.range))out.range='Full'
+ if(!specified(out.assistance))out.assistance='None'
+ if(test)for(const k of ['bw',kind==='pull'?'grip':'dipSetup']){
+  if(!(k in out)&&specified(test[k]))out[k]=test[k]
+ }
+ return out
+}
 function referenceSetup(s,t,x,w,a){
  const kind=movementKind(x.n)
- const z={...a?.setupValues}
+ const z={...setupForRead(x.n,a?.setupValues,a)}
  if(kind==='pull'){
   z.grip=x.grip||z.grip||(s.c.pull==='chin'?'Underhand fixed bar':'Overhand fixed bar')
  }
@@ -2517,8 +2532,8 @@ function setupDifference(key,expected,actual){
  if(optionalSetup[key]&&(!specified(expected)||!specified(actual)))return false
  return String(expected??'').trim().toLowerCase()!==String(actual??'').trim().toLowerCase()
 }
-function testSetupDifference(base,fresh,trial=false){
- const old=base.setupValues||{},now=fresh.setupValues||{}
+function testSetupDifference(base,fresh,trial=false,name=base.grip?'Weighted pull-up':base.dipSetup?'Weighted dip':''){
+ const old=setupForRead(name,base.setupValues,base),now=setupForRead(name,fresh.setupValues,fresh)
  const keys=Object.keys(old).filter(k=>!['bw','left','right','attempts','entries','exits','best','line'].includes(k))
  return keys.find(k=>{
   if(trial&&['direction','handHeight','boxDepth'].includes(k))return false
@@ -2535,10 +2550,11 @@ function retestIssue(t,base,fresh){
  const trial=fresh.change&&(t.name==='Wall HSPU partials'||boxDay(t))
  if(!trial&&(fresh.depth!==base.depth||fresh.wallDeficit!==base.wallDeficit))return 'Retest depth differs from the prescribed depth.'
  if(!trial&&+(fresh.vest??0)!==+(base.vest??0))return 'Retest vest load differs from the prescribed load.'
- const key=testSetupDifference(base,fresh,trial)
+ const key=testSetupDifference(base,fresh,trial,t.name)
  return key?(optionalSetup[key]||measurementFields(t.name).find(([k])=>k===key)?.[1]||'Setup')+' differs from the test.':''
 }
 function measuredIssue(n,z={},required=true){
+ z=setupForRead(n,z)
  for(const [key,label,type] of measurementFields(n)){
   const val=z[key]
   if(!specified(val)){if(required&&!optionalSetup[key])return 'Enter '+label.toLowerCase();continue}
@@ -2561,12 +2577,15 @@ function skillFields(n,model){
  return measurementFields(n).filter(([k])=>!(model&&k==='bw')&&!['attempts','entries','exits','best','left','right','lower','transition','press','line'].includes(k))
 }
 function skillSignature(n,z={},model=false){
+ z=setupForRead(n,z)
  return JSON.stringify([n,...skillFields(n,model).map(([k,label,type])=>{
   if(typeof type[0]==='number'&&specified(z[k]))return +z[k]
   return String(z[k]??'').trim().toLowerCase()
  })])
 }
 function compatibleSetup(n,ref,z){
+ ref=setupForRead(n,ref)
+ z=setupForRead(n,z)
  return !skillFields(n).some(([k,,type])=>typeof type[0]==='number'&&specified(ref[k])&&specified(z[k])?
   +ref[k]!==+z[k]:setupDifference(k,ref[k],z[k]))
 }
@@ -2581,8 +2600,10 @@ function matchingContext(actual,expected){
  try{
   const [name,...a]=JSON.parse(actual),[target,...b]=JSON.parse(expected)
   const fields=skillFields(name,true)
-  return name===target&&a.length===fields.length&&b.length===fields.length&&
-   fields.every(([key],i)=>!setupDifference(key,a[i],b[i]))
+  if(name!==target||a.length!==fields.length||b.length!==fields.length)return false
+  const setup=values=>setupForRead(name,Object.fromEntries(fields.map(([k],i)=>[k,values[i]])))
+  const left=setup(a),right=setup(b)
+  return fields.every(([key])=>!setupDifference(key,left[key],right[key]))
  }catch{return false}
 }
 // A set can depart from the prescribed wall setup. Its measured direction
@@ -2640,9 +2661,9 @@ function measuredSetsIssue(a,strict){
  if(a.setupChanged||a.speed==='New setup')return 'Setup marked as changed'
  if(!strict||a.aux)return ''
  if(!x.reference)return 'Review the original test setup'
- const kind=movementKind(n)
+ const kind=movementKind(n),ref=setupForRead(n,x.reference),initial=setupForRead(n,first.setup)
  for(const r of sets){
-  const z=r.setup||{},issue=measuredIssue(n,z)
+  const z=setupForRead(n,r.setup),issue=measuredIssue(n,z)
   if(issue)return issue
   if(z.line==='Broke'||r.lineBreak||r.interrupted&&!r.stableConfirmed)return 'Confirm clean time and technique'
   if(z.range&&z.range!=='Full')return 'Range differs from the full test range'
@@ -2661,11 +2682,11 @@ function measuredSetsIssue(a,strict){
    if(z.direction!==direction||direction==='Deficit'&&!(+z.handHeight>=+r.value))return 'Confirm depth, direction and hand support height'
   }
   for(const [key,label,type] of skillFields(n)){
-   const v=x.reference[key]
+   const v=ref[key]
    if(!specified(v)||typeof type[0]==='number'&&specified(z[key])&&+z[key]===+v)continue
    if(setupDifference(key,v,z[key]))return (optionalSetup[key]||label)+' differs from the test'
   }
-  if(!compatibleSetup(n,first.setup||{},z))return 'Setups differ between sets'
+  if(!compatibleSetup(n,initial,z))return 'Setups differ between sets'
  }
  return ''
 }
@@ -2788,7 +2809,7 @@ function testEvidenceIssue(t,a){
  if(a.needsReview||a.importPending)return 'Review the imported test.'
  if(a.setupChanged)return 'Test setup marked as changed.'
  if(a.form==='no'||a.slow==='yes')return 'Technique or speed changed during the test.'
- const name=a.wallSlot?'Deficit wall HSPU':t.name,z=a.setupValues||{}
+ const name=a.wallSlot?'Deficit wall HSPU':t.name,z=setupForRead(name,a.setupValues,a)
  const issue=measuredIssue(name,z)
  if(issue)return issue
  if(z.line==='Broke'||z.range&&z.range!=='Full'||['More','Less'].includes(z.assistance))return 'Check clean technique, range and assistance.'

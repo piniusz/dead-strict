@@ -38,6 +38,48 @@ function match(s,c,expect=true){
  assert.equal(!issue,expect,c.x.n+' · '+issue)
  return a
 }
+// Old tests have top-level measurements only. Existing Quick log rows can
+// mix omitted fields, empty strings and the current explicit defaults.
+for(const kind of ['pull','dip']){
+ const s=fixture({push:'dip',p:3,pull:'pullup',q:3,days:3})
+ const t=api.movements(s,1).find(t=>api.movementKind(t.name)===kind)
+ const base=s.tests[1][t.key]
+ delete base.setupValues
+ delete base.setupVerified
+ const c=first(s,kind),a=record(c)
+ const ref=a.snapshot.reference
+ assert.equal(ref.range,'Full')
+ assert.equal(ref.assistance,'None')
+ const current=api.skillSignature(c.x.n,ref,true)
+ delete ref.range
+ delete ref.assistance
+ delete a.standardSet
+ delete a.sets[0].setup.range
+ delete a.sets[0].setup.assistance
+ Object.assign(a.sets[1].setup,{range:' ',assistance:''})
+ const retest={...base,setupValues:{...ref,range:'',assistance:' '},max:base.max+1}
+ const before=JSON.stringify({a,base,retest})
+ assert.equal(api.measuredSetsIssue(a,true),'')
+ assert.equal(api.skillSignature(c.x.n,a.sets[0].setup,true),current)
+ assert.equal(api.testEvidenceIssue(t,base),'')
+ assert.equal(api.testEvidenceIssue(t,retest),'')
+ assert.notEqual(api.compareTest(base,retest,s.c),null)
+ if(kind==='pull')assert.equal(api.modelSpec(s,t,base).context,current)
+ assert.equal(JSON.stringify({a,base,retest}),before)
+ for(const [key,value] of [['range','Partial'],['assistance','Band']]){
+  const changed=structuredClone(a)
+  changed.sets.at(-1).setup[key]=value
+  assert(api.measuredSetsIssue(changed,true))
+  assert.equal(api.verdict(changed),'Hold')
+  const different={...retest,setupValues:{...retest.setupValues,[key]:value}}
+  assert(api.testEvidenceIssue(t,different))
+  assert.equal(api.compareTest(base,different,s.c),null)
+ }
+ // Only the two documented defaults can be inferred.
+ delete a.sets[0].setup.bw
+ assert.match(api.measuredSetsIssue(a,true),/bodyweight/i)
+}
+console.log('Legacy pull and dip defaults, saved mixed-era sets and retest comparisons passed')
 {
  const s=fixture({push:'wall',pull:'pullup',p:2,q:3,days:3})
  const tests=api.movements(s,1).filter(t=>t.name==='Box HSPU')
