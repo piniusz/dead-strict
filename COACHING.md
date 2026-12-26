@@ -39,13 +39,13 @@ After three matched, uninterrupted visits, Train can show the range of your actu
 
 The warm-up before the first pull-up, chin-up or HSPU set is a suggestion only. It adds no logged sets, timers or training evidence.
 
-If you miss reps on a weighted pull-up, chin-up, dip or Box HSPU, rest fully. Each missing rep lowers the suggested weight by about 3% of the combined weight of your body and the added load. The app rounds to your equipment increment. With 90 kg bodyweight, +25 kg added and 2.5 kg increments, missing one rep gives an offer of +22.5 kg. If you met the reps but reported less reserve than planned, the offer uses that shortfall. A blank reserve stays unknown. The lowest offer is bodyweight, including when a fixed vest cannot be reduced.
+If you miss reps on a weighted pull-up, chin-up, dip or Box HSPU, rest fully. Each missing rep lowers the suggested weight by about 3% of the combined weight of your body and the added load. The app rounds to your equipment increment. With 90 kg bodyweight, +25 kg added and 2.5 kg increments, missing one rep gives an offer of +22.5 kg. If you finish the reps with less reserve than planned, you get a rest reminder only. The lowest offer is bodyweight, including when a fixed vest cannot be reduced.
 
 Accepting updates the remaining unedited weights for that exercise only. You can undo it before the next set. Completed sets, the other lift in a superset and the original goal stay unchanged.
 
 ## What counts as evidence
 
-If a counted set uses less weight, easier depth or extra assistance, the session shows **Hold** after the morning check, even when you also missed a rep. Joint symptoms, form breaks and explicit failure reports still take priority. A high RIR at the prescribed difficulty still counts. Extra sets after the prescribed work do not change the grade.
+If you miss a rep at the prescribed weight, accepting a lower weight for later sets preserves the miss. One small miss earns **Repeat** after recovery and a second consecutive miss earns **Reduce**. Otherwise, a counted set with less weight, easier depth or extra assistance earns **Hold**. Joint symptoms, form breaks and explicit failure reports still take priority. Extra sets after the prescribed work do not change the grade.
 
 Enter your actual reps or clean seconds. Work logged as prescribed counts automatically, including previously saved Quick log sessions. Flag changes to setup, assistance, rest or technique. Hand and foot marks, load implement and support notes are optional. A difference between two recorded values prevents a match. Load, signed depth, grip and the later recovery check still matter. An increase based on training logs needs comparable, recovered loading weeks on distinct dates at least seven days apart in each required role. Same-day records remain in history. A backfilled log uses its workout date. The latest unmatched session can hold an increase even after earlier clean work. A lower planned set count can meet its target without giving credit for the optional set.
 

@@ -168,6 +168,45 @@ for(const [t,change,reason] of [
 }
 console.log('After a mismatched retest, the retained setup counts in the next block and week 9 can advance')
 
+// Only the pending rows differ between runs. Re-read the completed sets
+// without relying on an offer flag or changing the prescription.
+function backoffBlock(accept,missWeeks,index=0){
+ let s=structuredClone(original)
+ const grades=[],doses=[],tr=pull.tracks.at(-1)
+ for(let w=1;w<=3;w++){
+  const key=w+'-'+tr
+  const c=api.trackItems(s,w,2).find(c=>c.id===key)
+  doses.push([c.x.s,c.target,c.val])
+  for(const row of c.rows.slice(0,index+1))row.done=true
+  if(missWeeks.includes(w))c.rows[index].reps--
+  else c.rows[index].rir='1'
+  const offer=api.remainingLoad(s,{w,cards:[c]},c)
+  assert.equal(!!offer,missWeeks.includes(w))
+  s=logweek(s,w,card=>{
+   if(card.id!==key)return
+   card.f={}
+   card.rows[index].reps=c.rows[index].reps
+   if(!offer)card.rows[index].rir='1'
+   if(offer&&accept)for(const j of offer.pending)card.rows[j].value=offer.kg
+  })
+  const a=s.logs[key]
+  if(accept&&offer)assert(a.sets.at(-1).value<a.sets[index].value)
+  grades.push(api.verdict(a,s,key))
+ }
+ return {grades,doses,review:decision(s,pull)}
+}
+for(const weeks of [[],[1],[1,2],[3]]){
+ const ignored=backoffBlock(false,weeks)
+ assert.deepEqual(backoffBlock(true,weeks),ignored)
+ if(weeks.length===2){
+  assert.deepEqual(ignored.grades.slice(0,2),['Repeat','Reduce'])
+  assert.deepEqual(ignored.doses[2],[2,2,0])
+  assert.equal(ignored.review.action,'Repeat')
+ }else if(!weeks.length)assert.equal(ignored.review.action,'Advance')
+}
+assert.deepEqual(backoffBlock(true,[1,2],1),backoffBlock(false,[1,2],1))
+console.log('Planned misses grade Repeat then Reduce with or without the offer. Week 3 and review decisions match.')
+
 {
  const grade=(a,v)=>assert.equal(api.verdict(a),v,api.verdictLabel(a))
  const log=t=>structuredClone(saved.logs[id(t)])
@@ -199,11 +238,13 @@ console.log('After a mismatched retest, the retained setup counts in the next bl
  p.sets.at(-1).value-=2.5
  assert.match(api.verdictLabel({...p,stopReason:'Pain',discomfort:1,location:'Shoulder'}),/^Hold · Stopped for pain/)
  p.sets[0].reps--
+ p.actual=p.sets.map(r=>r.reps).join(', ')
  p.complete='no'
- grade(p,'Hold')
+ grade(p,'Repeat')
  grade({...p,stopReason:'Failed'},'Reduce')
  p.sets.at(-1).value+=2.5
  p.sets[0].reps++
+ p.actual=p.sets.map(r=>r.reps).join(', ')
  p.complete='yes'
  p.lastRir='5+'
  p.sets.push({...p.sets.at(-1),number:p.sets.length+1,value:0})

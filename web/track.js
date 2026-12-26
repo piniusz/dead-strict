@@ -358,16 +358,14 @@ function remainingLoad(s,d,c){
  if(!r||from===rows.length-1||!(r.value>0)||!(r.reps>0)||equipmentIssue(s,x.n,d.w,r))return
  const bw=+(r.setup?.bw??x.model?.bw??bodyAt(s,d.w)),load=+r.value,step=+c.step
  if(!(bw>0&&step>0&&Number.isFinite(bw+load+step)))return
- const reps=c.target-r.reps
- // Use a measured reserve shortfall at the target. Don't double count
- // missed reps or interpret a blank rating as zero reps in reserve.
- const missing=reps>0?reps:parseInt(x.rir)-parseInt(r.rir)+reps
+ // Low reserve is a cue to rest. Only missed reps warrant a weight change.
+ const missing=c.target-r.reps
  if(!(missing>0))return
  const estimate=load-.03*(bw+load)*missing
  const kg=box&&s.c.fixedVest?0:Math.max(0,+(Math.min(Math.round(estimate/step),Math.ceil(load/step)-1)*step).toFixed(2))
  const pending=rows.flatMap((z,j)=>j>from&&!z.done&&!z.loadEdited&&z.value>kg&&(z.value===c.val||z.value===r.value)&&
   !equipmentIssue(s,x.n,d.w,{...z,value:kg})?[j]:[])
- if(pending.length)return {from,kg,pending,reason:reps>0?reps+' rep'+(reps===1?'':'s')+' short':missing+' RIR below target'}
+ if(pending.length)return {from,kg,pending,reason:missing+' rep'+(missing===1?'':'s')+' short'}
 }
 function restoreLoad(c){
  const {kg,previous}=c.reduction

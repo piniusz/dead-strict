@@ -16,7 +16,7 @@ return {
  measuredSetsIssue,historyFor,testDensity,testDays,symptomObservation,missingPull,
  bodyAt,vestAllowed,pullAllowed,dipAllowed,fitModel,reserveDrop,observationReason,
  goals,defaults,testsFor,boxDay,isWeightedPull,bench,movements,
- sessionWeek,basePlan,plan,trackItems,trackResult,morningResult,decision,
+ sessionWeek,basePlan,plan,trackItems,remainingLoad,trackResult,morningResult,decision,
  prepareBlockReview,weakReview,modelSpec,reviewEvidence,verdict,recordedSetup,wallNext,
  boxTrial,peakOffer,singleGate,weightedWave,skillWave,compareTest,technique,
  milestone,classify,exerciseIdentity,trainingPoints,returnStatus,trackFeedback,trackCard,

@@ -56,9 +56,9 @@ function open(){
  assert.equal(saved.sets.length,4)
  assert.deepEqual(Array.from(saved.sets,r=>r.value),[25,22.5,22.5,22.5])
  assert.equal(saved.snapshot.model.next,25)
- assert.equal(t.exec("verdict({...trackFeedback(live.cards[1],live.date),joints:'fine'})"),'Hold')
+ assert.equal(t.exec("verdict({...trackFeedback(live.cards[1],live.date),joints:'ok'})"),'Repeat')
  t.close()
- console.log('Warm-ups leave the plan, sets and rest alone. The offer survives reload, undo and paired logging. Mixed work grades Hold.')
+ console.log('Warm-ups leave the plan, sets and rest alone. The offer survives reload, undo and paired logging. Planned misses still count.')
 }
 {
  const t=open()
@@ -89,11 +89,18 @@ function open(){
 }
 {
  const t=open()
- t.click(log)
- assert(!t.$(offer),'an unknown reserve must not count as zero')
  t.change(pull+'[data-field=rir]','1')
  t.click(log)
- assert.match(t.$('.loadOffer').textContent,/1 RIR below target/)
+ assert(!t.$(offer),'meeting reps with low reserve must not offer a reduction')
+ assert.match(t.$(pull+'.twarn').textContent,/Below target/)
+ t.click(pull+'.quickTitle')
+ assert(!t.$(offer))
+ assert.match(t.$('.rateHint').textContent,/Below target/)
+ t.click(action('overview'))
+ assert(!t.$(offer))
+ t.click(action('quick'))
+ t.change(reps,'3')
+ t.click(log)
  t.click(offer)
  assert.deepEqual(loads(t),[25,25,22.5,22.5])
  t.change(reps,'3')

@@ -161,25 +161,32 @@ function easierSetIssue(a){
  const rows=Array.isArray(a.sets)?a.sets.slice(0,count):[]
  const distance=(cm,direction)=>direction==='Deficit'?+cm:-cm
  const lighter='Load below the prescribed weight'
+ let lightSet=''
  for(const r of rows){
-  if(!r||r.number>count||!(+r.reps>0))continue
+  if(!r||r.number>count||!specified(r.reps)||!(+r.reps>=0))continue
   const z=setupForRead(x.n,r.setup)
   if(specified(r.value)){
    if(depth){
     const direction=z.direction||(r.unit==='Deficit cm'||!r.unit&&!x.model.partial?'Deficit':'Raised target')
     if(distance(r.value,direction)<target)return 'Easier wall depth than prescribed'
-   }else if(+r.value<target)return lighter+' ('+(Number.isInteger(r.number)?'set '+r.number+', ':'')+Number(r.value)+' kg instead of '+Number(target)+' kg)'
+   }else if(+r.value<target&&+r.reps>0&&!lightSet)lightSet=lighter+' ('+(Number.isInteger(r.number)?'set '+r.number+', ':'')+Number(r.value)+' kg instead of '+Number(target)+' kg)'
   }
   if(specified(z.boxDepth)&&+z.boxDepth<+ref.boxDepth)return 'Box depth below the prescribed deficit'
   if(specified(z.fullDepth)&&specified(ref.fullDepth)&&distance(z.fullDepth,z.direction)<distance(ref.fullDepth,ref.direction))return 'Shorter wall range than prescribed'
   if(z.range==='Partial'&&ref.range==='Full')return 'Partial range instead of full range'
   if(z.assistance==='More'||ref.assistance==='None'&&z.assistance&&z.assistance!=='None')return 'More assistance than prescribed'
+  // A missed rep at the programmed weight is still a miss when later
+  // sets are lighter. This also covers old logs with no offer metadata.
+  if(!depth&&a.complete==='no'&&+r.value===+target&&+r.reps<parseInt((x.originalTarget||x).r))return ''
  }
- if(rows.length)return ''
+ if(rows.length)return lightSet
  // Older summaries can still establish a lower load without set objects.
  if(depth)return specified(a.modelValue)&&(x.model.partial?-a.modelValue:+a.modelValue)<target?'Easier wall depth than prescribed':''
  const loads=a.stepUpLoads??a.setLoads??[a.actualLoad??a.modelValue]
- return Array.isArray(loads)&&loads.slice(0,count).some(v=>specified(v)&&+v<target)?lighter:''
+ if(!Array.isArray(loads))return ''
+ const counted=loads.slice(0,count),reps=String(a.actual||'').trim().split(/[, ]+/)
+ if(a.complete==='no'&&counted.some((v,i)=>+v===+target&&specified(reps[i])&&+reps[i]<parseInt((x.originalTarget||x).r)))return ''
+ return counted.some(v=>specified(v)&&+v<target)?lighter:''
 }
 // Resolve from history so editing a prior workout also corrects the streak.
 function previousMiss(s,id,a){
@@ -207,8 +214,7 @@ function verdict(a,s,id){
  }
  if(z.technique==='no')return 'Reduce'
  const step=stepUpOutcome(a)
- // Compare optional challenges to the original target too. Missing a rep
- // at that weight is a miss. An easier counted set holds the session.
+ // An easier set holds the session unless a planned-weight miss takes priority.
  if(a.stopReason!=='Failed'&&easierSetIssue(a))return z.recovery==='pending'?'Morning check':'Hold'
  if(step)return z.recovery==='pending'?'Morning check':step
  if(z.performance==='no'){
