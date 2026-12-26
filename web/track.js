@@ -348,6 +348,35 @@ function relatedStop(d,c){
  const group=recoveryGroup(c.x.n)
  return !!group&&d.cards.some(o=>o.f.pain&&(!o.f.location||!specified(o.f.painScore)||o.f.unusual||+o.f.painScore>=5)&&recoveryGroup(o.x.n)===group)
 }
+// A suggestion changes only untouched draft fields. The original targets
+// remain in c.val and the prescription snapshot for grading and review.
+function remainingLoad(s,d,c){
+ const {x,f,rows}=c,box=x.n==='Box HSPU'
+ if(!c.id||c.b||c.depth||c.timed||f.pain||f.form||f.changed||f.stop==='Planned'||relatedStop(d,c)||
+    x.light||x.paused||x.returning||x.modification||!(isWeightedPull(x)||box||x.n==='Weighted dip'))return
+ const from=rows.findLastIndex(r=>r.done),r=rows[from]
+ if(!r||from===rows.length-1||!(r.value>0)||!(r.reps>0)||equipmentIssue(s,x.n,d.w,r))return
+ const bw=+(r.setup?.bw??x.model?.bw??bodyAt(s,d.w)),load=+r.value,step=+c.step
+ if(!(bw>0&&step>0&&Number.isFinite(bw+load+step)))return
+ const reps=c.target-r.reps
+ // Use a measured reserve shortfall at the target. Don't double count
+ // missed reps or interpret a blank rating as zero reps in reserve.
+ const missing=reps>0?reps:parseInt(x.rir)-parseInt(r.rir)+reps
+ if(!(missing>0))return
+ const estimate=load-.03*(bw+load)*missing
+ const kg=box&&s.c.fixedVest?0:Math.max(0,+(Math.min(Math.round(estimate/step),Math.ceil(load/step)-1)*step).toFixed(2))
+ const pending=rows.flatMap((z,j)=>j>from&&!z.done&&!z.loadEdited&&z.value>kg&&(z.value===c.val||z.value===r.value)&&
+  !equipmentIssue(s,x.n,d.w,{...z,value:kg})?[j]:[])
+ if(pending.length)return {from,kg,pending,reason:reps>0?reps+' rep'+(reps===1?'':'s')+' short':missing+' RIR below target'}
+}
+function restoreLoad(c){
+ const {kg,previous}=c.reduction
+ for(const [j,value] of previous){
+  const r=c.rows[j]
+  if(r&&!r.done&&!r.loadEdited&&r.value===kg)r.value=value
+ }
+ delete c.reduction
+}
 function trackCard(c,i){
  const {x,b,f,rows}=c,completed=rows.filter(r=>r.done).length
  const chips=(key,title,options)=>trackChips(c,key,title,options)
@@ -404,7 +433,7 @@ function trackCard(c,i){
   }
  if(typeof measureUI!=='undefined'&&(detail||b))feedback=measureUI.reviewCard(c)+feedback
  const change=x.adjustment||x.checkSetup?'<p class="effortNote"><b>'+esc(dose(x))+'</b> · '+esc(x.adjustment?.reason||x.checkSetup)+'</p>':''
- return '<section class="trackCard" data-card="'+i+'"><div class="tflex"><b>'+(b?'Retest · ':'')+esc(x.n)+'</b>'+labCardAction(c)+'<small>'+completed+'/'+rows.length+'</small></div><p>'+esc(f.deeper?wallGuide(state,c.next):x.note)+(x.rir!=null?' · '+esc(x.rir)+' RIR':'')+' · '+x.rest+' min rest</p>'+change+(x.boxSetup?'<p>'+esc(x.boxSetup)+'</p>':'')+(c.previous&&!prior.length?'<small>Last · '+esc(c.previous)+'</small>':'')+(!detail&&!b?'<small>'+(c.id?'Completion only':'Easy practice · Timer only')+'</small>':'')+status+'<div class="trow thead"><span>#</span><span>Goal</span><span>'+(c.timed?'Sec':'Reps')+'</span><span>'+(f.deeper?(c.next<0?'Deficit cm':'Target cm'):c.unit)+'</span><span>Done</span></div>'+fields+labStrip(globalThis.trackLab?.completedLabs(c),c)+feedback+'</section>'
+ return '<section class="trackCard" data-card="'+i+'"><div class="tflex"><b>'+(b?'Retest · ':'')+esc(x.n)+'</b>'+labCardAction(c)+'<small>'+completed+'/'+rows.length+'</small></div><p>'+esc(f.deeper?wallGuide(state,c.next):x.note)+(x.rir!=null?' · '+esc(x.rir)+' RIR':'')+' · '+x.rest+' min rest</p>'+change+(x.boxSetup?'<p>'+esc(x.boxSetup)+'</p>':'')+(c.previous&&!prior.length?'<small>Last · '+esc(c.previous)+'</small>':'')+(!detail&&!b?'<small>'+(c.id?'Completion only':'Easy practice · Timer only')+'</small>':'')+status+(typeof workoutUI!=='undefined'?workoutUI.guidance(live,i):'')+'<div class="trow thead"><span>#</span><span>Goal</span><span>'+(c.timed?'Sec':'Reps')+'</span><span>'+(f.deeper?(c.next<0?'Deficit cm':'Target cm'):c.unit)+'</span><span>Done</span></div>'+fields+labStrip(globalThis.trackLab?.completedLabs(c),c)+feedback+'</section>'
 }
 function screenToggle(on){
  const unavailable=on&&wakeUnavailable
@@ -765,6 +794,7 @@ function trackInput(e){
    if(r.done)input.setCustomValidity('Enter the weight in kg.')
   }else if(input.value!==''&&input.validity.valid&&(k!=='reps'||Number.isInteger(+input.value)))r[k]=+input.value
   else input.setCustomValidity('Enter a nonnegative value and whole reps.')
+  if(k==='value'&&input.validity.valid)r.loadEdited=true
   if(k==='value'&&implementLoad(c.x)&&input.validity.valid){
    for(const [j,z] of c.rows.entries()){
     if(z===r||z.done||z.value!==''&&!z.autoLoad)continue
@@ -834,6 +864,7 @@ function logSet(d,i,j,stamp=Date.now()){
 }
 function unlogSet(d,i,j){
  const c=d.cards[i],f=c.f,r=c.rows[j]
+ if(c.reduction?.from===j)restoreLoad(c)
  const batch=d.lastRound?.sets
  const paired=Array.isArray(batch)&&batch.some(v=>v?.i===i&&v?.j===j)&&batch.find(v=>v?.i!==i)
  r.done=false
@@ -938,6 +969,7 @@ function trackClick(e){
  if(act==='add'&&c.rows.length<40){
   const next={...c.rows.at(-1),done:false}
   delete next.lab
+  delete next.loadEdited
   for(const k of ['elapsed','stableConfirmed','interrupted','rir','stable','lineBreak'])delete next[k]
   if(next.setup){next.setup={...next.setup};for(const k of ['left','right','attempts','entries','exits','best','lower','transition','press','line'])delete next.setup[k]}
   c.rows.push(next);delete f.last;delete f.early
@@ -955,6 +987,7 @@ function trackClick(e){
  if(act==='plus'||act==='minus'){
   const step=key==='value'?c.step:1
   delete r.autoLoad
+  if(key==='value')r.loadEdited=true
   r[key]=Math.max(0,+(Number(r[key])+(act==='plus'?step:-step)).toFixed(2))
  }
  if(act==='done'||act==='stop'){

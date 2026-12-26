@@ -59,6 +59,20 @@ const workoutUI=(()=>{
    d.overview=act==='overview'
    write('workout-view',act)
   }
+  else if(act==='reduceLoad'||act==='undoLoad'){
+   const card=d.cards[+btn.closest('[data-card]').dataset.card]
+   if(!card||d.hold)return true
+   if(act==='undoLoad'){
+    if(card.reduction?.from===+key)restoreLoad(card)
+   }else{
+    const offer=remainingLoad(state,d,card)
+    if(offer&&offer.from===+key&&offer.kg===+v){
+     const {from,kg,pending}=offer
+     card.reduction={from,kg,previous:pending.map(j=>[j,card.rows[j].value])}
+     for(const j of pending)card.rows[j].value=kg
+    }
+   }
+  }
   else if(act==='jumpSet'){d.focus={i:+key,j:+v};d.quick=false;d.overview=false}
   else if(act==='undoSet'){
    const prev=d.lastSet,card=d.cards[prev?.i],row=card?.rows[prev?.j]
@@ -230,6 +244,35 @@ const workoutUI=(()=>{
     '<div class="rateOptions">'+['0','1','2','3','4','5+'].map(r=>trackBtn('rate:'+r,r,r===selected)).join('')+
     trackBtn('rate:','Unsure',!specified(selected))+'</div><small class="rateHint">'+tip+'</small></section>'
  }
+ function warmup(d,c){
+  if(c.splitDone||!c.id||c.timed||c.x.light||c.x.returning||c.x.paused)return ''
+  const {x,val,step}=c
+  let cue=''
+  if(isWeightedPull(x)||/^(Strict|Two-arm|Feet-assisted|Bodyweight) (pull-up|chin-up)$/.test(x.n)){
+   const half=+(Math.round(val/2/step)*step).toFixed(2)
+   if(val>0&&!equipmentIssue(state,x.n,d.w,{...c.rows[0],value:val})){
+    cue=half>0&&half<val?'3 at bodyweight, then 2 at +'+half+' kg.':'3 assisted reps, then 1 at bodyweight.'
+   }else cue='3 easy assisted reps, then 2 with light support.'
+  }else if(x.n==='Box HSPU')cue='3 floor pike presses, then 2 shallow box reps without the vest.'
+  else if(/HSPU/.test(x.n))cue='3 floor pike presses, then 1 easy partial at the wall.'
+  return cue?'<p class="warmup"><b>Warm-up</b> · '+cue+' No logging.</p>':''
+ }
+ function guidance(d,i){
+  const c=d.cards[i]
+  if(c.f.pain||c.f.stop==='Planned'||relatedStop(d,c))return ''
+  const last=c.rows.findLastIndex(r=>r.done)
+  if(last<0)return warmup(d,c)
+  const undo=c.reduction?.from===last
+  const offer=undo?c.reduction:remainingLoad(state,d,c)
+  if(!offer)return ''
+  const load=offer.kg?'+'+offer.kg+' kg':'bodyweight'
+  if(undo&&!offer.previous.some(([j])=>c.rows[j]?.value===offer.kg&&!c.rows[j].done&&!c.rows[j].loadEdited))return ''
+  const count=offer.pending?.length
+  const detail=undo?'Updated to '+load+'. Original goal kept.':offer.reason+'. Rest fully. Reduce the next '+count+' set'+(count===1?'':'s')+'?'
+  const action=undo?'undoLoad:'+last:'reduceLoad:'+last+':'+offer.kg
+  const label=undo?'Undo load change':'Use '+load
+  return '<div class="loadOffer" role="status"><span>'+detail+'</span>'+trackBtn(action,label,false,label+' · '+c.x.n,!!d.hold)+'</div>'
+ }
  function current(c,i,j){
   const {x,f,b,rows}=c,row=rows[j],done=rows.filter(v=>v.done).length
   const badge=String(j+1+(c.splitDone||0))+' of '+(rows.length+(c.splitDone||0))
@@ -246,7 +289,7 @@ const workoutUI=(()=>{
    '<div class="setSegments" aria-label="Select set">'+segments+'</div>'+
    '<b class="focusNote">'+esc(f.deeper?wallGuide(state,c.next):x.note)+'</b><p class="focusTarget">'+target+' · '+esc(x.rest)+' min rest</p>'+pending+
    (x.adjustment||x.checkSetup?'<p class="effortNote">'+esc(x.adjustment?.reason||x.checkSetup)+'</p>':'')+
-   '<section class="setPanel" data-row="'+j+'"><div class="setPair"><div><small>'+(c.timed?'Clean seconds':'Reps')+'</small>'+trackStepper(c,row,'reps',c.timed?'seconds':'reps')+'</div><div><small>'+amount+'</small>'+
+   guidance(live,i)+'<section class="setPanel" data-row="'+j+'"><div class="setPair"><div><small>'+(c.timed?'Clean seconds':'Reps')+'</small>'+trackStepper(c,row,'reps',c.timed?'seconds':'reps')+'</div><div><small>'+amount+'</small>'+
    (b&&c.depth?'<b>'+esc(f.deeper?Math.abs(c.next):row.value)+' cm</b>':trackStepper(c,row,'value',c.unit))+'</div></div>'+
    measureUI.editButton(c,row,j)+effortControls(c,i,j)+'</section>'+
    (canStop?'<div class="rangeFinish">'+trackBtn('pick:stop:Planned',f.stop==='Planned'?'Planned stop selected · Undo':'Finish at '+x.minSets+' sets',f.stop==='Planned')+'</div>':'')+
@@ -367,5 +410,5 @@ const workoutUI=(()=>{
   return times.length>=3?'Your last '+times.length+' matched visits · '+times[0]+'–'+times.at(-1)+' min, typical '+median(times)+' min · '+delta:
    'Estimated time · '+times.length+' of 3 matching visits for a personal range'
  }
- return {draw,advance,control,position,signalMode,signal,clockSave,durationText,scrollToSet,cancelWorkout}
+ return {draw,advance,control,position,signalMode,signal,clockSave,durationText,scrollToSet,cancelWorkout,guidance}
 })()

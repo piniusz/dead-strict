@@ -112,6 +112,7 @@ const measureUI=(()=>{
    if(implementLoad(c.x)&&!(+els.mass.value>0))problem='Enter the weight in kg.'
    if(r.elapsed!=null&&reps>r.elapsed)problem='Clean time cannot exceed elapsed time'
    if(problem){form.querySelector('.measureError').textContent=problem;return}
+   if(+els.mass.value!==r.value)r.loadEdited=true
    Object.assign(r,{reps,value:+els.mass.value,rir:els.effort.value,setup:z})
    if(els.reuse.checked){
     const ref={...z}

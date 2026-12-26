@@ -88,6 +88,20 @@
 #track.sessionUI .quickCard .quickGoal{font-weight:700;color:var(--green)}
 #track.sessionUI .quickCard .quickCue{color:var(--muted)}
 #track.sessionUI .quickCard :is(.effortNote,.twarn){margin-top:.4rem}
+#track.sessionUI :is(.quickCard,.focusSet,.trackCard) .warmup{
+ margin:.35rem 0;color:var(--muted);font-size:.875rem;line-height:1.4
+}
+#track.sessionUI .loadOffer{
+ display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;margin:.6rem 0;padding:.6rem;
+ background:var(--soft);border:1px solid var(--line);border-radius:.7rem;
+ color:var(--ink);font-size:.9rem;line-height:1.4
+}
+#track.sessionUI .loadOffer span{flex:1 1 11rem;min-width:0;overflow-wrap:break-word}
+#track.sessionUI .loadOffer button{
+ flex:1 0 auto;max-width:100%;height:auto;min-height:44px;padding:.5rem;
+ color:var(--green);border:1px solid currentColor;font-weight:700;
+ white-space:normal;line-height:1.3;font-size:.94rem
+}
 #track.sessionUI .quickFields{
  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
  gap:.36rem;align-items:end;margin-top:.44rem

@@ -35,6 +35,14 @@ Use **Train → Time today** before starting a regular loading session. Choose *
 
 After three matched, uninterrupted visits, Train can show the range of your actual durations. These samples stay on this device. They never shorten a rest interval.
 
+## During the workout
+
+The warm-up before the first pull-up, chin-up or HSPU set is a suggestion only. It adds no logged sets, timers or training evidence.
+
+If you miss reps on a weighted pull-up, chin-up, dip or Box HSPU, rest fully. The optional lower weight takes roughly 3% of bodyweight plus the weight you lifted off the total for each missing rep, rounded to the available increment. If you met the reps but reported less reserve than planned, the offer uses that shortfall. A blank reserve stays unknown. The lowest offer is bodyweight, including when a fixed vest cannot be reduced.
+
+Accepting updates the remaining unedited weights for that exercise only. You can undo it before the next set. Completed sets, the other lift in a superset and the original goal stay unchanged.
+
 ## What counts as evidence
 
 If you meet the reps with a lighter counted set, easier depth or extra assistance, the session shows **Hold** after the morning check. A high RIR at the prescribed difficulty still counts. Extra sets after the prescribed work do not change the grade.
