@@ -124,3 +124,52 @@ console.log('All-set and mixed load and depth deviations, assistance, setup chan
  assert(!cards().adjustment)
 }
 console.log('Cached retests, dose ledger, effort changes and step-ups all read the measured sets')
+
+{
+ const grade=(a,v)=>assert.equal(api.verdict(a),v,api.verdictLabel(a))
+ const log=t=>structuredClone(saved.logs[id(t)])
+ for(const [t,key,value] of [[pull,'value',0],[pull,'assistance','Band'],[pull,'range','Partial'],
+  [box,'boxDepth','4'],[box,'assistance','More'],[wall,'value',15]]){
+  const a=log(t),r=a.sets.at(-1),obj=key==='value'?r:r.setup,old=obj[key]
+  obj[key]=value
+  grade(a,'Hold')
+  grade({...a,joints:''},'Morning check')
+  grade({...a,joints:'worse'},'Pause')
+  grade({...a,form:'no'},'Reduce')
+  assert.match(api.verdictLabel(a),/^Hold · (Load|Box|Easier|More|Partial)/)
+  obj[key]=old
+  grade(a,'Progress')
+ }
+ const a=log(wall)
+ a.snapshot.model={...a.snapshot.model,partial:false,next:8}
+ for(const r of a.sets){
+  r.value=8;r.unit='Deficit cm';r.setup.direction='Deficit'
+ }
+ grade(a,'Progress')
+ a.sets[0].value=7
+ grade(a,'Hold')
+ a.sets[0].value=8
+ a.sets[0].setup.direction='Raised target'
+ a.sets[0].unit='Target cm'
+ grade(a,'Hold')
+ const p=log(pull)
+ p.sets.at(-1).value-=2.5
+ p.sets[0].reps--
+ p.complete='no'
+ grade(p,'Hold')
+ grade({...p,stopReason:'Failed'},'Reduce')
+ p.sets.at(-1).value+=2.5
+ p.sets[0].reps++
+ p.complete='yes'
+ p.lastRir='5+'
+ p.sets.push({...p.sets.at(-1),number:p.sets.length+1,value:0})
+ grade(p,'Progress')
+ delete p.sets
+ p.setLoads=Array(p.snapshot.s).fill(+p.actualLoad)
+ p.setLoads[1]-=2.5
+ grade(p,'Hold')
+ delete p.setLoads
+ p.actualLoad='0'
+ grade(p,'Hold')
+}
+console.log('An easier counted set holds the grade, including signed depth, changed assistance and archived loads')

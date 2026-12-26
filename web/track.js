@@ -1005,6 +1005,8 @@ window.addEventListener('DOMContentLoaded',()=>{
 function verdictLabel(a,s,id){
  const v=verdict(a,s,id),z=assessmentSignals(a)
  if(rangeMet(a.snapshot,a)&&['Progress','Morning check'].includes(v))return v+' · Planned range met at '+a.snapshot.minSets+' sets'
+ const easier=v==='Hold'&&easierSetIssue(a)
+ if(easier)return 'Hold · '+easier
  if(stepUpOutcome(a)&&v==='Progress')return 'Progress · Original target met'
  if(stepUpOutcome(a)&&v==='Hold')return 'Hold · Optional attempt excluded from review'
  const reason={

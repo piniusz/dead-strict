@@ -63,6 +63,12 @@ async function block(lighter){
  const before=data()
  assert.equal(Object.keys(before.benchmarks).length,4)
  assert(Object.values(before.logs).every(a=>a.joints==='ok'))
+ for(const [key,a] of Object.entries(before.logs)){
+  if(parseInt(key)===4)continue
+  const easier=lighter&&a.snapshot.n==='Weighted pull-up'
+  assert.equal(api.verdict(a),easier?'Hold':'Progress',key)
+  if(easier)assert.match(api.verdictLabel(a),/^Hold · Load below/)
+ }
  for(const b of Object.values(before.benchmarks))assert(!b.cluster)
  click('[data-review="5"]')
  for(const el of all('#review [name=confirmed]')){

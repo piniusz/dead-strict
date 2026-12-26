@@ -156,7 +156,10 @@ function stepReview(kind,lower=false,attempt=null){
  console.log(kind,lower?'lower test':'same test',verdict(log),result)
  if(attempt){
   const nextId='5-'+pull.track
-  const future={...log,snapshot:{...log.snapshot,originalTarget:undefined,r:5},complete:'no',actual:'5, 5, 5, 4'}
+  // Isolate a later rep miss at the planned load. Copying the optional
+  // attempt's weights would turn the next session into a lighter day too.
+  const future=feedbackRecord(pull,{workoutDate:'2027-01-08',actual:'5, 5, 5, 4',actualLoad:'15',
+   complete:'no',joints:'ok',form:'yes',slow:'no',lastRir:'2'})
   delete state.logs['4-'+pull.track]
   return {result,status:pair(state)[1].status,checked:state.checks[pull.id],label:verdictLabel(log,state,pull.id),
    verdict:verdict(log,state,pull.id),streak:verdict(future,state,nextId)}

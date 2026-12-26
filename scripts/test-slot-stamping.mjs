@@ -46,7 +46,7 @@ function recordDay(s,w,i,mode) {
     for(const row of card.rows){
       row.done=true
       if(card.x.model)row.reps=shallow?7+(w-1)%4:6
-      if(card.x.slot && card.x.slot!=='chest')row.value=10
+      if(card.x.slot && card.x.slot!=='chest' && row.value==='')row.value=10
     }
   }
   if(mode==='track'){

@@ -37,6 +37,8 @@ After three matched, uninterrupted visits, Train can show the range of your actu
 
 ## What counts as evidence
 
+If you meet the reps with a lighter counted set, easier depth or extra assistance, the session shows **Hold** after the morning check. A high RIR at the prescribed difficulty still counts. Extra sets after the prescribed work do not change the grade.
+
 Enter your actual reps or clean seconds. Work logged as prescribed counts automatically, including previously saved Quick log sessions. Flag changes to setup, assistance, rest or technique. Hand and foot marks, load implement and support notes are optional. A difference between two recorded values prevents a match. Load, signed depth, grip and the later recovery check still matter. An increase based on training logs needs comparable, recovered loading weeks on distinct dates at least seven days apart in each required role. Same-day records remain in history. A backfilled log uses its workout date. The latest unmatched session can hold an increase even after earlier clean work. A lower planned set count can meet its target without giving credit for the optional set.
 
 - **Wall HSPU and Box HSPU** use distinct surfaces, depth, contact and hand positions. A raised target and a deficit have opposite directions. Shallow volume and deep strength work have separate records.

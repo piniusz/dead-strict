@@ -149,6 +149,38 @@ function stepUpOutcome(a){
  if(kg>0&&(!counted.length||counted.some(v=>!(+v>=kg))))return 'Hold'
  return 'Progress'
 }
+// Compare the work sets only. A raised target gets easier as the number
+// grows, a deficit gets easier as it shrinks. Both are positive distances
+// in the tracker, but model.next is signed (floor = 0).
+function easierSetIssue(a){
+ const x=a?.snapshot
+ if(!x||!x.s||a.resumed||x.returning||x.rehab)return ''
+ const depth=x.model?.kind==='depth',ref=x.reference||{}
+ const target=depth?x.model.next:x.originalTarget?.kg??x.loadKg??x.model?.next??loadOn(x)
+ const count=x.originalTarget?.s??x.s
+ const rows=Array.isArray(a.sets)?a.sets.slice(0,count):[]
+ const distance=(cm,direction)=>direction==='Deficit'?+cm:-cm
+ const lighter='Load below the prescribed weight'
+ for(const r of rows){
+  if(!r||r.number>count||!(+r.reps>0))continue
+  const z=r.setup||{}
+  if(specified(r.value)){
+   if(depth){
+    const direction=z.direction||(r.unit==='Deficit cm'||!r.unit&&!x.model.partial?'Deficit':'Raised target')
+    if(distance(r.value,direction)<target)return 'Easier wall depth than prescribed'
+   }else if(+r.value<target)return lighter
+  }
+  if(specified(z.boxDepth)&&+z.boxDepth<+ref.boxDepth)return 'Box depth below the prescribed deficit'
+  if(specified(z.fullDepth)&&specified(ref.fullDepth)&&distance(z.fullDepth,z.direction)<distance(ref.fullDepth,ref.direction))return 'Shorter wall range than prescribed'
+  if(z.range==='Partial'&&ref.range==='Full')return 'Partial range instead of full range'
+  if(z.assistance==='More'||ref.assistance==='None'&&z.assistance&&z.assistance!=='None')return 'More assistance than prescribed'
+ }
+ if(rows.length)return ''
+ // Older summaries can still establish a lower load without set objects.
+ if(depth)return specified(a.modelValue)&&(x.model.partial?-a.modelValue:+a.modelValue)<target?'Easier wall depth than prescribed':''
+ const loads=a.stepUpLoads??a.setLoads??[a.actualLoad??a.modelValue]
+ return Array.isArray(loads)&&loads.slice(0,count).some(v=>specified(v)&&+v<target)?lighter:''
+}
 // Resolve from history so editing a prior workout also corrects the streak.
 function previousMiss(s,id,a){
  if(!s||!id||recovery(parseInt(id)))return false
@@ -175,6 +207,9 @@ function verdict(a,s,id){
  }
  if(z.technique==='no')return 'Reduce'
  const step=stepUpOutcome(a)
+ // Keep genuine failed attempts and misses against the original step-up
+ // target on the usual miss rules. Otherwise a back-off is a hold.
+ if(a.stopReason!=='Failed'&&(!a.snapshot?.originalTarget||step)&&easierSetIssue(a))return z.recovery==='pending'?'Morning check':'Hold'
  if(step)return z.recovery==='pending'?'Morning check':step
  if(z.performance==='no'){
   const result=missedWork(a)
@@ -957,6 +992,9 @@ function basePlan(s,w,forecast=false){
  last=verdict(a,s,n+'-'+x.track)
  projected=preview
  held=last!=='Progress'||a.easy||a.resumed
+ const easier=last==='Hold'&&easierSetIssue(a)
+ if(easier)x.checkSetup=easier+'. Keep the same target.'
+ else delete x.checkSetup
  if(s.evidenceVersion===2&&!held){
   const issue=evidenceIssue(s,t,a,n)
   if(issue){held=true;last='Hold';x.checkSetup=issue+'. Keep the last verified dose.'}
@@ -1979,6 +2017,11 @@ function protectExercise(x,path){
 }
 function wasReduced(a){return ['reduced','bridge'].includes(a.snapshot?.modification)}
 function setback(a,v=verdict(a)){
+ // A lighter set cannot erase a separate report of slowing or discomfort.
+ if(v==='Hold'&&easierSetIssue(a)){
+  const signals=assessmentSignals(a)
+  return signals.effort==='hard'||signals.recovery==='monitor'
+ }
  return ['Pause','Reduce'].includes(v)||v==='Repeat'&&!missedWork(a)||!!(a.easy&&!wasReduced(a)&&!a.snapshot?.returning&&a.snapshot?.modification!=='easy')&&a.snapshot?.modification!=='deload'
 }
 function targetGrip(c){return c.pull==='chin'?'Underhand fixed bar':'Overhand fixed bar'}
@@ -2621,6 +2664,8 @@ function evidenceIssue(s,t,a,n,includeRecovery=true){
  if(trainingDayNumber(a)==null)return 'Check the workout date'
  if(a.resumed||a.easy||x.returning||x.rehab||['assisted','easy','reduced','return','bridge','deload','support'].includes(x.modification))return 'Return or modified work'
  if(a.form!=='yes'||a.slow!=='no'||a.speed==='Slower')return 'Check form and speed'
+ const easier=easierSetIssue(a)
+ if(easier)return easier
  if(a.complete!=='yes'&&stepUpOutcome(a)!=='Progress'||stepUpOutcome(a)==='Hold')return 'Prescribed sets incomplete'
  if(includeRecovery&&(!a.joints||a.joints!=='ok'||+a.discomfort||highSymptoms(a)))return 'Recovery unconfirmed'
  if(includeRecovery&&s.evidenceVersion===2&&!recoveryConfirmed(a))return 'Confirm recovery on a later date'

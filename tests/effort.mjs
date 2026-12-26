@@ -100,14 +100,14 @@ function replay({enabled=false,events=true,gain=false,upper=false}={}){
 const old=replay(),updated=replay({enabled:true}),upper=replay({enabled:true,upper:true})
 assert.deepEqual(old.changes,[])
 assert.deepEqual(updated.changes,[
- [3,1,'Wall HSPU partials','4 × 2',0,'setup'],
  [3,1,'Weighted pull-up','3–4 × 5',25,'range'],
  [7,3,'Weighted pull-up','6 × 2',32.5,'load'],
  [7,3,'Box HSPU','4 × 4',0,'setup'],
  [11,2,'Box HSPU','4–5 × 7',0,'range']
 ])
 assert.deepEqual(upper.changes,updated.changes)
-assert.deepEqual(old.totals,[110,324,177,215,127,120])
+// An easier wall target holds even without optional effort adjustments.
+assert.deepEqual(old.totals,[109,324,177,215,127,120])
 assert.deepEqual(updated.totals,[109,317,173,210,127,120])
 assert.deepEqual(upper.totals,[109,324,173,215,127,120])
 const dose=d=>d.list.filter(x=>x.s&&!x.replaced).map(x=>[x.n,x.s,x.r,loadOn(x),x.rest,x.rir])
@@ -194,7 +194,7 @@ assert(pull(easy).stepUp)
 easy.logs['2-0-1'].shortRest=true
 assert.equal(pull(easy).stepUp,undefined)
 assert.equal(pull(w3).stepUp,undefined)
-assert.equal(plan({...w3,effortAdjustments:false},3)[0].list[0].s,3)
+assert.equal(api.dose(plan({...w3,effortAdjustments:false},3)[0].list[0]),'4 × 2')
 const key=api.movements(w3,3).find(t=>t.name==='Weighted pull-up')
 assert.equal(api.reviewEvidence(w3,key,5).good,true)
 const few=copy(w3)
@@ -244,7 +244,9 @@ for(const [stop,decision] of [['Time','Hold'],['Interrupted','Hold'],['Fatigue',
 }
 const partial=trackResult(w3,{date:date(3,0),w:3,i:0,cards:[c]})
 assert.equal(partial.checks[c.id],true)
-assert.equal(first(partial)[0].adjustment.kind,'setup')
+assert.equal(first(partial)[0].status,'Hold')
+assert.match(first(partial)[0].checkSetup,/depth/)
+assert.equal(api.dose(first(partial)[0]),'4 × 2')
 assert.equal(pull(partial).minSets,3)
 assert.equal(api.workload(w3,1).weeks[2].planned-api.workload(partial,1).weeks[2].planned,1)
 assert.match(api.effortReview(updated.s,1),/Stopped at 3 sets as planned/)

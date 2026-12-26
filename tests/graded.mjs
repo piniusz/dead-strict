@@ -11,8 +11,8 @@ const s={c:{...defaults,q:3,stationKg:200},logs:{},checks:{},tests:{1:{}}}
 for(const t of movements(s,1))s.tests[1][t.key]={week:1,max:7,kg:t.weighted?30:0,depth:12,grip:'Overhand fixed bar',bw:99}
 const lifts=w=>plan(s,w).flatMap(d=>d.list).filter(x=>x.testKey)
 function record(x,loss=0,skip=false,stop=''){
- const rows=Array.from({length:x.s},(_,i)=>({done:!skip||i<x.s-1,reps:+x.r-(i===x.s-1?loss:0),value:0}))
- const a=trackFeedback({rows,x,target:+x.r,f:{last:loss?'2':'4',first:'2',stop}},'2027-01-01')
+ const rows=Array.from({length:x.s},(_,i)=>({done:!skip||i<x.s-1,reps:+x.r-(i===x.s-1?loss:0),value:Math.abs(x.model?.next??loadOn(x))}))
+ const a=trackFeedback({rows,x,depth:x.model?.kind==='depth',target:+x.r,f:{last:loss?'2':'4',first:'2',stop}},'2027-01-01')
  a.joints='ok'
  return s.logs[x.id]=a
 }
