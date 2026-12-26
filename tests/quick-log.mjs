@@ -284,12 +284,87 @@ for(const weeks of [[],[1],[1,2],[3]]){
  assert.deepEqual(backoffBlock(true,weeks),ignored)
  if(weeks.length===2){
   assert.deepEqual(ignored.grades.slice(0,2),['Repeat','Reduce'])
-  assert.deepEqual(ignored.doses[2],[2,2,0])
+  assert.deepEqual(ignored.doses[2],[2,2,22.5])
   assert.equal(ignored.review.action,'Repeat')
  }else if(!weeks.length)assert.equal(ignored.review.action,'Advance')
 }
 assert.deepEqual(backoffBlock(true,[1,2],1),backoffBlock(false,[1,2],1))
 console.log('Planned misses grade Repeat then Reduce with or without the offer. Week 3 and review decisions match.')
+
+// The day-three target here is +25 kg at 90 kg bodyweight.
+{
+ const base=fixture(options,{[pull.name]:{kg:22.5}})
+ const tr=pull.tracks.at(-1),key=w=>w+'-'+tr
+ const strength=(s,w=3)=>api.plan(s,w)[2].list.find(x=>x.track===tr)
+ const dose=x=>[x.s,x.r,api.loadOn(x)]
+ function run(events){
+  let s=structuredClone(base)
+  s.effortAdjustments=true
+  for(const [i,event] of events.entries())s=logweek(s,i+1,c=>{
+   if(c.id!==key(i+1)||!event)return
+   c.f={}
+   c.rows[0].reps--
+   if(event==='extra')c.rows[0].value+=2.5
+   if(event==='different')c.rows[1].value+=2.5
+   if(event==='form')c.f.form=true
+   if(event==='pain')Object.assign(c.f,{pain:true,location:'Shoulder',painScore:1})
+   if(event==='failed'){c.rows.at(-1).done=false;c.f.stop='Failed'}
+   if(event==='zero')c.rows[0].reps=0
+  })
+  return s
+ }
+ const grades=s=>[1,2,3].map(w=>api.verdict(s.logs[key(w)],s,key(w)))
+ const misses=run(['miss','different'])
+ assert.deepEqual(dose(strength(run([null,null]))),[4,3,25])
+ assert.deepEqual(grades(misses).slice(0,2),['Repeat','Reduce'])
+ assert.deepEqual(dose(strength(misses)),[2,2,17.5])
+ assert.equal(api.trackItems(misses,3,2).find(c=>c.id===key(3)).val,17.5)
+ assert.match(api.liftScript(misses,[3]).script,/2x2 17\.5kg/)
+ assert.deepEqual(dose(strength({...misses,c:{...misses.c,increment:1.25}})),[2,2,16.25])
+ assert.equal(api.loadOn(strength({...misses,weighIns:{3:92}})),15)
+ assert.equal(strength({...misses,c:{...misses.c,stationKg:107}}).s,0)
+ assert.equal(api.loadOn(strength({...misses,readiness:{'3-2':'light'}})),0)
+ assert.equal(api.loadOn(strength(misses,4)),0)
+ for(const event of ['form','pain','failed','zero']){
+  const s=run([event])
+  assert.equal(grades(s)[0],'Reduce',event)
+  assert.equal(api.loadOn(strength(s,2)),0,event)
+ }
+ const held=run(['extra','extra','miss'])
+ assert.deepEqual(grades(held),['Hold','Hold','Repeat'])
+ assert.deepEqual(dose(strength(held)),[4,2,25])
+ assert.equal(decision(held,pull).action,'Repeat','a held session earns no credit')
+ assert.deepEqual(grades(run(['miss','extra','miss'])),['Repeat','Hold','Reduce'])
+ const earned=run([null,null,'extra']),a=earned.logs[key(3)]
+ assert.equal(api.verdict(a),'Hold')
+ assert.match(api.verdictLabel(a),/extra weight/)
+ assert.equal(decision(earned,pull).action,'Advance','a held attempt preserves two clean weeks')
+ assert.equal(api.verdict({...a,stopReason:'Failed'}),'Reduce')
+ assert.equal(api.verdict({...a,form:'no'}),'Reduce')
+ assert.equal(api.verdict({...a,joints:'worse'}),'Pause')
+ assert.equal(api.verdict({...a,joints:''}),'Morning check')
+ const summary={...a,sets:undefined,setLoads:a.sets.map(r=>r.value)}
+ assert.equal(api.verdict(summary),'Hold')
+ summary.setLoads.reverse()
+ assert.equal(api.verdict(summary),'Repeat')
+ a.shortRest=true
+ assert.equal(decision(earned,pull).action,'Repeat','other flags still apply')
+}
+for(const [config,name,initial,reduced] of [
+ [{pull:'chin',q:3},'Weighted chin-up',25,17.5],
+ [{push:'dip',p:3},'Weighted dip',22.5,15],
+ [{vest:15,vestStep:1},'Box HSPU',15,7],
+ [{vest:15,fixedVest:true},'Box HSPU',15,0]
+]){
+ let s=fixture({...options,...config},{[name]:name==='Box HSPU'?{vest:15}:{kg:22.5}})
+ const load=w=>api.trackItems(s,w,2).find(c=>c.x.n===name).val
+ assert.equal(load(1),initial)
+ for(let w=1;w<=2;w++)s=logweek(s,w,c=>{
+  if(c.x.n===name&&c.id.startsWith(w+'-2-'))c.rows[0].reps--
+ })
+ assert.equal(load(3),reduced,name)
+}
+console.log('Rep-only reductions use combined mass. A miss at extra weight neither earns credit nor adds a strike.')
 
 {
  const grade=(a,v)=>assert.equal(api.verdict(a),v,api.verdictLabel(a))

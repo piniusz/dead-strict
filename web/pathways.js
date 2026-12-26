@@ -117,9 +117,9 @@ function pullTestDialog(){
  if(read(liveKey,null))return show('Workout in progress','<p>Finish your open workout before adding a baseline.</p>')
  const weighted=isWeightedPull({n:t.name}),today=localDate()
  show('Add pulling baseline','<form id="pullBaseline"><h3>'+esc(t.name)+'</h3>'+
-  '<p>'+esc(weighted?'Use a single set of 5–8 clean reps at a fixed added load.':t.setup)+'</p>'+
+  '<p>'+esc(weighted?'Aim for 5–8 clean reps at a fixed added load. Record the reps you completed.':t.setup)+'</p>'+
   '<p>Use a recent matching result or test on a fresh day. Stop before grinding, pain or form loss.</p>'+
-  '<div class="testfields">'+pathNumber('max',t.seconds?'Clean seconds':'Clean reps','',weighted?8:t.seconds?600:100,weighted?5:t.seconds?4:2,1)+
+  '<div class="testfields">'+pathNumber('max',t.seconds?'Clean seconds':'Clean reps','',weighted?999:t.seconds?600:100,weighted?1:t.seconds?4:2,1)+
   (weighted?pathNumber('kg','Added kg','',200,.25)+gripField(t,'')+pathNumber('stationKg','Verified station limit including bodyweight (kg)',s.c.stationKg||'',600,.25):'')+
   '<label>Test date<input required type="date" name="date" max="'+today+'" value="'+today+'"></label></div>'+
   (typeof measureUI!=='undefined'?measureUI.testFields(s,t,w,null):'')+

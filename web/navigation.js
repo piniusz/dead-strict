@@ -153,7 +153,7 @@ function liftSeries(s,t,points,grips){
  for(const [,rows] of groups.values())rows.sort((a,b)=>String(a.date).localeCompare(String(b.date)))
  return [...groups.values()].sort((a,b)=>String(b[1].at(-1).date).localeCompare(String(a[1].at(-1).date)))
 }
-// The weighted wave uses measured test reps. For qualifying training sets
+// Progress shows all measured reps, even if training uses eight. For working sets
 // the model's capacity is first-set reps plus first-set RIR.
 function pullEstimate(grips,a,w,point){
  if(!Number.isInteger(w)||w<1)return
@@ -163,7 +163,7 @@ function pullEstimate(grips,a,w,point){
  const kg=test?a.kg:point.value,max=test?a.max:point.capacity,date=test?a.date:point.date
  if(safeGrip(a.grip)==='Grip unconfirmed'||!Number.isFinite(bw)||bw<=0||!Number.isFinite(kg)||kg<0||
     !Number.isInteger(max)||!Number.isFinite(Date.parse(date)))return
- if(test&&(a.confirmed===false||kg===0||max<4||max>8))return
+ if(test&&(a.confirmed===false||kg===0||max<1))return
  if(!grips.has(grip))grips.set(grip,[])
  const rows=grips.get(grip)
  // The review copies a retest to the next block. Plot it in its recorded week.
@@ -204,7 +204,7 @@ function pullTrend(grip,rows){
   '<div class="pullKey"><span>Test</span><span>Weekly best</span></div>'+
   '<svg aria-hidden="true" viewBox="0 0 292 122">'+axis+line+dots+markers+weeks+'</svg>'+
   '<details><summary>Results · '+rows.length+'</summary><p>The line connects each week’s best total. Diamonds show every test. Tests use completed reps. Training uses first-set reps plus reserve.</p>'+
-  rows.slice().reverse().map(r=>'<p class="pullPoint"><span>W'+r.w+' · '+esc(r.date)+' · '+(r.test?'Test':'Training')+'<br>'+r.bw+' kg BW · +'+r.kg+' kg × '+r.max+(r.test?' reps':' incl. RIR')+'</span><b>'+r.total.toFixed(1)+' kg<br>'+added(r)+' added</b></p>').join('')+
+  rows.slice().reverse().map(r=>'<p class="pullPoint"><span>W'+r.w+' · '+esc(r.date)+' · '+(r.test?'Test':'Training')+'<br>'+r.bw+' kg BW · +'+r.kg+' kg × '+r.max+(r.test?(r.max===1?' rep':' reps'):' incl. RIR')+'</span><b>'+r.total.toFixed(1)+' kg<br>'+added(r)+' added</b></p>').join('')+
   '</details></section>'
 }
 // A fresh test and a working set plus reserve measure different things.

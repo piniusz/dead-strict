@@ -404,9 +404,9 @@ function feedback(id){
  if(signal.gap!=null)msg+=' Last set · '+(signal.gap>0?'+':'')+signal.gap+' RIR versus target.'
  if(signal.effort==='easy'&&v==='Progress')msg+=' Extra reserve. Check the setup and follow the planned progression.'
  if(x.model&&a.firstRir!=='5+'&&a.firstRir!==''&&a.firstRir!=null&&a.actual?.trim()){
-  const fresh=+a.actual.trim().split(/[, ]+/)[0]+Number(a.firstRir)
-  msg+=' First-set capacity · '+fresh+' reps.'
-  if(+a.firstRir<+x.rir)msg+=' Reserve below target. Ease back before the next set.'
+  const firstReps=+a.actual.trim().split(/[, ]+/)[0]
+  msg+=' First-set capacity · '+(firstReps+Number(a.firstRir))+' reps.'
+  if(+a.firstRir<+x.rir)msg+=' '+lowReserveLabel(firstReps,parseInt(x.r))+'. Ease back before the next set.'
  }
  if(signal.recovery==='monitor')msg+=' Monitor discomfort before progressing.'
  if(highSymptoms(a))msg='Stop provoking work. Related work will pause. Check Recovery before loading again.'
@@ -483,10 +483,10 @@ function assessment(from=0,scroll=true){
  items.map((t,i)=>{
  const old=from?bench(state,from,t):null,locked=previous.some(x=>x.testKey===t.key&&x.paused)||!!returnStatus(state,recoveryGroup(t.name)).mode
  const v=pending[t.key]||(from===1&&old?old:{})
- return '<section class="testitem" data-index="'+i+'"><div class="eyebrow">'+t.day+' · '+(t.seconds?'Hold':'Reps')+'</div><h3>'+t.name+'</h3><span class="detail">'+(isWeightedPull({n:t.name})?'One test for all pulling days · 5–8 clean reps at a fixed added load':t.name==='Box HSPU'?esc(boxDescription({c},t,v)):esc(t.setup))+'</span><p>'+testCue(t)+'</p>'+
+ return '<section class="testitem" data-index="'+i+'"><div class="eyebrow">'+t.day+' · '+(t.seconds?'Hold':'Reps')+'</div><h3>'+t.name+'</h3><span class="detail">'+(isWeightedPull({n:t.name})?'One test for all pulling days · Aim for 5–8 clean reps. Log the actual count.':t.name==='Box HSPU'?esc(boxDescription({c},t,v)):esc(t.setup))+'</span><p>'+testCue(t)+'</p>'+
  (old&&!old.skip?'<p>Previous test · '+old.max+(t.seconds?'s':' reps')+(old.kg!=null?' at +'+old.kg+' kg':'')+' on '+old.date+'</p>':'')+
  (locked?'<p>Paused after joint symptoms. Leave this out until cleared.</p>':'')+
- '<div class="testfields"><label>Clean '+(t.seconds?'seconds':'reps')+'<input name="max" type="number" inputmode="numeric" min="'+(isWeightedPull({n:t.name})?5:t.seconds?4:2)+'" max="'+(isWeightedPull({n:t.name})?8:t.seconds?600:100)+'" step="1" value="'+esc(v.max||'')+'" required></label>'+
+ '<div class="testfields"><label>Clean '+(t.seconds?'seconds':'reps')+'<input name="max" type="number" inputmode="numeric" min="'+(isWeightedPull({n:t.name})?1:t.seconds?4:2)+'" max="'+(isWeightedPull({n:t.name})?999:t.seconds?600:100)+'" step="1" value="'+esc(v.max||'')+'" required></label>'+
  (boxDay(t)?vestField(v.vest??boxVest(c,t,old),40):'')+
  gripField(t,v.grip??old?.grip??(!from?targetGrip(c):''))+(t.weighted?'<label>Added kg<input name="kg" type="number" min=".25" max="200" step=".25" value="'+esc(v.kg||'')+'" required></label>':'')+
  '<label>Test date<input name="date" type="date" max="'+today+'" value="'+esc(v.date||today)+'" required></label></div>'+
@@ -494,7 +494,7 @@ function assessment(from=0,scroll=true){
  (old&&!old.skip&&!locked&&from>1?'<label class="field"><input name="keep" type="checkbox" '+(v.keep?'checked':'')+'>Keep previous result and progression</label>':'')+
  '<label class="field"><input name="skip" type="checkbox" '+(locked||v.skip?'checked ':'')+(locked?'disabled':'')+'>Skip this variation</label><div class="result" aria-live="polite"></div></section>'
  }).join('')+
- (items.length?'<details class="path"><summary>How the targets are calculated '+ic('down')+'</summary><p>For weighted chin-ups and pull-ups, estimated total maximum = (bodyweight + added kg) × (1 + reps / 30). Block one uses 80% for volume, 70% for light work and 85% for strength. Later blocks shift toward heavier, shorter sets only after review. Subtract bodyweight and round to your available increment. Use assistance when needed. Box HSPUs use 5–8 for volume and 3–5 for strength, leaving two reps in reserve. Other movements start with half your clean result, rounded down. Holds build toward 60%. For two clean reps, train singles. For three, earn doubles after two successful sessions. Sets follow a conservative template, with fewer sets when reps per set rise.</p><p>These are planner rules inspired by Mainente. Accessory ranges stay fixed. Planned increases assume clean form and recovery. Every fourth week cuts sets before a fresh test.</p></details>':'')+
+ (items.length?'<details class="path"><summary>How the targets are calculated '+ic('down')+'</summary><p>For weighted chin-ups and pull-ups, estimated total maximum = (bodyweight + added kg) × (1 + reps / 30). The plan uses up to 8 test reps. Block one uses 80% for volume, 70% for light work and 85% for strength. Later blocks shift toward heavier, shorter sets only after review. Subtract bodyweight and round to your available increment. Use assistance when needed. Box HSPUs use 5–8 for volume and 3–5 for strength, leaving two reps in reserve. Other movements start with half your clean result, rounded down. Holds build toward 60%. For two clean reps, train singles. For three, earn doubles after two successful sessions. Sets follow a conservative template, with fewer sets when reps per set rise.</p><p>These are planner rules inspired by Mainente. Accessory ranges stay fixed. Planned increases assume clean form and recovery. Every fourth week cuts sets before a fresh test.</p></details>':'')+
  '<p class="detail">Unfinished tests stay in this browser. '+(!from&&(hasWork()||state.tests)?'Your existing plan will be archived.':'')+'</p><button class="primary wide">'+(from?'Apply tests from week '+from:'Generate plan')+'</button></form>'
  const form=$('#assessment')
  if(typeof studio!=='undefined')studio.baseline(form,from)
@@ -523,7 +523,7 @@ function assessment(from=0,scroll=true){
  if(!a.kg||!get('kg').validity.valid){box.textContent='Enter the added weight to calculate all pulling days.';return}
  if(!c.stationKg||c.kg+a.kg>c.stationKg){box.textContent='Check the verified combined station rating in Training details before loading.';return}
  const indices=c.days===3?[0,1,2]:[0,c.days-1]
- box.innerHTML='<b>Weeks 1–3 · Planned sets × reps</b>'+indices.map(idx=>{
+ box.innerHTML=(a.max>8?'Training uses 8 reps. The full result stays in Progress.<br>':a.max<4?'Use a lighter weight for the next test.<br>':'')+'<b>Weeks 1–3 · Planned sets × reps</b>'+indices.map(idx=>{
  const p=weightedWave(c,a,idx,0,1,c.kg)
  return '<br>'+p.role+' · '+p.load+' · '+p.steps.map(z=>z.join('×')).join(' / ')
  }).join('')+'<br>Week 4 · Half sets, no added load'

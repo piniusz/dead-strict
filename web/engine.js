@@ -131,11 +131,29 @@ function missedWork(a){
  if(reps.length<sets&&a.stopReason!=='Fatigue')return 'Hold'
  return deficit||a.stopReason==='Fatigue'?'Repeat':''
 }
+// Only an extra load on the missed set makes the attempt optional. A
+// heavier successful set cannot cancel a miss at the planned weight.
+function weightedMiss(a){
+ const x=a?.snapshot
+ if(!x||!repOnly(a)||a.stopReason||a.easy||x.light||x.model?.kind==='depth'||
+    ['assisted','easy','reduced','return','bridge','deload','recovery','peak'].includes(x.modification)||
+    !(isWeightedPull(x)||x.n==='Weighted dip'||x.n==='Box HSPU'))return
+ const target=x.originalTarget||x,count=+target.s,reps=parseInt(target.r)
+ const actual=String(a.actual||'').trim().split(/[, ]+/).slice(0,count).map(Number)
+ if(!(count>0&&reps>0)||actual.length!==count||actual.some(v=>!Number.isInteger(v)||v<=0))return
+ const misses=actual.flatMap((v,i)=>v<reps?[i]:[])
+ if(!misses.length)return
+ const i=misses[0],row=a.sets?.[i],loads=a.stepUpLoads??a.setLoads
+ const kg=Array.isArray(a.sets)?row?.value:Array.isArray(loads)?loads[i]:a.actualLoad??a.modelValue
+ if(misses.length===1&&(!row?.unit||row.unit==='kg')&&(!row||+row.reps===actual[i])&&+kg>plannedLoad(x))return 'heavier'
+ return 'regular'
+}
 // Keep the attempted dose and reported effort intact. Only the original
 // prescription is required, and all symptom and form rules retain priority.
 function stepUpOutcome(a){
  const target=a?.snapshot?.originalTarget
- if(!target||a.stopReason==='Pain'||a.form!=='yes'||+a.discomfort>0||highSymptoms(a)||a.joints==='worse'||a.resumed||a.snapshot.returning||a.snapshot.rehab)return
+ if(!target)return weightedMiss(a)==='heavier'?'Hold':undefined
+ if(a.stopReason==='Pain'||a.form!=='yes'||+a.discomfort>0||highSymptoms(a)||a.joints==='worse'||a.resumed||a.snapshot.returning||a.snapshot.rehab)return
  const {s,r,kg}=target
  const reps=String(a.actual||'').trim()
  const sets=reps?reps.split(/[, ]+/).map(Number):[]
@@ -276,7 +294,7 @@ function priorPlan(state,w){
  if(state.tests&&(!test||test.skip)){
  x.s=0;x.r='Skip';x.untested=true;x.note='No test result · Reassess when ready';x.rest=0;x.rir='–';return x
  }
- const derived=test?.kg&&state.tests[test.week]?.[key]&&isWeightedPull(x)&&test.max>=4&&test.max<=8?pullPrescription(c,test,i):null
+ const derived=test?.kg&&state.tests[test.week]?.[key]&&isWeightedPull(x)&&test.max>0?pullPrescription(c,test,i):null
  const steps=derived?derived.steps:test?calibrated(test.max,timed,x.n.startsWith('Easy ')):ladder(c,x,i)
  if(test){
  x.basis='Test · '+test.max+(timed?'s':' reps')+' · '+test.date+(test.kg!=null?' · +'+test.kg+' kg':'')
@@ -364,10 +382,15 @@ function testsFor(c){
 }
 function isWeightedPull(x){return /^(Easy|Weighted) (chin-up|pull-up)$/.test(x.n)}
 function testKey(x){return isWeightedPull(x)?x.n.replace('Easy ','Weighted ')+' • benchmark':x.n+' • '+x.note}
+// Keep actual reps for history and Progress. Use the same input as an
+// eight-rep test everywhere that sets a training load or calibrates it.
+function pullForPlan(test){
+ return test?.max>8?{...test,max:8}:test
+}
 function pullPrescription(c,test,i){
  const light=c.days===3&&i===1,heavy=i===c.days-1
  const pct=light?70:heavy?85:80
- const total=(c.kg+test.kg)*(1+test.max/30)
+ const total=(c.kg+test.kg)*(1+pullForPlan(test).max/30)
  const added=Math.round((total*pct/100-c.kg)/2.5)*2.5
  const load=added>0?'+'+added+' kg':added<0?'Bodyweight · Assist if needed':'Bodyweight'
  const steps=light?[[2,5],[2,6],[3,5]]:heavy?[[4,2],[5,2],[4,3]]:[[4,4],[5,4],[4,5]]
@@ -456,6 +479,13 @@ function bench(s,w,t){
 // the next retest against the benchmark the review actually prescribed.
 function prescribedTest(s,w,t){
  return s.reviews?.[blockStart(w)]?.[t.key]?.doseTest||bench(s,w,t)
+}
+// A test suggestion is independent of the weight used for training.
+// Check the station again on the test week in case bodyweight changed.
+function pullRetestKg(s,w,base){
+ const kg=+base.kg
+ const next=base.nextTestKg??(base.max>8?kg+2.5:base.max<4?Math.max(.25,kg-2.5):kg)
+ return next<=200&&pullAllowed(s,w,next)?next:kg
 }
 function historyFor(s,t,from,until){
  const rows=[]
@@ -561,11 +591,12 @@ function reviewComparison(s,t,start,fresh){
  const measured=bench(s,start-1,t)
  const base=prescribedTest(s,start-1,t)
  const c={...s.c,kg:fresh?.bw||bodyAt(s,start)}
- const comparable=a=>a&&s.evidenceVersion===2&&retestIssue(t,base,a)?null:compareTest(base,a,c,false)
+ const plan=a=>isWeightedPull({n:t.name})?pullForPlan(a):a
+ const comparable=a=>a&&s.evidenceVersion===2&&retestIssue(t,base,a,s,start-1)?null:compareTest(plan(base),plan(a),c,false)
  const raw=comparable(fresh)
  const lower=raw<0
  const previousLower=comparable(measured)<0
- const outside=lower&&compareTest(base,fresh,c)<0
+ const outside=lower&&compareTest(plan(base),plan(fresh),c)<0
  const difficulty=lower&&historyFor(s,t,start-4,start).some(({n,a,v})=>!recovery(n)&&!a.aux&&v!=='Hold'&&!stepUpOutcome(a)&&
   (a.complete==='no'||a.slow==='yes'||a.speed==='Slower'))
  const confirmed=lower&&(previousLower||(outside&&difficulty))
@@ -579,7 +610,7 @@ function decision(s,t,start,fresh,mode){
  const previous=s.reviews?.[start-4]?.[t.key]
  const prior=previous?.stage<=2?previous.stage:0
  if(fresh||['Advance','Build','New setup','Capacity','Transition'].includes(rule.action)){
-  const e=reviewEvidence(s,t,start),testIssue=s.evidenceVersion===2&&fresh&&retestIssue(t,base,fresh)
+  const e=reviewEvidence(s,t,start),testIssue=s.evidenceVersion===2&&fresh&&retestIssue(t,base,fresh,s,start-1)
   if(e.easier||s.evidenceVersion===2&&!e.good||testIssue){
    // A conservative review may still use the old reference. A new measurement
    // is history, even if its effort or setup cannot yet inform the next block.
@@ -599,8 +630,28 @@ function decision(s,t,start,fresh,mode){
  if(start!==17&&(!fresh||(lower&&!confirmed)||effortMismatch(base,fresh))){
   rule.doseTest={...base,bw:fresh?.bw||bodyAt(s,start)}
   if(fresh||compareTest(base,measured,s.c,false)<0){
-   const label=a=>(a.kg?'+'+a.kg+' kg × ':'')+a.max+(t.seconds?' s':' reps')+(a.vest?' with +'+a.vest+' kg vest':'')
+   const label=a=>(a.kg?'+'+a.kg+' kg × ':'')+a.max+(t.seconds?' s':a.max===1?' rep':' reps')+(a.vest?' with +'+a.vest+' kg vest':'')
    rule.reason+=' Measured '+label(fresh||measured)+'. Keeping the earlier benchmark of '+label(base)+' for programming.'
+  }
+ }
+ if(isWeightedPull({n:t.name})&&fresh?.max>0){
+  if(fresh.max<4){
+   const testBlocked=rule.reviewHold
+   if(!['Hold','Reduce','Condition'].includes(rule.action)){
+    Object.assign(rule,{action:'Repeat',stage:start===17?0:prior,preserveStage:true})
+   }
+   rule.doseTest={...base,bw:fresh.bw||bodyAt(s,start)}
+   rule.reviewHold=true
+   // Carry a verified lighter test into the next cycle independently of
+   // the benchmark that still determines training. Ignore off-plan tests.
+   const valid=!retestIssue(t,base,fresh,s,start-1)
+   const kg=valid?pullRetestKg(s,start,fresh):null
+   if(valid)rule.doseTest.nextTestKg=kg
+   const suggestion=valid&&kg<fresh.kg?'Try a lighter test at +'+kg+' kg.':'Choose a lighter setup for the next test.'
+   rule.reason='Fewer than four reps. '+suggestion+' '+(rule.action==='Repeat'&&!testBlocked?'Keep the previous benchmark.':rule.reason)
+  }else if(fresh.max>8&&!rule.reviewHold&&!rule.formHold&&!rule.doseTest){
+   const kg=pullRetestKg(s,start,fresh)
+   rule.reason+=' Recorded '+fresh.max+' reps. Training uses 8.'+(kg>fresh.kg?' Next test · +'+kg+' kg.':' Keep the current test load within the station limit.')
   }
  }
  return rule
@@ -639,7 +690,7 @@ function weightedWave(c,test,i,b,w,bw){
  const role=light?'Light':heavy?'Strength':'Volume'
  const index=light?1:heavy?2:0
  const pct=[[80,70,85],[83,70,86],[86,72,88]][b][index]
- const raw=estimated(test,c.kg)*pct/100-bw
+ const raw=estimated(pullForPlan(test),c.kg)*pct/100-bw
  const increment=c.increment||2.5
  const added=+(Math.round(raw/increment)*increment).toFixed(2)
  const load=added>0?'+'+added+' kg':added<0?'Assist ~'+Math.abs(added)+' kg':'Bodyweight'
@@ -672,6 +723,7 @@ function reviewWork(s,t,w,i,test,rule,stage){
 }
 function phaseWork(s,t,w,i,test,stage){
  const c=s.c
+ if(isWeightedPull({n:t.name}))test=pullForPlan(test)
  if(test.wallSlot&&stage!==5)return wallDose(t,test,stage)
  if(stage===5){
  const base=phaseWork(s,t,w,i,test,0)
@@ -679,7 +731,7 @@ function phaseWork(s,t,w,i,test,stage){
  return {...base,steps}
  }
  if(stage>=3)return easierWave(s,t,test,stage)
- if(isWeightedPull({n:t.name})&&test.kg&&test.max>=4&&test.max<=8){
+ if(isWeightedPull({n:t.name})&&test.kg&&test.max>0){
  const p=weightedWave(c,test,i,stage,w,bodyAt(s,w))
  return {...p,assist:p.added<0,note:p.role+' · '+p.load,basis:'+'+test.kg+' kg × '+test.max+' · '+p.pct+'% estimated total max',rir:p.role==='Light'?4:2}
  }
@@ -953,6 +1005,18 @@ function chooseStepUp(s,id,key,choice){
  else stepUps[id]={key,choice}
  return {...s,stepUps}
 }
+// Reduce total system mass by 7.5%, then round the added load to the
+// available increment. Use the prescription, never a heavier actual set.
+function reducedLoad(s,a,n,w,p){
+ if(a.joints!=='ok'||a.importPending||a.limitReview||a.setupChanged||a.supportUsed||a.split||weightedMiss(a)!=='regular')return 0
+ const x=a.snapshot,box=x.n==='Box HSPU',kg=+plannedLoad(x)
+ const step=+(box?s.c.vestStep:s.c.increment)||2.5
+ const bw=+(x.reference?.bw??x.model?.bw??bodyAt(s,n))
+ if(!(kg>0&&bw>0&&step>0)||box&&s.c.fixedVest)return 0
+ const next=(bw+kg)*.925-bodyAt(s,w)
+ const units=Math.min(Math.round(next/step),Math.ceil(kg/step)-1,Math.floor(loadOn(p)/step))
+ return +(Math.max(0,units)*step).toFixed(2)
+}
 function basePlan(s,w,forecast=false){
  const first=blockStart(w),b=phase(w),deload=recovery(w),preview=first>activeStart(s)
  const days=bundle(s,w),items=movements(s,w)
@@ -993,7 +1057,7 @@ function basePlan(s,w,forecast=false){
  const stage=rule?.stage??b
  if(test.wallSlot)x.n=t.name
  const p=reviewWork(s,t,w,i,test,rule,stage)
- let missingWeek=0,level=0,completedLevel=0,held=false,reduce=rule?.action==='Reduce'&&!rule.performanceCut,paused=false,projected=preview,last=''
+ let missingWeek=0,level=0,completedLevel=0,held=false,reduce=rule?.action==='Reduce'&&!rule.performanceCut,paused=false,projected=preview,last='',reducedKg=0
  // A pain report applies across every day using the same tested movement.
  for(const row of historyFor(s,t,1,w+1)){
  if(row.n===w&&+row.tr.split('-')[0]>=i)continue
@@ -1026,7 +1090,10 @@ function basePlan(s,w,forecast=false){
   const issue=evidenceIssue(s,t,a,n)
   if(issue){held=true;last='Hold';x.checkSetup=issue+'. Keep the last verified dose.'}
  }
- if(last==='Reduce'||last==='Pause'&&recoveryGroup(t.name)!=='pull'){reduce=true;level=0}
+ if(last==='Reduce'||last==='Pause'&&recoveryGroup(t.name)!=='pull'){
+  reduce=true;level=0
+  reducedKg=last==='Reduce'?reducedLoad(s,a,n,w,p):0
+ }
  else if(last==='Progress'&&wasReduced(a)){reduce=false;held=true;level=0}
  else if(!held){if(!reduce)level=Math.min(2,level+1);reduce=false}
  }
@@ -1036,6 +1103,7 @@ function basePlan(s,w,forecast=false){
   level=Math.min(level,completedLevel)
  }
  let [sets,reps]=p.steps[level]
+ const lighterLoad=reduce&&reducedKg>0&&!deload&&!fatigue
  x.steps=p.steps;x.testKey=x.key;x.rir=p.rir;x.basis=(b===3&&![3,4].includes(stage)?rule.action+' · ':'')+p.basis;x.note=p.note
  if(stage===2&&!deload)x.rest=Math.max(x.rest,4)
  if(deload||reduce||fatigue){
@@ -1043,13 +1111,17 @@ function basePlan(s,w,forecast=false){
  reps=p.steps[0][1]
  x.note='Easier range or assistance · No added load'
  x.basis=deload?'Deload':fatigue?'Low readiness':'Reduced after missed reps or form loss'
+ if(lighterLoad){
+  x.note=p.note.replace(/\+[\d.]+ kg/,'+'+reducedKg+' kg')
+  x.basis='Fewer sets and a lighter load after missed reps'
+ }
  x.rir=t.seconds?'–':4
  }
  x.s=sets;x.r=reps;x.paused=paused&&!entry
  if(paused&&returnStatus(s,recoveryGroup(t.name),w*10+i).event){paused=false;x.paused=false}
  if(paused||off){x.s=0;x.r=paused?'Hold':'Rest';x.note=paused?'Skip until comfortable and cleared to resume.':'Recovery day';x.rest=0;x.basis='';if(off)x.untested=true}
  x.projected=!entry&&projected
- x.status=entry?verdict(entry,s,x.id):paused?'Pause':reduce?'Easier variation':last==='Hold'?'Hold':last==='Repeat'?'Repeat':last==='Morning check'?'Awaiting recovery':''
+ x.status=entry?verdict(entry,s,x.id):paused?'Pause':lighterLoad?'Reduced load':reduce?'Easier variation':last==='Hold'?'Hold':last==='Repeat'?'Repeat':last==='Morning check'?'Awaiting recovery':''
  x.stage=stage;x.reason=rule?.reason||''
  x.missingWeek=missingWeek
  if(missingWeek&&!entry&&!deload&&!paused&&!off&&!reduce)x.status='Held · W'+missingWeek+' unlogged'
@@ -1302,7 +1374,7 @@ function plateauReview(s,t,start,fresh,e){
  if(!e.good||start<9)return
  const tests=Object.entries(s.tests||{}).filter(([w])=>+w<start).map(([,row])=>row[t.key]).filter(Boolean)
  if(fresh)tests.push(fresh)
- const last=tests.slice(-3)
+ const last=tests.slice(-3).map(a=>isWeightedPull({n:t.name})?pullForPlan(a):a)
  if(last.length<3||!last.slice(1).every((a,i)=>a.max===last[i].max&&a.kg===last[i].kg&&compareTest(last[i],a,s.c,false)===0))return
  return {...repeatStage(s,t,start,'Stable tests and clean work. Keep the previous workload.'),delta:fresh?0:null}
 }
@@ -1657,7 +1729,7 @@ function observationReason(a,w,strict=!!a.snapshot?.reference){
  if(a.joints!=='ok'||+a.discomfort>0)return 'Joint feedback'
  if(a.form!=='yes'||((a.slow!=='no'||a.speed==='Slower')&&!a.cleanFirst))return 'Form or speed'
  if(!['yes','no'].includes(a.complete))return 'Missing outcome'
- if(stepUpOutcome(a)==='Hold')return 'Optional attempt below original target'
+ if(stepUpOutcome(a)==='Hold')return a.snapshot?.originalTarget?'Optional attempt below original target':'Miss at extra weight'
  if(strict){
   const issue=measuredSetsIssue(a,true,'exact')
   if(issue)return issue
@@ -1679,7 +1751,11 @@ function benchmarkRecord(s,t,w,result,previous){
  return record
 }
 function testPoint(s,t,r,w){
- if(s.evidenceVersion===2&&r&&retestIssue(t,prescribedTest(s,w,t),r))return null
+ if(s.evidenceVersion===2&&r&&retestIssue(t,prescribedTest(s,w,t),r,s,w))return null
+ if(isWeightedPull({n:t.name})){
+  if(r?.max<4)return null
+  r=pullForPlan(r)
+ }
  if(!r?.confirmed||r.skip||r.testRir==null||r.testRir===''||!Number.isInteger(+r.testRir)||+r.testRir<0||+r.testRir>4||!r.date||!(r.max>0&&r.max<=20))return null
  const spec=modelSpec(s,t,r)
  if(!spec||spec.kind==='pull'&&!r.grip||wallLimitConflict(s,t,r))return null
@@ -1777,7 +1853,7 @@ function modelTarget(t,x,stage){
  return [1,3,Math.max(1,+x.rir||2)]
 }
 function rollingCapacity(a,base,origin,offset,rate,recent,w,pull,bw){
- const testCapacity=benchmarkCapacity(a)+(base-origin-offset)/rate
+ const testCapacity=benchmarkCapacity(pull?pullForPlan(a):a)+(base-origin-offset)/rate
  let sum=0,weights=0
  for(const p of recent.slice(-5)){
   const k=.65**(w-p.w)
@@ -2128,7 +2204,7 @@ function peakOffer(s,start){
  const old=bench(s,start-1,t)
  if(old?.grip!==a.grip||!old.kg||a.week<start-4)return no('Confirm a recent same-grip benchmark and a clean block on that setup.')
  if(!['Advance','Build'].includes(s.reviews?.[start]?.[t.key]?.action))return no('Complete a successful review before a peak.')
- if(estimated(a,s.c.kg)<bodyAt(s,start)+target)return no('Keep building. The current estimate is below the target.')
+ if(estimated(pullForPlan(a),s.c.kg)<bodyAt(s,start)+target)return no('Keep building. The current estimate is below the target.')
  if(Object.keys({...s.logs,...s.imported,...s.checks}).some(id=>parseInt(id)>=start&&t.tracks.includes(id.split('-').slice(1).join('-'))))return no('Start a peak before logging the first pulling session of a block.')
  return {t,eligible:true,target,reason:'Optional single preparation · This is an estimate, not proof of a max.'}
 }
@@ -2148,7 +2224,7 @@ function applyPeak(s,t,test,x,w,i){
  const light=s.c.days===3&&i===1,heavy=i===s.c.days-1,k=w-start
  const pct=(light?[.65,.65,.6]:heavy?[.86,.89,.82]:[.78,.8,.72])[k]
  const inc=s.c.increment||2.5
- const total=Math.min(estimated(test,s.c.kg),bodyAt(s,w)+peak.target)
+ const total=Math.min(estimated(pullForPlan(test),s.c.kg),bodyAt(s,w)+peak.target)
  const kg=+(Math.floor((pct*total-bodyAt(s,w))/inc)*inc).toFixed(2)
  x.steps=heavy?[[3,1],[2,1],[1,1]]:light?[[2,3],[2,2],[1,2]]:[[3,3],[3,2],[2,2]]
  ;[x.s,x.r]=x.steps[k]
@@ -2238,7 +2314,7 @@ function weakBenchmark(s,t,start,index){
  const fresh=record?record.confirmed&&!record.skip&&record.mode==='test'?record:null:s.tests?.[end+1]?.[t.key]
  if(!old||old.skip||!fresh||fresh.skip||fresh.confirmed===false||!(fresh.max>0&&old.max>0)||fresh.wallSlot!==old.wallSlot||
     old.date&&fresh.date&&fresh.date<=old.date||effortMismatch(old,fresh))return null
- if(s.evidenceVersion===2&&retestIssue(t,old,fresh))return null
+ if(s.evidenceVersion===2&&retestIssue(t,old,fresh,s,end))return null
  // Diagnostics still use measured gains, even inside the programming tolerance.
  const delta=compareTest(old,fresh,s.c,false)
  if(boxDay(t)){
@@ -2560,11 +2636,14 @@ function testSetupDifference(base,fresh,trial=false,name=base.grip?'Weighted pul
   return setupDifference(k,old[k],now[k])
  })
 }
-function retestIssue(t,base,fresh){
+function retestIssue(t,base,fresh,s,w){
  const issue=testEvidenceIssue(t,fresh)
  if(issue||!base||base.skip)return issue
  if(base.grip!==fresh.grip)return 'Retest grip differs from the test grip.'
- if(t.weighted&&+fresh.kg!==+base.kg)return 'Retest load differs from the prescribed load.'
+ if(t.weighted&&+fresh.kg!==+base.kg){
+  const suggested=s&&isWeightedPull({n:t.name})&&pullRetestKg(s,w,base)
+  if(!suggested||+fresh.kg!==suggested)return 'Retest load differs from the prescribed load.'
+ }
  // A deliberately selected deeper wall or heavier Box trial has its own target.
  const trial=fresh.change&&(t.name==='Wall HSPU partials'||boxDay(t))
  if(!trial&&(fresh.depth!==base.depth||fresh.wallDeficit!==base.wallDeficit))return 'Retest depth differs from the prescribed depth.'
@@ -2743,7 +2822,7 @@ function measuredSetsIssue(a,strict,mode='progress'){
 function actualOrder(r,q){
  return (trainingDayNumber(r.a)??-Infinity)-(trainingDayNumber(q.a)??-Infinity)||r.n-q.n||r.tr.localeCompare(q.tr,'en',{numeric:true})
 }
-function evidenceIssue(s,t,a,n,includeRecovery=true){
+function evidenceIssue(s,t,a,n,includeRecovery=true,{ignoreReps=false}={}){
  const x=a?.snapshot
  if(!a||!x||!x.s)return 'Missing original dose'
  if(trainingDayNumber(a)==null)return 'Check the workout date'
@@ -2751,13 +2830,13 @@ function evidenceIssue(s,t,a,n,includeRecovery=true){
  if(a.form!=='yes'||a.slow!=='no'||a.speed==='Slower')return 'Check form and speed'
  const easier=easierSetIssue(a)
  if(easier)return easier
- if(a.complete!=='yes'&&stepUpOutcome(a)!=='Progress'||stepUpOutcome(a)==='Hold')return 'Prescribed sets incomplete'
+ if(!ignoreReps&&(a.complete!=='yes'&&stepUpOutcome(a)!=='Progress'||stepUpOutcome(a)==='Hold'))return 'Prescribed sets incomplete'
  if(includeRecovery&&(!a.joints||a.joints!=='ok'||+a.discomfort||highSymptoms(a)))return 'Recovery unconfirmed'
  if(includeRecovery&&s.evidenceVersion===2&&!recoveryConfirmed(a))return 'Confirm recovery on a later date'
  if(includeRecovery&&a.morning&&(!a.morning.date||a.morning.date<=a.workoutDate))return 'Confirm recovery on a later date'
  if(!a.actual?.trim())return 'Enter the actual work'
  const target=x.originalTarget||x,minimum=parseInt(target.r),reps=String(a.actual).trim().split(/[, ]+/).map(Number)
- if(!(minimum>0)||reps.length<target.s||!reps.slice(0,target.s).every(v=>Number.isInteger(v)&&v>=minimum))return 'Full prescription not verified'
+ if(!ignoreReps&&(!(minimum>0)||reps.length<target.s||!reps.slice(0,target.s).every(v=>Number.isInteger(v)&&v>=minimum)))return 'Full prescription not verified'
  if(t&&(x.testKey!==t.key||x.n.replace(/^Easy /,'Weighted ')!==t.name.replace(/^Easy /,'Weighted ')))return 'Different movement or variation'
  const setup=measuredSetsIssue(a,s.evidenceVersion===2)
  if(setup)return setup
@@ -2791,8 +2870,11 @@ function proofFor(s,t,work){
   return z.length<2||z.at(-1).day-z[0].day<7||new Set(z.map(r=>r.n)).size<2
  })
  let recent,changed
+ // A miss at extra weight earns no credit, but it does not invalidate two
+ // earlier qualifying weeks. All other eligibility checks still apply.
+ const neutral=r=>r.v==='Hold'&&weightedMiss(r.a)==='heavier'&&!evidenceIssue(s,t,r.a,r.n,true,{ignoreReps:true})
  for(const tr of t.tracks){
-  const group=unique.filter(r=>r.tr===tr),last=group.at(-1)
+  const group=unique.filter(r=>r.tr===tr&&!neutral(r)),last=group.at(-1)
   // A planned lower bound is successful but adds no evidence for the
   // optional set. Two preceding full weeks must still earn the increase.
   const lower=last?.v==='Progress'&&rangeMet(last.a.snapshot,last.a)&&!measuredSetsIssue(last.a,s.evidenceVersion===2)

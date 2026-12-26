@@ -237,7 +237,7 @@ const workoutUI=(()=>{
   const selected=row.rir??(j===0?f.first:rows.length===j+1?f.last:'')
   const title=(row.done?'Logged':'Current')+' · '+esc(x.n)+' · Set '+(j+1+(c.splitDone||0))
   const low=specified(selected)&&parseInt(selected)<+x.rir
-  const tip=low?'Below target. Rest fully and ease back if the next set feels too hard.':
+  const tip=low?lowReserveLabel(row.reps,c.target)+'. Rest fully and ease back if the next set feels too hard.':
    'First set checks load. The last checks fatigue. Zero means no clean reps left.'
   return '<section class="rateGroup'+(row.done?' ratedSet':'')+'" data-card="'+i+'" data-row="'+j+'">'+
     '<small>'+title+'</small><div class="rateLabel"><b>How many reps were left?</b><small>Optional</small></div>'+

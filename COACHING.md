@@ -39,7 +39,7 @@ After three matched, uninterrupted visits, Train can show the range of your actu
 
 The warm-up before the first pull-up, chin-up or HSPU set is a suggestion only. It adds no logged sets, timers or training evidence.
 
-If you miss reps on a weighted pull-up, chin-up, dip or Box HSPU, rest fully. Each missing rep lowers the suggested weight by about 3% of the combined weight of your body and the added load. The app rounds to your equipment increment. With 90 kg bodyweight, +25 kg added and 2.5 kg increments, missing one rep gives an offer of +22.5 kg. If you finish the reps with less reserve than planned, you get a rest reminder only. The lowest offer is bodyweight, including when a fixed vest cannot be reduced.
+If you miss reps on a weighted pull-up, chin-up, dip or Box HSPU, rest fully. Each missing rep lowers the suggested weight by about 3% of the combined weight of your body and the added load. The app rounds to your equipment increment. With 90 kg bodyweight, +25 kg added and 2.5 kg increments, missing one rep gives an offer of +22.5 kg. If you finish the reps with less reserve than planned, **Harder than planned** reminds you to rest. The lowest offer is bodyweight, including when a fixed vest cannot be reduced.
 
 Accepting updates the remaining unedited weights for that exercise only. You can undo it before the next set. Completed sets, the other lift in a superset and the original goal stay unchanged.
 
@@ -47,7 +47,7 @@ Accepting updates the remaining unedited weights for that exercise only. You can
 
 Completing every work set at the prescribed difficulty or harder earns the usual progression after recovery. For example, +25 kg and +27.5 kg can share a session prescribed at +25 kg. A lower raised head target or a larger deficit also counts. The next step starts from the prescription. A harder set cannot offset a lighter one. Test comparisons and model calibration still use matching measurements.
 
-If you miss a rep at the prescribed weight, accepting a lower weight for later sets preserves the miss. One small miss earns **Repeat** after recovery and a second consecutive miss earns **Reduce**. Otherwise, a counted set with less weight, easier depth or extra assistance earns **Hold**. Joint symptoms, form breaks and explicit failure reports still take priority. Extra sets after the prescribed work do not change the grade.
+If you miss a rep at the prescribed weight, accepting a lower weight for later sets preserves the miss. One small miss earns **Repeat** after recovery and a second consecutive miss earns **Reduce**. For ordinary rep misses the next reduced session keeps fewer sets and aims to take 7.5% off combined bodyweight and added load, rounded to the equipment increment. With 90 kg bodyweight, +25 kg planned and a 2.5 kg increment, that gives +17.5 kg. A single miss at extra weight earns **Hold** when the other prescribed sets are complete. Otherwise, a counted set with less weight, easier depth or extra assistance earns **Hold**. Joint symptoms, form breaks and explicit failure reports still take priority. Extra sets after the prescribed work do not change the grade.
 
 Enter your actual reps or clean seconds. Work logged as prescribed counts automatically, including previously saved Quick log sessions. Flag changes to setup, assistance, rest or technique. For pull-ups and dips, an empty range means full range and blank assistance means no assistance, including in older plans. Hand and foot marks, load implement and support notes are optional. A difference between two recorded values prevents a match. Load, signed depth, grip and the later recovery check still matter. An increase based on training logs needs comparable, recovered loading weeks on distinct dates at least seven days apart in each required role. Same-day records remain in history. A backfilled log uses its workout date. The latest unmatched session can hold an increase even after earlier clean work. A lower planned set count can meet its target without giving credit for the optional set.
 
@@ -62,7 +62,9 @@ Enter your actual reps or clean seconds. Work logged as prescribed counts automa
 
 Compare a fresh test with the benchmark used for programming at the same bodyweight. A blank test RIR is unknown. Every comparable gain or equal result replaces the benchmark. Keep the actual measurement in test history even when the previous benchmark still determines the dose.
 
-The first lower result retains the programming benchmark. A drop of up to one rep at the same load or 3% of estimated total strength can still advance. A second lower result against that benchmark confirms a decline, as does a larger drop with missed reps or slowing. Use the confirmed measurement for programming. Only remove an additional set when training also shows missed reps or slowing. Weighted retests can record four clean reps if the athlete falls short of the five-to-eight target. A new cycle starts from its recorded baseline.
+The first lower result retains the programming benchmark. A drop of up to one rep at the same load or 3% of estimated total strength can still advance. A second lower result against that benchmark confirms a decline, as does a larger drop with missed reps or slowing. Use the confirmed measurement for programming. Only remove an additional set when training also shows missed reps or slowing. A new cycle starts from its recorded baseline.
+
+Aim for 5–8 clean reps on weighted pull-up and chin-up tests. Record every clean rep. Four still counts for review. With 1–3 reps, keep the previous benchmark and try a lighter test next time. With 9 or more, Progress shows the full count and the plan uses 8. The next test suggests an extra 2.5 kg if the station allows it. A failed attempt with no clean reps should be skipped.
 
 Performance-driven conditioning requires unresolved main-lift flags across multiple loading weeks. **Keep current test** can override this recommendation. Discomfort, form breaks and protected returns retain their safety rules, including accessory symptoms and single-week events.
 
@@ -130,6 +132,7 @@ node tests/block-review.cjs
 node tests/step-up.mjs
 node tests/effort.mjs
 node tests/quick-log.mjs
+node tests/weighted-retests.mjs
 node tests/ui-progress.cjs
 node tests/ui-mobile.cjs
 node scripts/test-pulling.mjs

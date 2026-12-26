@@ -131,7 +131,7 @@ function comparableTest(state, start, key, test, rules) {
   const movement = rules.movements(state, start).find(t => t.key === key)
   if (!movement) return false
   const base = state.reviews?.[start]?.[key]?.doseTest || rules.bench(state, start, movement)
-  return !rules.retestIssue(movement, base, test)
+  return !rules.retestIssue(movement, base, test, state, start + 3)
 }
 
 function benchmarkEvidence(state, start, row, rules, retests) {

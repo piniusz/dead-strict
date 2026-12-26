@@ -37,7 +37,7 @@ function trackItems(s,w,i){
   const t=b?.t,a=b?.a,box=x.n==='Box HSPU'
   const wall=t?.name==='Wall HSPU partials'
   const depth=wall||x.model?.kind==='depth'||a?.wallSlot
-  const val=b?(wall?Math.abs(a.depth??s.c.block):a.wallSlot?a.wallDeficit:box?boxVest(s.c,t,a):a.kg||0):Math.abs(x.model?.next??x.loadKg??loadOn(x))
+  const val=b?(wall?Math.abs(a.depth??s.c.block):a.wallSlot?a.wallDeficit:box?boxVest(s.c,t,a):b.testKg||a.kg||0):Math.abs(x.model?.next??x.loadKg??loadOn(x))
   const prior=(b||id===null)?null:Object.entries(s.logs).filter(([k,z])=>parseInt(k)<w&&k.slice(k.indexOf('-'))===id.slice(id.indexOf('-'))&&z.snapshot?.n===x.n).sort(([k],[m])=>parseInt(m)-parseInt(k))[0]
   const recentStep=x.slot&&lastIncrement(s,x)
   const last=prior?.[1],step=depth?1:box?s.c.vestStep||2.5:isWeightedPull(x)?s.c.increment||2.5:+recentStep||1
@@ -63,7 +63,7 @@ function trackItems(s,w,i){
   }
  }
  const tests=trackTests(s,d)
- tests.forEach((b,j)=>add({n:b.t.name,note:(b.separate?'Separate fresh day · ':'')+b.setup,s:1,r:b.a.max+(b.t.seconds?'s':''),rest:j<tests.length-1?9:5},b.id,b))
+ tests.forEach((b,j)=>add({n:b.t.name,note:(b.separate?'Separate fresh day · ':'')+b.setup,s:1,r:(b.weighted?Math.max(4,Math.min(8,b.a.max)):b.a.max)+(b.t.seconds?'s':''),rest:j<tests.length-1?9:5},b.id,b))
  d.list.forEach((x,j)=>{if(trackOpen(s,w,i,x,j))add(x,w+'-'+i+'-'+j)})
  d.practice.forEach(x=>add(x,null))
  if(typeof studio!=='undefined')studio.order(cards,c=>c.x,s.c,c=>c.b)
@@ -133,7 +133,7 @@ function trackBenchmark(s,c,date,w){
  if(f.form)r.form='no'
  if(f.slow)r.slow='yes'
  if(setup){r.setupValues={...setup};r.setupVerified=!!f.confirmed&&!measuredIssue(t.name,setup);if(specified(setup.bw))r.bw=+setup.bw}
- if(reps<(b.weighted?4:t.seconds?4:2)||reps>(b.weighted?8:t.seconds?600:100))throw Error(t.name+' · Check the test range or uncheck this set and skip the test in Plan.')
+ if(reps<(b.weighted?1:t.seconds?4:2)||reps>(b.weighted?999:t.seconds?600:100))throw Error(t.name+' · Check the test range or uncheck this set and skip the test in Plan.')
  if(t.name==='Weighted dip'){
   if(!dipAllowed(s,w,value,r.bw))throw Error('Check the dip station and the combined load.')
   r.dipSetup=s.c.dipSetup
@@ -347,6 +347,9 @@ function relatedStop(d,c){
  const group=recoveryGroup(c.x.n)
  return !!group&&d.cards.some(o=>o.f.pain&&(!o.f.location||!specified(o.f.painScore)||o.f.unusual||+o.f.painScore>=5)&&recoveryGroup(o.x.n)===group)
 }
+function lowReserveLabel(reps,target){
+ return reps<target?'Below target':'Harder than planned'
+}
 // A suggestion changes only untouched draft fields. The original targets
 // remain in c.val and the prescription snapshot for grading and review.
 function remainingLoad(s,d,c){
@@ -388,7 +391,7 @@ function trackCard(c,i){
   const held=!r.done&&!busy&&(blocked||f.pain)
   const label=held?'Held':busy?'Stop & log':r.done?'✓':c.timed?'Start':'✓'
   const val=wall?'<b>'+Math.abs(f.deeper?c.next:c.val)+' cm</b>':trackStepper(c,r,'value',c.unit,true)
-  return '<div class="trow'+(r.done?' checked':'')+'" data-row="'+j+'"><span>'+(j+1+(c.splitDone||0))+'</span><span>'+esc(b?(b.weighted?'4–8':'Test'):x.r)+'</span>'+trackStepper(c,r,'reps',c.timed?'seconds':'reps',true)+val+trackBtn('done',label,r.done,held?'Paused for recovery':busy?'Stop & log':(r.done?'Undo':c.timed?'Start':'Complete')+' set '+(j+1),held)+'</div>'+(prior[j]?'<small class="lastSet">'+esc(prior[j])+'</small>':'')+(typeof measureUI!=='undefined'&&detail||typeof measureUI!=='undefined'&&b?measureUI.editButton(c,r,j):'')
+  return '<div class="trow'+(r.done?' checked':'')+'" data-row="'+j+'"><span>'+(j+1+(c.splitDone||0))+'</span><span>'+esc(b?'Test':x.r)+'</span>'+trackStepper(c,r,'reps',c.timed?'seconds':'reps',true)+val+trackBtn('done',label,r.done,held?'Paused for recovery':busy?'Stop & log':(r.done?'Undo':c.timed?'Start':'Complete')+' set '+(j+1),held)+'</div>'+(prior[j]?'<small class="lastSet">'+esc(prior[j])+'</small>':'')+(typeof measureUI!=='undefined'&&detail||typeof measureUI!=='undefined'&&b?measureUI.editButton(c,r,j):'')
  }).join('')
  let feedback=''
  if(b){
@@ -402,7 +405,7 @@ function trackCard(c,i){
   const single=x.model&&completed===1&&(rows.length===1||f.early||rows.at(-1).done)
   if(single||rows[0].done&&x.model){
    feedback+=chips('first',single?'One set · first & last RIR':'First-set RIR',rir)
-   if(f.first&&+f.first<+x.rir)feedback+='<p class="twarn">Reserve below target — ease back on next set.</p>'
+   if(f.first&&+f.first<+x.rir)feedback+='<p class="twarn">'+lowReserveLabel(rows.find(r=>r.done).reps,c.target)+'. Ease back on the next set.</p>'
   }
   if(completed&&detail){
    const atMinimum=x.minSets&&completed===x.minSets
@@ -822,6 +825,10 @@ function setReserve(c,j,value){
 function canLogRow(d,i,j,together=false){
  const c=d.cards[i],r=c?.rows[j]
  if(!r||r.done)return false
+ if(c.b?.weighted&&(!Number.isInteger(r.reps)||r.reps<1||r.reps>999)){
+  alert('Enter the clean reps completed, or skip this test in Plan if you did not complete a rep.')
+  return false
+ }
  if(c.f.pain){alert('Stop this exercise and save the joint report.');return false}
  if(relatedStop(d,c)){alert('Stop related work. Save the session and review Recovery.');return false}
  const warning=state.evidenceVersion===2&&equipmentIssue(state,c.x.n,d.w,r)
@@ -1038,6 +1045,7 @@ function verdictLabel(a,s,id){
  const easier=v==='Hold'&&easierSetIssue(a)
  if(easier)return 'Hold · '+easier
  if(stepUpOutcome(a)&&v==='Progress')return 'Progress · Original target met'
+ if(v==='Hold'&&!a.snapshot?.originalTarget&&weightedMiss(a)==='heavier')return 'Hold · Miss at extra weight · keep the planned target'
  if(stepUpOutcome(a)&&v==='Hold')return 'Hold · Optional attempt excluded from review'
  const reason={
   Progress:'Target met with steady form and recovery',

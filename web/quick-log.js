@@ -105,11 +105,11 @@ const quickLog=(()=>{
    body=goal+cue+'<div class="quickFields'+(c.b||c.timed?' single':'')+'" data-row="'+j+'">'+fields+'</div>'
   }
   const last=latest(c)
-  const effortLeft=rows.findLast(z=>z.done)?.rir
-  const low=specified(effortLeft)&&parseInt(effortLeft)<+x.rir
+  const recent=rows.findLast(z=>z.done)
+  const low=specified(recent?.rir)&&parseInt(recent.rir)<+x.rir
   const lab=labCardAction(c,true),advice=closed?'':workoutUI.guidance(d,i)
   return '<section class="quickCard'+(closed?' finished':'')+'" data-card="'+i+'"><div class="quickHead">'+headline+lab+'</div>'+body+
-   (advice||(low&&!closed?'<p class="twarn">Below target. Rest fully and ease back if needed.</p>':''))+
+   (advice||(low&&!closed?'<p class="twarn">'+lowReserveLabel(recent.reps,c.target)+'. Rest fully and ease back if needed.</p>':''))+
    last+
    (x.minSets&&done===x.minSets&&!stop?'<div class="rangeFinish">'+trackBtn('jumpSet:'+i+':'+Math.max(0,j),'Review lower target')+'</div>':'')+'</section>'
  }

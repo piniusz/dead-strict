@@ -65,7 +65,7 @@ function milestone(s,t,w){
  }
  if(boxDay(t))return 'Complete the top of the range for at least three sets twice with steady speed and normal recovery. Check Box loads before a heavier test.'
  if(t.name==='Box HSPU')return 'After two recovered sessions of at least three sets at the top of the current block range, review a small secure vest increase if available. Keep wall depth fixed.'
- if(isWeightedPull({n:t.name}))return 'Aim for +'+ +(bodyAt(s,w)*s.c.target/100).toFixed(2)+' kg for a strict single. Record a clean 5–8 rep set at a known load. Keep the same grip and equipment. Once eight are smooth with normal recovery, test a small increase of 1–2 kg if available. Never infer a fixed-bar max from rings.'
+ if(isWeightedPull({n:t.name}))return 'Aim for +'+ +(bodyAt(s,w)*s.c.target/100).toFixed(2)+' kg for a strict single. Record a clean 5–8 rep set at a known load. Keep the same grip and equipment. After nine or more clean reps, the next test adds 2.5 kg if the station allows it. Never infer a fixed-bar max from rings.'
  if(t.seconds)return 'For a harder leverage trial, first repeat a clean 10-second hold with the same setup on two recovered days. Test one small change in support or position. If you cannot hold four clean seconds, return to the previous variation.'
  return 'If every set is crisp for two recovered exposures, change one variable at a time. Use Training details and a new baseline when the exercise or assistance changes.'
 }
@@ -76,11 +76,12 @@ function explain(id){
  if(boxDay(t)){const p=boxDose(state,t,w,a,x.stage);math=p.basis+'. Leave two reps in reserve. Build sets before raising reps. '+boxMath(p)}
  if(isWeightedPull(x)&&a.kg){
  const b=x.stage>=3?0:x.stage,p=weightedWave(state.c,a,i,b,w,bodyAt(state,w))
- math='Estimated total max · ('+(a.bw||state.c.kg)+' + '+a.kg+') × (1 + '+a.max+'/30) ≈ '+estimated(a,state.c.kg).toFixed(1)+' kg. '+(recovery(w)||x.stage>=3||x.light?'No added weight for this session.':p.role+' day · '+p.pct+'% of that estimate minus '+bodyAt(state,w)+' kg bodyweight, rounded to '+(state.c.increment||2.5)+' kg increments. '+p.load+'. Use a lower load if needed.')
+ math=(a.max>8?'Recorded '+a.max+' reps. Training uses 8.<br>':'')+'Estimated total max · ('+(a.bw||state.c.kg)+' + '+a.kg+') × (1 + '+pullForPlan(a).max+'/30) ≈ '+estimated(pullForPlan(a),state.c.kg).toFixed(1)+' kg. '+(recovery(w)||x.stage>=3||x.light?'No added weight for this session.':p.role+' day · '+p.pct+'% of that estimate minus '+bodyAt(state,w)+' kg bodyweight, rounded to '+(state.c.increment||2.5)+' kg increments. '+p.load+'. Use a lower load if needed.')
  }
  if(x.model)math=(x.model.applied&&!boxDay(t)?'':math+'<br>')+esc(x.model.summary)+'<br>Estimated first-set capacity at the prescribed difficulty · '+x.model.predicted+' reps. See Training review → Performance model.'
  if(x.modification==='peak'||state.reviews?.[blockStart(w)]?.[t.key]?.performanceCut)math=esc(x.basis)+' · '+esc(x.note)
  if(x.stage>=3)math=esc(x.basis)+(x.stage===5?'. One set below the base prescription. Log clean sessions to unlock the next step.':'. Use assistance as needed. Keep the prescribed reserve throughout.')
+ if(x.modification==='reduced'&&loadOn(x)>0)math=esc(x.basis)+' · '+esc(x.note)+'. The target reduces combined bodyweight and added load by 7.5%, rounded to your equipment increment.'
  const prev=historyFor(state,t,Math.max(1,w-4),w).filter(r=>r.tr===x.track&&!recovery(r.n)&&!r.a.easy&&!r.a.resumed&&r.a.snapshot?.n===x.n&&(!x.grip||r.a.snapshot?.grip===x.grip)).at(-1)
  const prior=prev?'W'+prev.n+' · '+(prev.a.actual||'Reps unrecorded')+' · '+prev.v+' · '+prev.a.snapshot.note:'No recent training log for this slot. Use the measured baseline.'
  const why=x.adjustment?'Original target · '+x.adjustment.base+(x.adjustment.kg?' at +'+x.adjustment.kg+' kg':'')+'. '+x.adjustment.reason:x.returning?'Protected return. Record the morning response before your next assisted day.':x.missingWeek?'W'+x.missingWeek+' is still open. Record it or mark the day Rest.':x.light||recovery(w)||x.modification==='peak'?x.basis:x.status||x.reason||themes[phase(w)][2]
@@ -103,7 +104,7 @@ function setupLabel(t,a){
 }
 function resultLabel(t,a){
  if(!a||a.skip)return 'Skipped'
- return (a.wallSlot?'Wall · '+a.wallDeficit+' cm · ':boxDay(t)||t.wallSlot?'Box · ':'')+(a.kg?'+'+a.kg+' kg × ':'')+a.max+(t.seconds?'s':' reps')+(a.depth!=null?' · '+signedWall(a.depth)+(a.full?' · Full ROM':''):'')+(a.vest!=null?' · '+a.vest+' kg vest':'')
+ return (a.wallSlot?'Wall · '+a.wallDeficit+' cm · ':boxDay(t)||t.wallSlot?'Box · ':'')+(a.kg?'+'+a.kg+' kg × ':'')+a.max+(t.seconds?'s':a.max===1?' rep':' reps')+(a.depth!=null?' · '+signedWall(a.depth)+(a.full?' · Full ROM':''):'')+(a.vest!=null?' · '+a.vest+' kg vest':'')
 }
 function guide(){
  show('Training guide',`<div class="reading"><h3>Start with the exact skill</h3>
@@ -213,8 +214,8 @@ function reviewBlock(start){
  (vest!=null?boxField(s,t,end,a,v,e.eligible&&!locked,true):'')+
  (change?'<label class="field"><input type="checkbox" name="change">Use '+wallGuide(s,nextDepth)+' after a successful test</label>':'')+
  (depth!=null?romField(v,a):'')+
- '<div class="testfields"><label>Clean '+(t.seconds?'seconds':'reps')+(pull?' (4–8)':'')+'<input type="number" name="max" min="'+(pull?4:t.seconds?4:2)+'" max="'+(pull?8:t.seconds?600:100)+'" step="1" value="'+esc(v.max||'')+'" required></label>'+
- gripField(t,v.grip||a?.grip)+(t.weighted?'<label>Added kg<input name="kg" type="number" min=".25" max="200" step=".25" value="'+esc(v.kg||a?.kg||'')+'" required></label>':'')+
+ '<div class="testfields"><label>Clean '+(t.seconds?'seconds':'reps')+(pull?' (actual)':'')+'<input type="number" name="max" min="'+(pull?1:t.seconds?4:2)+'" max="'+(pull?999:t.seconds?600:100)+'" step="1" value="'+esc(v.max||'')+'" required></label>'+
+ gripField(t,v.grip||a?.grip)+(t.weighted?'<label>Added kg<input name="kg" type="number" min=".25" max="200" step=".25" value="'+esc(v.kg||(pull&&a?.kg?pullRetestKg(s,end,a):a?.kg)||'')+'" required></label>':'')+
  '<label>Date<input type="date" name="date" required min="'+(a?.date||'2000-01-01')+'" max="'+today+'" value="'+esc(v.date||today)+'"></label></div>'+
  (typeof measureUI!=='undefined'?measureUI.testFields(s,t,end,a,v):'')+
  testReserveField(s,t,a,v)+'<label class="field"><input type="checkbox" name="confirmed" required>Clean technique and normal recovery the next morning</label></div>'+

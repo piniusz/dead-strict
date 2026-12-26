@@ -42,14 +42,16 @@ const before=structuredClone(s)
 const grips=new Map()
 api.liftSeries(s,pull,api.trainingPoints(s),grips)
 assert.deepEqual([...grips.keys()],[grip,'Neutral handles'])
-assert.deepEqual(grips.get(grip).map(r=>[r.test,r.total.toFixed(1)]),[[true,'132.0'],[true,'134.4'],[false,'127.2']])
+assert.deepEqual(grips.get(grip).map(r=>[r.test,r.total.toFixed(1)]),[[true,'132.0'],[true,'134.4'],[true,'143.0'],[false,'127.2']])
 const html=api.strengthPanel(s)
 assert.equal(html.match(/class="pullTrend"/g).length,2)
 const trend=html.split('<section class="pullTrend">')[1].split('</section>')[0]
-assert.match(trend,/W4 best.*134\.4 kg.*\+44\.9 kg added at 89\.5 kg bodyweight/)
-assert.equal(trend.match(/<rect /g).length,2)
-assert.equal(trend.match(/<polyline points="([^"]+)"/)[1].split(' ').length,2)
-assert.match(trend,/Results · 3/)
+assert.match(trend,/W13 best.*143\.0 kg.*\+53\.0 kg added at 90 kg bodyweight/)
+assert.match(trend,/W13 · 2027-03-25 · Test.*\+20 kg × 9 reps/)
+assert.match(trend,/W4 · 2027-01-25 · Test.*89\.5 kg BW.*134\.4 kg.*\+44\.9 kg added/)
+assert.equal(trend.match(/<rect /g).length,3)
+assert.equal(trend.match(/<polyline points="([^"]+)"/)[1].split(' ').length,3)
+assert.match(trend,/Results · 4/)
 // A lower test is still visible. The latest week's best beats its later, lighter set,
 // even though both are below the previous week's best.
 const weekly=api.pullTrend(grip,[

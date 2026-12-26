@@ -13,6 +13,7 @@ function sessionWeek(s,w,forecast=false){
  const primary=/Wall HSPU|Full-ROM wall/.test(t.name)
  const pull=/pull-up|chin-up|front lever|ring row/i.test(t.name)
  const weighted=isWeightedPull({n:t.name})
+ const testKg=weighted?pullRetestKg(s,w,a):a.kg
  const deep=t.wallSlot==='strength'||t.name==='Box HSPU'&&t.setup.includes('cm deficit · ')
  const positions=t.tracks.map(tr=>+tr.split('-')[0])
  let day=last
@@ -32,13 +33,13 @@ function sessionWeek(s,w,forecast=false){
  const d=days[day],ready=s.readiness?.[w+'-'+day]
  const peak=weighted&&s.peaks?.[w-3]?.key===t.key
  if(peak)continue
- const reason=!record&&t.name==='Weighted dip'&&!dipAllowed(s,w,a.kg)?'Review dip supports and combined limit':!record&&returnStatus(s,recoveryGroup(t.name)).mode?'Paused · Review Recovery':weighted&&safeGrip(a.grip)==='Grip unconfirmed'?'Check grip in Goal settings':weighted&&!pullAllowed(s,w,a.kg)?'Review station rating':boxDay(t)&&!vestAllowed(s,boxVest(c,t,a))?'Review vest limit':wallLimitConflict(s,t,a)?'Review wall deficit limit':e.pause?'Paused after symptoms':e.pending?'Morning check pending':e.failed&&!formRetestAllowed(s,t,w+1,e)||e.slow?'Recovery or form needs attention':ready&&ready!=='normal'?'Recovery day':''
+ const reason=!record&&t.name==='Weighted dip'&&!dipAllowed(s,w,a.kg)?'Review dip supports and combined limit':!record&&returnStatus(s,recoveryGroup(t.name)).mode?'Paused · Review Recovery':weighted&&safeGrip(a.grip)==='Grip unconfirmed'?'Check grip in Goal settings':weighted&&!pullAllowed(s,w,testKg)?'Review station rating':boxDay(t)&&!vestAllowed(s,boxVest(c,t,a))?'Review vest limit':wallLimitConflict(s,t,a)?'Review wall deficit limit':e.pause?'Paused after symptoms':e.pending?'Morning check pending':e.failed&&!formRetestAllowed(s,t,w+1,e)||e.slow?'Recovery or form needs attention':ready&&ready!=='normal'?'Recovery day':''
  let setup=t.setup
  if(primary&&t.name==='Wall HSPU partials')setup=wallGuide(s,a.depth??c.block)
  if(t.name==='Box HSPU')setup=boxDescription(s,t,a)
- if(t.weighted)setup='+'+a.kg+' kg added · '+(weighted?safeGrip(a.grip):t.setup+' · '+(a.dipSetup||s.c.dipSetup||'Check dip equipment'))
+ if(t.weighted)setup='+'+testKg+' kg added · '+(weighted?safeGrip(a.grip):t.setup+' · '+(a.dipSetup||s.c.dipSetup||'Check dip equipment'))
  const target=t.seconds?'1 clean hold':weighted?'1 × 5–8 clean reps':'1 clean max set'
- const b={id,index,t,a,day,setup,target,record,weighted,primary,reason,eligible:e.eligible,deep}
+ const b={id,index,t,a,day,setup,target,record,weighted,testKg,primary,reason,eligible:e.eligible,deep}
  d.benchmarks.push(b)
  if(reason||record?.skip)continue
  slots[day]++
