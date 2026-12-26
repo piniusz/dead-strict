@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const code=['engine','navigation'].map(name=>fs.readFileSync('web/'+name+'.js','utf8')).join('\n')
-const api=new Function('window',code+'\nconst esc=String;return {defaults,movements,liftSeries,strengthPanel,trainingPoints,boxDay,pullTrend}')({})
+const api=new Function('window',code+'\nconst esc=String;return {defaults,movements,liftSeries,goalHeadline,strengthPanel,trainingPoints,boxDay,pullTrend}')({})
 const s={c:{...api.defaults,kg:112,rehab:false,q:3},week:5,tests:{1:{},5:{}},logs:{},checks:{}}
 const lifts=api.movements(s,1)
 const pull=lifts.find(t=>t.name==='Weighted pull-up'),index=lifts.indexOf(pull)
@@ -15,6 +15,21 @@ const log={actual:'4,4,4',modelValue:'15',workoutDate:'2027-01-05',complete:'yes
  firstRir:'2',joints:'ok',form:'yes',slow:'no',snapshot:{n:pull.name,testKey:pull.key,grip,
  model:{kind:'pull',key:pull.name+' '+grip,bw:91,predicted:6,next:15,rate:2.5}}}
 s.logs['1-0-1']=log
+{
+ const state={...s,week:2,tests:{1:s.tests[1]},logs:{...s.logs},benchmarks:{}}
+ const headline=()=>api.goalHeadline(state,[pull],api.trainingPoints(state))
+ assert.match(headline(),/Awaiting comparable results/)
+ const next=state.logs['2-0-1']={...log,workoutDate:'2027-01-13'}
+ assert.match(headline(),/No change in training this block/)
+ assert.doesNotMatch(headline(),/0 reps/)
+ next.firstRir='3'
+ assert.match(headline(),/\+1 rep in training this block/)
+ next.firstRir='0'
+ assert.match(headline(),/-2 reps in training this block/)
+ state.logs={}
+ state.benchmarks['2-'+index]={...first,date:'2027-01-13',confirmed:true}
+ assert.match(headline(),/No change in tests this block/)
+}
 s.logs['2-0-1']={...log,workoutDate:'2027-01-13',snapshot:{...log.snapshot,grip:'Neutral handles'}}
 for(const [i,bad] of [{joints:''},{joints:'worse'},{standardSet:''},{firstRir:''},{form:'no'},{discomfort:1},
  {snapshot:{...log.snapshot,model:{...log.snapshot.model,bw:undefined}}}].entries()){

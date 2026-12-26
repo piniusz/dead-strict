@@ -238,7 +238,11 @@ function goalHeadline(s,lifts,points){
  const wall=t.name==='Wall HSPU partials'
  const depth=wall&&rows.at(-1)?.depth
  const distance=depth>0?' · '+depth+' cm to floor':''
- const change=delta==null?'Awaiting comparable results':(delta>0?'+':'')+delta+(t.seconds?' sec':Math.abs(delta)===1?' rep':' reps')+(block[0].source==='Test'?' in tests':' in training')+' this block'
+ let change='Awaiting comparable results'
+ if(delta!=null){
+  const difference=delta===0?'No change':(delta>0?'+':'')+delta+(t.seconds?' sec':Math.abs(delta)===1?' rep':' reps')
+  change=difference+(block[0].source==='Test'?' in tests':' in training')+' this block'
+ }
  return '<section class="goalLead"><b>'+esc(wall?'Wall HSPU':t.name)+' · '+esc(setup)+'</b><div>'+change+distance+'</div></section>'
 }
 function strengthPanel(s){
