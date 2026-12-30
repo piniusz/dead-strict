@@ -262,7 +262,7 @@ function closingLoadPreview(s,items,cards,result){
   if(!t.weighted||!reason||['Pause','Skip'].includes(result.reviews[t.key].action))return
   let dropped=false
   const rows=slots.filter(x=>x.key===t.key).sort((a,b)=>a.adaptiveRole.localeCompare(b.adaptiveRole)).map(x=>{
-   const previous=adaptiveHistory(s,17,x,t).findLast(row=>row.good)
+   const previous=adaptiveHistory(s,17,x,t).work.findLast(row=>row.good)
    const from=previous&&plannedLoad(previous.a.snapshot)
    const first=opening.find(y=>y.track===x.track&&y.n===x.n)
    const to=first?.s?first.loadKg:null

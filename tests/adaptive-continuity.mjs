@@ -15,12 +15,22 @@ const budgets=[[4,4,4,2],[5,5,6,3],[6,6,8,4],[7,7,10,5]]
 const slots=['biceps','triceps','delts','rearDelts']
 const total=xs=>slots.map(k=>xs.reduce((n,x)=>n+(x.slot===k?x.s:0),0))
 const restored=s=>JSON.parse(JSON.stringify(s))
+// Report discomfort on a completed visit without stopping, then confirm
+// the morning check and reopen the saved workout.
+function reportedVisit(s,w,i,offset=0,j=0){
+ const date=dates(w+offset,i),x=api.plan(s,w)[i].list[j],id=x.id||x.auxId
+ const logged=logday(s,w,i,null,{date,edit:clean,check:false})
+ const a=logged.logs[id]
+ assert(a,'Expected a saved visit for '+x.n)
+ logged.logs[id]=api.feedbackRecord(x,{...a,location:'Elbow',discomfort:'2'},a)
+ return restored(api.morningResult(logged,date))
+}
 const targets=s=>{
  const [wall,volume,,heavy]=list(s,1).filter(x=>x.key)
  return [-wall.model.next,wall.r,heavy.loadKg,volume.loadKg]
 }
 const beforeFinalWork=[]
-let beforeDecline,beforeRollover
+let afterDepthTrial,beforeDecline,beforeRollover
 for(const vestLimit of [15,0]){
  let s=fixture({...config,vestLimit},()=>({date:dates(-32,0)})),cutoff='',beforeTrial
  for(let cycle=1;cycle<=3;cycle++){
@@ -71,6 +81,7 @@ for(const vestLimit of [15,0]){
     }
    }
    if(w===12&&cycle===1)beforeTrial=structuredClone(s)
+   if(vestLimit&&w===9&&cycle===1)afterDepthTrial=restored(s)
    if(vestLimit&&w===14&&cycle<=2)beforeFinalWork.push(restored(s))
    assert(dates(w+offset,0)>cutoff)
    cutoff=dates(w+offset,2)
@@ -121,6 +132,25 @@ for(const vestLimit of [15,0]){
  }
 }
 console.log('Two consecutive 48-week replays with and without a vest passed. References, recovery, caps, saved history and failed box trials checked.')
+
+// W7 was the first successful visit at 11 cm. W8 tested the reference.
+// A light day immediately afterwards must not count as a failed trial.
+{
+ const established=logweek(beforeDecline,10,clean,-32)
+ for(const [w,s,depth,reps] of [
+  [9,{...afterDepthTrial,readiness:{'9-0':'light'}},12,[2,2,2]],
+  [11,{...established,readiness:{'11-0':'light'}},12,[3,3,2]],
+  [11,{...established,interventions:[{kind:'easy',from:11,until:11,after:102}]},11,[3,3,2]],
+  [11,established,11,[3,3,3]]
+ ]){
+  const logged=reportedVisit(s,w,0,-32)
+  assert.equal(-list(logged,w)[0].model.next,depth)
+  const wall=list(logged,w+1)[0]
+  assert.equal(wall.status,'Repeat')
+  assert.equal(-wall.model.next,11,'Keep the working height after a report in W'+w)
+  assert.deepEqual(Array.from({length:wall.s},(_,j)=>api.targetAt(wall,j)),reps)
+ }
+}
 
 // The same one-rep wall result must save from the workout tracker too.
 {
@@ -218,6 +248,17 @@ console.log('Two consecutive 48-week replays with and without a vest passed. Ref
   assert.deepEqual([heavy.s,heavy.r,volume.s,volume.r],[3,3,3,6])
   assert.deepEqual(recovered.logs,opening.logs,'Restoring work cannot rewrite weeks 1–4')
   assert.deepEqual(loads(logweek(recovered,5,clean,offset+16),6),earned)
+  for(const [change,kg] of [
+   [{readiness:{'5-2':'light'}},22.5],
+   [{interventions:[{kind:'easy',from:5,until:5,after:42}]},22.5],
+   [{},35]
+  ]){
+   const reported=reportedVisit({...recovered,...change},5,2,offset+16)
+   assert.equal(reported.logs[heavy.id].snapshot.loadKg,kg)
+   const next=api.plan(reported,6)[2].list[0]
+   assert.deepEqual([next.status,next.loadKg,next.s,next.repsBySet??next.r],['Repeat',35,3,3],
+    'A reported first visit at +'+kg+' must preserve the confirmed return')
+  }
   assert.deepEqual(loads(again(5),5),earned,'Within one rep of the original six')
   assert.deepEqual(loads(again(8),5),earned,'A higher retest cannot earn additional weight')
   assert.deepEqual(loads(again(6,93),5),[32.5,22.5],'Account for mass gained since the proven work')
@@ -433,6 +474,41 @@ console.log('90 kg wall/chin athlete, one isolated hard miss in weeks 2, 5 or 9 
  assert.equal(api.plan(s,3)[0].list[0].r,2)
 }
 console.log('Wall, box and heavy chin keep their working standard after a manual light week')
+
+// Two early box eights earn a vest step or a pause in W3. Check both
+// immediately after that trial, plus the other Adaptive progression paths.
+for(const [options,names] of [
+ [{vestLimit:15},['Box HSPU','Lateral raise']],
+ [{vestLimit:0},['Box HSPU']],
+ [{p:1,pull:'pullup',q:2},['Pike push-up','Strict pull-up']],
+ [{push:'planche',pull:'lever',q:2},['Tuck planche','Advanced tuck front lever']],
+ [{push:'hand',p:3,pull:'one'},['Freestanding handstand','One-arm pull-up']],
+ [{push:'general',pull:'general'},['Ring row','Neutral-grip pulldown']]
+]){
+ let s=fixture({...config,...options})
+ for(let w=1;w<=4;w++)s=logweek(s,w,c=>{
+  clean(c)
+  if(w<=2&&c.x.adaptiveRole==='box')for(const row of c.rows)row.reps=8
+ })
+ s=review(s,5).next
+ const dose=x=>[x.s,x.repsBySet??x.r,x.loadKg,x.boxStep,x.skillAttempts,x.repAim]
+ for(const name of names){
+  const slots=list(s,3).filter(x=>x.n===name)
+  const prior=slots.find(x=>x.adaptiveRole==='primary')??slots[0]
+  const [,i,j]=(prior.id||prior.auxId).split('-').map(Number)
+  if(name==='Box HSPU')assert.deepEqual([prior.loadKg,prior.boxStep],options.vestLimit?[2.5,0]:[0,1])
+  for(const change of [
+   {readiness:{['5-'+i]:'light'}},
+   {interventions:[{kind:'easy',from:5,until:5,after:42}]}
+  ]){
+   const saved=reportedVisit({...s,...change},5,i,0,j)
+   const next=api.plan(saved,6)[i].list[j]
+   assert(['Repeat','Hold'].includes(next.status),name)
+   assert.deepEqual(dose(next),dose(prior),name+' after a reported light visit')
+  }
+ }
+}
+console.log('Reported light visits preserve box difficulty, working sets, skills and rep ranges')
 
 // A pair of actual eights can earn the next step before the suggested
 // rep ladder catches up. The last two regular visits can straddle rollover.

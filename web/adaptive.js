@@ -65,7 +65,7 @@ function adaptiveOffers(s,w,mode=adaptiveMode(s,w)){
   const group=recoveryGroup(x.n)
   const unsafe=returnStatus(s,group).mode||needsReentry(s,w,0,group)||
    [...declines].some(n=>recoveryGroup(n)===group)
-  const history=adaptiveHistory(s,w,x)
+  const {work:history}=adaptiveHistory(s,w,x)
   const ready=!unsafe&&!s.logs?.[x.auxId]&&adaptiveTrend(history)==='flat'&&
    history.at(-1).w>=w-2
   candidates.set(x.slot,ready&&candidates.get(x.slot)!==false)
@@ -287,25 +287,28 @@ function adaptiveLightVisit(snap){
  return snap.modification==='deload'||snap.modification==='recovery'
 }
 function adaptiveHistory(s,w,x,t){
- const out=[]
+ // Work sets the prescription. Feedback also includes safety reports on
+ // lighter visits. Never let their temporary targets replace working ones.
+ const work=[],feedback=[]
+ let afterLight=false
  const suffix='-'+(x.id||x.auxId).split('-').slice(1).join('-')
  for(let week=1;week<w;week++){
   if([4,8,15,16].includes(week))continue
   const id=week+suffix,a=s.logs?.[id],snap=a?.snapshot
   if(!adaptiveSlotMatches(x,snap))continue
-  // Both readiness and Insights can prescribe lighter work. Keep safety
-  // events, but a clean visit cannot replace the last working prescription.
-  if(adaptiveLightVisit(snap)&&a.form!=='no'&&!a.stopReason&&
-     !(+a.discomfort>0)&&a.joints!=='worse'&&!highSymptoms(a))continue
+  afterLight=adaptiveLightVisit(snap)
+  if(afterLight&&a.form!=='no'&&!a.stopReason&&!(+a.discomfort>0)&&a.joints!=='worse'&&!highSymptoms(a))continue
   const v=verdict(a,s,id)
   const issue=t?evidenceIssue(s,t,a,week):measuredSetsIssue(a,s.evidenceVersion===2)
   const earlierHard=snap.finalRir&&snap.s>1&&(parseInt(a.firstRir)<snap.rir||
    a.sets?.slice(0,-1).some(r=>specified(r.rir)&&parseInt(r.rir)<snap.rir))
   const good=!earlierHard&&v==='Progress'&&!issue&&!a.easy&&!a.resumed&&!snap.modified&&!snap.modification&&!a.shortRest&&
     (s.evidenceVersion!==2||recoveryConfirmed(a))&&(!specified(a.lastRir)||!!snap.finalRir||!(+snap.rir>+a.lastRir))
-  out.push({w:week,a,good,v,issue})
+  const row={w:week,a,good,v,issue}
+  feedback.push(row)
+  if(!afterLight)work.push(row)
  }
- return out
+ return {work,feedback,afterLight}
 }
 function adaptivePair(history,ceiling){
  const [a,b]=history.slice(-2)
@@ -442,7 +445,8 @@ function adaptiveRetestRecovered(s,t,carry,history){
  const delta=compareTest(reference,isWeightedPull({n:t.name})?pullForPlan(fresh):fresh,s.c)
  return delta!=null&&delta>=0
 }
-function adaptiveWeighted(s,w,t,base,x,history,preview,blocked){
+function adaptiveWeighted(s,w,t,base,x,visits,preview,blocked){
+ const {work:history,feedback}=visits
  const volume=x.adaptiveRole==='volume'
  const step=+s.c.increment||2.5,bw=bodyAt(s,w),pull=isWeightedPull(x)
  const rounded=kg=>+Math.max(0,Math.round(kg/step)*step).toFixed(2)
@@ -450,14 +454,11 @@ function adaptiveWeighted(s,w,t,base,x,history,preview,blocked){
  const total=((+anchor.bw||bw)+(+anchor.kg||0))*(1+anchor.max/30)
  const allowed=v=>pull?pullAllowed(s,w,v):dipAllowed(s,w,v)
  const carry=s.adaptiveCarry?.weighted?.[x.track]
- const last=history.at(-1)
- // A stop on a lighter week still sets the verdict, never the working load.
- const snap=history.findLast(row=>!adaptiveLightVisit(row.a.snapshot))?.a.snapshot
+ const last=history.at(-1),snap=last?.a.snapshot,report=feedback.at(-1)
  // Convert the scaled total back to added weight at today's bodyweight.
  // A cut must neither count twice nor earn an increase on its own.
  let kg=snap?plannedLoad(snap):rounded(Math.min(+base.kg,total*(volume?.76:.84)-bw))
- // Each slot keeps the week 4 return until its first visit in this block.
- // History is chronological and omits test weeks.
+ // Each slot keeps the week 4 return until its first working visit.
  const restore=blockStart(w)===5&&last?.w<5&&carry?.n===x.n&&carry.scale<1&&
   adaptiveRetestRecovered(s,t,carry,history)
  if(carry?.n===x.n&&Number.isFinite(carry.kg)&&carry.kg>=0&&carry.kg<=200&&
@@ -498,7 +499,7 @@ function adaptiveWeighted(s,w,t,base,x,history,preview,blocked){
  if(pull)x.grip=safeGrip(base.grip)
  else x.dipSetup=s.c.dipSetup
  const retry=w!==15&&!adaptiveRecovery(s,w)&&s.readiness?.[w+'-'+x.track.split('-')[0]]!=='light'&&
-   adaptiveWeightedReturn(s,t,history,step)
+   adaptiveWeightedReturn(s,t,feedback,step)
  if(retry?.reduced!=null){
   x.weightedRecovery=true
   kg=retry.ready?retry.kg:retry.reduced
@@ -513,8 +514,8 @@ function adaptiveWeighted(s,w,t,base,x,history,preview,blocked){
    x.basis=retry.rebuildKg===kg?'Rebuild gradually · Leave four reps in reserve':
     'Repeat the reduced dose until effort and recovery are confirmed'
   }
- }else if(last?.v==='Reduce'){
-  const reduced=reducedLoad(s,last.a,last.w,w,{note:'+'+kg+' kg'})
+ }else if(report?.v==='Reduce'){
+  const reduced=reducedLoad(s,report.a,report.w,w,{note:'+'+kg+' kg'})
   kg=reduced||0
  }
  x.loadKg=+kg.toFixed(2)
@@ -702,7 +703,7 @@ function adaptiveCycleCarry(s,tests){
   ...Object.values(tests).map(a=>a.date)].filter(Boolean).sort().at(-1)
  for(const d of adaptiveBundle(s,14))for(const x of d.list){
   const t=x.key&&items.find(t=>t.key===x.key)
-  const history=adaptiveHistory(s,17,x,t)
+  const {work:history,feedback}=adaptiveHistory(s,17,x,t)
   const proven=history.findLast(r=>r.good)
   const snap=proven?.a.snapshot
   if(!snap)continue
@@ -721,7 +722,7 @@ function adaptiveCycleCarry(s,tests){
     const depth=Math.max(previous+Number(change.lower),adaptiveWallBackoff(history,reference)??previous)
     carry.wall={reference,depth:Math.min(reference,depth),date}
    }else{
-    const step=+s.c.increment||2.5,retry=adaptiveWeightedReturn(s,t,history,step)
+    const step=+s.c.increment||2.5,retry=adaptiveWeightedReturn(s,t,feedback,step)
     // An unearned trial cannot replace the last completed load. Preserve
     // a one-step rebuild, but never transfer the temporary 2×2 weight.
     const loss=retry?.rebuild||retry?.rebuildKg!=null?step:0
@@ -741,7 +742,8 @@ function adaptiveCycleCarry(s,tests){
  }
  return carry
 }
-function adaptiveRange(s,w,x,history,blocked,preview){
+function adaptiveRange(s,w,x,visits,blocked,preview){
+ const {work:history,afterLight}=visits
  const last=history.at(-1),a=last?.a,snap=a?.snapshot
  if(x.adaptiveRole==='box')return adaptiveBox(s,w,x,history,blocked,preview)
  const [min,max]=String(x.r).split('–').map(parseFloat)
@@ -770,22 +772,24 @@ function adaptiveRange(s,w,x,history,blocked,preview){
   const next=Math.min(max,Math.max(min,Math.min(...actual(a))+Number(spare(a))))
   if(isolation)x.repAim=next
   else x.r=next===max?max:next+'–'+max
- }else if(!isolation&&!increase&&snap&&!last.good)x.r=snap.r
+ }else if(!isolation&&!increase&&snap&&(!last.good||afterLight))x.r=snap.r
+ else if(isolation&&afterLight&&last?.good&&snap.repAim&&snap.s===x.s)x.repAim=snap.repAim
  x.basis=increase?(load>kg?'Two clean top sessions · Increase one step':'Two clean top sessions · Try a slightly harder variation with reserve'):'Build to '+max+' reps across all sets twice with reserve.'
  x.previousKg=kg
  if(load>0){
   x.loadKg=load;x.note+=' · +'+load+' kg'
  }else if(implementLoad(x))x.note+=' · Set weight'
 }
-function adaptiveDose(s,w,x,t,base,history,preview,blocked){
- if(!t)return adaptiveRange(s,w,x,history,blocked,preview)
+function adaptiveDose(s,w,x,t,base,visits,preview,blocked){
+ const {work:history,afterLight}=visits
+ if(!t)return adaptiveRange(s,w,x,visits,blocked,preview)
  const kind=movementKind(x.n)
  if(x.n==='Wall HSPU partials')return adaptiveWall(s,w,t,base,x,history,preview,blocked)
- if(t.weighted)return adaptiveWeighted(s,w,t,base,x,history,preview,blocked)
+ if(t.weighted)return adaptiveWeighted(s,w,t,base,x,visits,preview,blocked)
  if(x.adaptiveSkill){
   if(x.adaptiveRole==='practice'&&kind==='balance'){
    x.s=1;x.skillAttempts=5;x.note='Five rested attempts · Log every entry and exit';x.rir='–'
-  }else adaptiveSkill(s,w,t,base,x,blocked?history.map(z=>({...z,good:false})):history)
+  }else adaptiveSkill(s,w,t,base,x,history,blocked,afterLight)
   return
  }
  const last=history.at(-1)
@@ -855,13 +859,16 @@ function adaptiveSkillChecks(s,t,w,base,fresh){
   !adaptiveSkillResultIssue(t.name,v.setupValues,v.max,5)&&
   (k==='balance'||+v.max>=10))&&compatibleSetup(t.name,a.setupValues,b.setupValues))
 }
-function adaptiveSkill(s,w,t,base,x,history){
+function adaptiveSkill(s,w,t,base,x,history,blocked=false,afterLight=false){
  const k=adaptiveSkillType(x.n)
  if(!k)return
  const prev=history.at(-1),earlier=history.at(-2),last=prev?.a?.snapshot
  const clean=row=>row?.good&&row.a?.snapshot?.n===x.n&&!adaptiveSkillSetIssue(row.a)&&
   compatibleSetup(x.n,base.setupValues,row.a.sets[0].setup)
- const ok=clean(prev),pair=ok&&clean(earlier)&&earlier.w!==prev.w&&
+ // Repeat earned singles or attempts after light work without granting
+ // a new trial or an extra set for that visit.
+ const controlled=clean(prev),ok=!blocked&&controlled,keep=ok||afterLight&&controlled
+ const pair=ok&&clean(earlier)&&earlier.w!==prev.w&&
   trainingDayNumber(earlier.a)!=null&&trainingDayNumber(prev.a)>trainingDayNumber(earlier.a)&&
   sameWorkSetup(earlier.a,prev.a)&&earlier.a.snapshot.s===last.s&&earlier.a.snapshot.r===last.r
  const reason=prev&&!ok?'Repeat the last controlled dose. Check technique, effort and recovery. ':''
@@ -869,7 +876,7 @@ function adaptiveSkill(s,w,t,base,x,history){
  if(k==='balance'){
   // One summary preserves the denominator. The best timed attempt counts
   // for duration only; the stable entries and exits decide progression.
-  const count=ok&&(last.skillAttempts===6||pair&&last.skillAttempts===5&&earlier.a.snapshot.skillAttempts===5)?6:5
+  const count=keep&&(last.skillAttempts===6||pair&&last.skillAttempts===5&&earlier.a.snapshot.skillAttempts===5)?6:5
   const drill=/heel pulls/i.test(x.n)
   x.s=1;x.r=drill?1:'3s';x.skillAttempts=count
   x.note=count+' rested attempts · Log together, including misses. '+(drill?'Count controlled releases.':'Hold stable for 3 seconds.')+' Stop if exits are unsafe.'
@@ -891,7 +898,7 @@ function adaptiveSkill(s,w,t,base,x,history){
  }
  const assisted=/^Assisted /i.test(x.n)
  const trial=assisted&&base.max>=2&&pair&&last.s===4&&+last.r===1
- x.s=ok&&!trial&&(last.s===4||pair&&last.s===3&&+last.r===1)?4:3
+ x.s=keep&&!trial&&(last.s===4||pair&&last.s===3&&+last.r===1)?4:3
  x.r=1;x.rir=+base.max>=3?2:1
  x.note=k==='unilateral'?'Singles per side · Start on the weaker side. Match support, grip and full range.':'Match support. Count the complete lowering, transition and return to handstand.'
  if(+base.max===1){
@@ -994,7 +1001,7 @@ function adaptivePlan(s,w,forecast=false){
  let changed=days.some(d=>d.list.some(x=>{
   const snap=s.logs[x.id]?.snapshot
   if(!snap||x.adaptiveRole!=='primary')return false
-  const previous=adaptiveHistory(s,w,x,items.find(t=>t.key===x.key)).at(-1)
+  const previous=adaptiveHistory(s,w,x,items.find(t=>t.key===x.key)).work.at(-1)
   return adaptiveHarder(x.main?snap:x,previous?.a.snapshot)
  }))
  for(const [i,d] of days.entries()){
@@ -1012,36 +1019,36 @@ function adaptivePlan(s,w,forecast=false){
     holdExercise(x,'No active benchmark · Reassess when ready')
     continue
    }
-   const history=adaptiveHistory(s,w,x,t),last=history.at(-1)
+   const visits=adaptiveHistory(s,w,x,t),last=visits.work.at(-1),report=visits.feedback.at(-1)
    // A lighter visit counts as attendance, but cannot earn an increase.
    const gap=prior&&!preview&&last?.w!==prior
    const missing=gap&&t&&!adaptiveSlotMatches(x,s.logs[prior+'-'+x.track]?.snapshot)
    const lighter=!recovery(w)&&s.interventions?.some(r=>r.kind==='easy'&&actionMatches(x,r,w,i))
    const path=returnStatus(s,recoveryGroup(x.n),w*10+i+1)
    const reviewHold=rule&&rule.action!=='Advance'&&(!last||last.w<blockStart(w))
-   const blocked=!!(reviewHold||gap||path.pending||readiness==='light'||deload||taper||lighter||
+   const blocked=!!(reviewHold||gap||visits.afterLight||path.pending||readiness==='light'||deload||taper||lighter||
     w===13&&easyTwelve||changed&&x.adaptiveRole==='primary')
    if(x.adaptiveRole==='isolation'&&!deload&&!taper&&readiness!=='light'){
-    const visits=slots.filter(z=>z.slot===x.slot).length
-    adaptiveIsolation(s,w,x,history,preview,gap,visits,declines)
+    const frequency=slots.filter(z=>z.slot===x.slot).length
+    adaptiveIsolation(s,w,x,visits.work,preview,gap,frequency,declines)
    }
-   adaptiveDose(s,w,x,t,base,history,preview,blocked)
+   adaptiveDose(s,w,x,t,base,visits,preview,blocked)
    if(!x.s)continue
    if(adaptiveHarder(x,last?.a.snapshot))changed=true
    if(missing&&!s.readiness?.[prior+'-'+i]&&!deload&&!taper){
     x.missingWeek=prior;x.status='Held · W'+prior+' unlogged'
-   }else if(last&&!last.good&&!deload&&!x.weightedRecovery){
-    x.status=last.v==='Progress'?'Hold':last.v
-    x.basis=(last.issue||'Check effort and recovery')+'. Repeat at the last controlled dose.'
+   }else if(report&&!report.good&&!deload&&!x.weightedRecovery){
+    x.status=report.v==='Progress'?'Hold':report.v
+    x.basis=(report.issue||'Check effort and recovery')+'. Repeat at the last controlled dose.'
    }
    if(x.adaptiveRole==='isolation'&&x.slot==='delts'&&x.s===3&&!preview&&!x.finalRir&&!x.volumeBonus&&!x.cutSets){
-    const same=history.filter(r=>r.good)
+    const same=visits.work.filter(r=>r.good)
     if(!last?.good||same.length<2||reviewHold||pressingDecline||changed&&last.a.snapshot.s<3)x.s=2
     if(pressingDecline)x.basis='Keep four weekly raise sets while pressing performance recovers.'
    }
    if(deload||taper||readiness==='light')adaptiveLight(s,w,i,x,deload||readiness==='light',taper)
    if(!x.s)continue
-   if(!deload&&!taper&&!x.weightedRecovery&&!x.cutMiss&&(last?.v==='Reduce'||rule?.action==='Reduce'&&reviewHold)){
+   if(!deload&&!taper&&!x.weightedRecovery&&!x.cutMiss&&(report?.v==='Reduce'||rule?.action==='Reduce'&&reviewHold)){
     delete x.repsBySet
     x.s=Math.min(2,x.s)
     if(!String(x.r).endsWith('s'))x.r=Math.min(parseInt(x.r),x.main?2:parseInt(x.r))
