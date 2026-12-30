@@ -19,11 +19,15 @@ In Adaptive, choose each direction independently. A **specific goal** gets prior
 
 ### Starting the next Adaptive cycle
 
-Choose **Keep current test** to retain the last proven working height and each weighted day’s own completed load. A miss in the final working week can leave the heavy and volume days at different points. A missed trial returns to the last successful load. If you already needed a one-step rebuild, that reduction carries over. The temporary recovery weight never sets the starting load by itself.
+Before saving, compare **Last working load → Week 1** for each weighted lift. The review shows heavy and volume separately and lists each drop in added weight. If a single test was unrepresentative, select **Keep current test** under **Next step** to preview the alternative. A skipped retest keeps the last proven working height and each weighted day’s own completed load, subject to bodyweight, equipment and recovery checks.
+
+A miss in the final working week can leave the heavy and volume days at different points. A missed trial returns to the last successful load. If you already needed a one-step rebuild, that reduction carries over. The temporary recovery weight never sets the starting load by itself.
 
 - The closing review uses the same tolerance as Classic. A one-rep drop at the same load or a decrease of up to 3% in estimated total strength leaves the working targets in place. The result you recorded stays in history.
 - A larger decline moves a wall target 1 cm toward the original test height. For weighted work the plan uses the bodyweight recorded on each day’s last successful prescription. It scales that total load by the change in estimated maximum, subtracts current bodyweight once and caps added weight at the proven amount. Pull-ups and chin-ups count at most eight test reps for planning. Fewer than four clean reps prompt a lighter test.
 - A slow rep, form break or unprescribed test load can put the review on **Hold**. The earlier benchmark and earned training targets stay in place. A clear loss of reps under comparable conditions can still reduce the starting dose. A different grip cannot establish a decline.
+- If a weak closing test lowered the opening loads, the next week 4 test can restore them. Complete the opening block and morning checks, then record a clean test within the usual tolerance of the earlier benchmark. Week 5 resumes heavy work at 3×3 and volume at 3×6, adjusted for bodyweight and limited to the earned loads. A weak, flagged or missing test leaves you on the lower progression.
+- For example, after earning +35 kg heavy and +25 kg volume at 90 kg bodyweight, a drop from six to two reps at +30 kg starts the next cycle at +20 kg and +12.5 kg. A clean +30 kg × 6 in week 4 restores +35 kg and +25 kg in week 5.
 - A break of 21 days or longer calls for a fresh start from the benchmark. The app checks recent training dates, including missed work and taper sessions. An older benchmark date alone does not count as a break.
 
 ### Arms and shoulders with wall HSPU and weighted chin-ups
@@ -47,7 +51,7 @@ Open **Plan → Bodyweight** for the selected week. Bodyweight affects initial p
 - **Bulk** can offer two extra weekly isolation sets for one stalled priority muscle from week 9. Choose the offer explicitly. The maximum is four additional weekly sets across the entire cycle, with at most one acceptance per block. They apply during Bulk and reset at rollover.
 - **Cut** keeps isolation weights steady. Two consecutive drops in reps across three comparable visits remove one set from that exercise, down to a minimum of two. A changed load or setup breaks the comparison.
 
-Phase changes carry forward until changed again. They leave primary strength targets, test dates and completed sessions intact. See the [worked cycles](docs/adaptive-goals-followup.md) and [current recovery and rollover checks](docs/adaptive-goals-carry-review.md). The schedule comparison, single preparation and classic progression tables below describe Classic.
+Phase changes carry forward until changed again. They leave primary strength targets, test dates and completed sessions intact. See the [worked cycles](docs/adaptive-goals-followup.md), [recovery and rollover checks](docs/adaptive-goals-carry-review.md) and [weigh-in and retest checks](docs/adaptive-goals-retest-review.md). The schedule comparison, single preparation and classic progression tables below describe Classic.
 
 ## Start or continue a plan
 
@@ -273,5 +277,7 @@ The evidence panel distinguishes a difficult first set from late fatigue and ask
 On the third loading week, open **Review step-up** on a main lift after two clean sessions in the same weekly slot with at least two more reps in reserve than the top of the prescribed range. Confirm one extra rep per set or, on eligible weighted pulls, one load increment. Closing the dialog leaves the plan unchanged. Use **Keep planned dose** to dismiss the offer or undo an accepted change before starting Track. This choice applies to that exposure only.
 
 Offers are suppressed during protected returns, when recovery is unresolved, after pain or a form break in the block, on modified sessions and when the automatic model already adjusted the prescription. A saved workout draft keeps its existing targets.
+
+Weekly bodyweight changes alone do not cancel a Classic step-up, an Adaptive increase or a return from two stable lighter sessions. Each visit uses its own recorded bodyweight and total load. Matched work still requires the prescribed added load, grip, range, equipment and assistance.
 
 The workout log preserves both the optional prescription and the original sets, reps and load. Completing the original work at the planned load or heavier earns normal credit even if the challenge felt harder or slowed down. Missing reps at the original weight follows the normal miss rules. A counted set below the original load earns **Hold**. A miss with extra weight on a counted set also earns **Hold** and the optional attempt is excluded from review. Extra sets and depth readings do not count as added weight. Pain, discomfort, form breaks and morning checks keep their usual priority.

@@ -1,5 +1,7 @@
 # Dead Strict · Adaptive closing review after a cut or flagged test
 
+> This brief covers `497461c`. See the [weekly weigh-in and retest review](adaptive-goals-retest-review.md) for updated comparisons and week 5 recovery.
+
 **Review only.** Check [`feat/adaptive-goals`](https://github.com/piniusz/dead-strict/tree/feat/adaptive-goals). Please give a separate verdict for E1 and E2. Leave main and production untouched.
 
 - [Implementation `a49419a`](https://github.com/piniusz/dead-strict/commit/a49419a6b74be35fe360b359ada5824e1d56b5ac)
