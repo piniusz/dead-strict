@@ -9,9 +9,13 @@ In Adaptive, choose each direction independently. A **specific goal** gets prior
 - Train on three separated days. With two specific goals, push leads Day 1 and pull leads Day 3. With one specific goal it leads Day 1. Log each set against its own target. For example, 3/2/2 means three reps in the first set and two in each remaining set.
 - Record normal recovery on a later morning. Repeated clean work earns a small increase. General work builds to the top of its range twice. Hold the setup steady when comparing attempts. Record new assistance or leverage with a fresh baseline.
 - Review every four weeks. Check specific goals in weeks 4, 8 and 16. Week 12 can be a regular or lighter week according to recovery. Week 15 tapers. General-only plans have no maximum tests.
-- After a hard rep miss on a weighted pull, chin or dip, complete the temporary reduced session and the next morning’s check. Retry the original load at the bottom of the rep range. Missing again on the retry reduces the working load by one increment. Technical breakdown, symptoms and failed attempts use separate safety rules.
-- Retest wall HSPU at the original reference height. Each new cycle carries the deepest proven working prescription. A clean pair of top-range box sessions earns one vest step within your verified equipment limit. If a vest step is unavailable, the exercise uses a short active pause above the target, up to three seconds. Keep weight off your head and neck.
-- At rollover, weighted strength and volume days carry their own proven loads. Isolation work builds from the weight you actually lifted. An optional rep suggestion stays inside the prescribed range. Complete the top twice at the same weight with good technique and recovery to earn one increase.
+- After a hard rep miss on a weighted pull, chin or dip, complete the temporary reduced session and the next morning’s check. Retry the original load at the bottom of the rep range. Missing again on the retry reduces the working load by one increment.
+- A form break or failed attempt calls for an easier session, then a return one increment below the last proven working load. A missed prescription with mild symptoms or a missing morning check may also lead to a bodyweight visit. Resume the last proven load only after a clean recovery visit and a normal morning check. A pause for severe or worsening symptoms still takes priority.
+- If you miss reps on the reduced sets, the next easy visit drops one load step. Once you complete that lighter dose with reserve and confirm recovery, rebuild full sets there. If a form flag calls for a bodyweight session in the meantime, complete the lighter weighted sets before resuming full work.
+- Retest wall HSPU at the original reference height. A failed trial returns to the previous height. Two missed visits at an established, deeper height move the target 1 cm back toward the reference. Earn the deeper position again. You can save a single clean rep on an Adaptive wall partial test.
+- Each new cycle can retain the latest proven wall height and the separate working weights for heavy and volume days. A comparable retest must support them. The comparison uses total mass for weighted tests and caps pull-up and chin-up reps at eight for planning. A weaker valid retest sets the new starting point. A break of 21 days or longer before the retest or before starting the new cycle also calls for a fresh start from the test.
+- A clean pair of top-range box sessions earns one vest step within your verified equipment limit. If a vest step is unavailable, the exercise uses a short active pause above the target, up to three seconds. Keep weight off your head and neck.
+- Isolation work builds from the weight you actually lifted. An optional rep suggestion stays inside the prescribed range. Complete the top twice at the same weight with good technique and recovery to earn one increase.
 
 ### Arms and shoulders with wall HSPU and weighted chin-ups
 
@@ -28,13 +32,13 @@ Keep about two clean reps in reserve on earlier isolation sets. The last set can
 
 ### Weekly bodyweight and nutrition
 
-Open **Plan → Bodyweight** for the selected week. Bodyweight affects initial prescriptions, combined load and equipment checks. Updating bodyweight alone keeps an established added load steady.
+Open **Plan → Bodyweight** for the selected week. Bodyweight affects initial prescriptions, combined load and equipment checks. Before the first visit in each weighted slot, an increase of at least half a load step above the proven bodyweight recalculates the start from the retest. Updating bodyweight alone keeps an established added load steady within the current cycle. Equipment limits always apply.
 
 - **Maintain** is the default. Follow the planned training ramp without extra sets.
 - **Bulk** can offer two extra weekly isolation sets for one stalled priority muscle from week 9. Choose the offer explicitly. The maximum is four additional weekly sets across the entire cycle, with at most one acceptance per block. They apply during Bulk and reset at rollover.
 - **Cut** keeps isolation weights steady. Two consecutive drops in reps across three comparable visits remove one set from that exercise, down to a minimum of two. A changed load or setup breaks the comparison.
 
-Phase changes carry forward until changed again. They leave primary strength targets, test dates and completed sessions intact. See the [follow-up review](docs/adaptive-goals-followup.md) for worked cycles and verification. The schedule comparison, single preparation and classic progression tables below describe Classic.
+Phase changes carry forward until changed again. They leave primary strength targets, test dates and completed sessions intact. See the [worked cycles](docs/adaptive-goals-followup.md) and [recovery and rollover checks](docs/adaptive-goals-recovery-review.md). The schedule comparison, single preparation and classic progression tables below describe Classic.
 
 ## Start or continue a plan
 
