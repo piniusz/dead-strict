@@ -11,11 +11,19 @@ In Adaptive, choose each direction independently. A **specific goal** gets prior
 - Review every four weeks. Check specific goals in weeks 4, 8 and 16. Week 12 can be a regular or lighter week according to recovery. Week 15 tapers. General-only plans have no maximum tests.
 - After a hard rep miss on a weighted pull, chin or dip, complete the temporary reduced session and the next morning’s check. Retry the original load at the bottom of the rep range. Missing again on the retry reduces the working load by one increment.
 - A form break or failed attempt calls for an easier session, then a return one increment below the last proven working load. A missed prescription with mild symptoms or a missing morning check may also lead to a bodyweight visit. Resume the last proven load only after a clean recovery visit and a normal morning check. A pause for severe or worsening symptoms still takes priority.
+- Two completed 2×2 visits at the same weight can restore full sets one increment below the working load. Both visits need normal morning checks and either the same stable 1/10 discomfort in the same location or a finish at 3 RIR instead of 4. Incomplete work, worsening symptoms or extra assistance still block this return.
 - If you miss reps on the reduced sets, the next easy visit drops one load step. Once you complete that lighter dose with reserve and confirm recovery, rebuild full sets there. If a form flag calls for a bodyweight session in the meantime, complete the lighter weighted sets before resuming full work.
-- Retest wall HSPU at the original reference height. A failed trial returns to the previous height. Two missed visits at an established, deeper height move the target 1 cm back toward the reference. Earn the deeper position again. You can save a single clean rep on an Adaptive wall partial test.
-- Each new cycle can retain the latest proven wall height and the separate working weights for heavy and volume days. A comparable retest must support them. The comparison uses total mass for weighted tests and caps pull-up and chin-up reps at eight for planning. A weaker valid retest sets the new starting point. A break of 21 days or longer before the retest or before starting the new cycle also calls for a fresh start from the test.
+- Retest wall HSPU at the original reference height. A failed trial returns to the previous height. Two misses at an established, deeper height move the target 1 cm back toward the reference. Completing a lighter 2×2 session between misses still leaves the full prescription unproven. A clean, recovered full session clears the earlier miss. You can save a single clean rep on an Adaptive wall partial test.
 - A clean pair of top-range box sessions earns one vest step within your verified equipment limit. If a vest step is unavailable, the exercise uses a short active pause above the target, up to three seconds. Keep weight off your head and neck.
 - Isolation work builds from the weight you actually lifted. An optional rep suggestion stays inside the prescribed range. Complete the top twice at the same weight with good technique and recovery to earn one increase.
+
+### Starting the next Adaptive cycle
+
+Choose **Keep current test** to retain the last proven working height and each weighted day’s own completed load. A miss in the final working week can leave the heavy and volume days at different points. A missed trial returns to the last successful load. If you already needed a one-step rebuild, that reduction carries over. The temporary recovery weight never sets the starting load by itself.
+
+- The closing review uses the same tolerance as Classic. A one-rep drop at the same load or a decrease of up to 3% in estimated total strength leaves the working targets in place. The result you recorded stays in history.
+- A larger decline moves a wall target 1 cm toward the original test height. For weighted work the plan scales the last proven total load by the change in estimated maximum, then accounts for bodyweight gained. Pull-ups and chin-ups count at most eight test reps for planning. Fewer than four reps still prompt a lighter test.
+- A break of 21 days or longer calls for a fresh start from the benchmark. The app checks recent training dates, including missed work and taper sessions. An older benchmark date alone does not count as a break.
 
 ### Arms and shoulders with wall HSPU and weighted chin-ups
 
@@ -32,13 +40,13 @@ Keep about two clean reps in reserve on earlier isolation sets. The last set can
 
 ### Weekly bodyweight and nutrition
 
-Open **Plan → Bodyweight** for the selected week. Bodyweight affects initial prescriptions, combined load and equipment checks. Before the first visit in each weighted slot, an increase of at least half a load step above the proven bodyweight recalculates the start from the retest. Updating bodyweight alone keeps an established added load steady within the current cycle. Equipment limits always apply.
+Open **Plan → Bodyweight** for the selected week. Bodyweight affects initial prescriptions, combined load and equipment checks. Before the first visit on each weighted day, the plan subtracts any bodyweight gained since the last successful work and rounds to your equipment increment. For example, a 90 kg athlete carrying +35 kg and +25 kg into the next cycle starts at +32.5 kg and +22.5 kg after a 1.5 kg gain with 2.5 kg steps. Weight loss alone earns no increase. A weigh-in leaves logged work and established loads within the cycle intact. Equipment limits always apply.
 
 - **Maintain** is the default. Follow the planned training ramp without extra sets.
 - **Bulk** can offer two extra weekly isolation sets for one stalled priority muscle from week 9. Choose the offer explicitly. The maximum is four additional weekly sets across the entire cycle, with at most one acceptance per block. They apply during Bulk and reset at rollover.
 - **Cut** keeps isolation weights steady. Two consecutive drops in reps across three comparable visits remove one set from that exercise, down to a minimum of two. A changed load or setup breaks the comparison.
 
-Phase changes carry forward until changed again. They leave primary strength targets, test dates and completed sessions intact. See the [worked cycles](docs/adaptive-goals-followup.md) and [recovery and rollover checks](docs/adaptive-goals-recovery-review.md). The schedule comparison, single preparation and classic progression tables below describe Classic.
+Phase changes carry forward until changed again. They leave primary strength targets, test dates and completed sessions intact. See the [worked cycles](docs/adaptive-goals-followup.md) and [current recovery and rollover checks](docs/adaptive-goals-carry-review.md). The schedule comparison, single preparation and classic progression tables below describe Classic.
 
 ## Start or continue a plan
 

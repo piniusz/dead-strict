@@ -1,5 +1,7 @@
 # Dead Strict · Recovery and rollover review
 
+> This brief describes the earlier `ff83f7d` review. Use the [current review](adaptive-goals-carry-review.md) for updated recovery and rollover expectations.
+
 Please review **A–D** on [`feat/adaptive-goals`](https://github.com/piniusz/dead-strict/tree/feat/adaptive-goals). Keep main and production untouched. Please report a verdict per item with steps, expected and actual doses, and code references for any remaining issues.
 
 - [Implementation `6bdf54c`](https://github.com/piniusz/dead-strict/commit/6bdf54c29f6b4f041944270692a0487c320ffc2d)
