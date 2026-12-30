@@ -4,12 +4,19 @@ const themes=[
  ['Intensify','Practice harder efforts','Use shorter, faster sets and more rest. Reduce accessories. Change depth or resistance only with evidence from your review.'],
  ['Adaptive','Choose the next step for each lift','Week 12 feedback determines which movements rebuild volume, train capacity or need easier work. Retest in week 16 when recovered.']
 ]
+const adaptiveThemes=[
+ ['Foundation','Establish a repeatable week','Train your specific goal first. Add one clean rep at a time and log the next morning’s response.'],
+ ['Build','Earn a harder step','Match position and reserve twice before increasing depth or resistance. Keep successful arm volume steady.'],
+ ['Consolidate','Keep the standard','Week 12 uses recovery and training evidence. No retest is required.'],
+ ['Finish','Practice and taper','Keep familiar setups in week 15. Check specific goals while fresh in week 16.']
+]
 function previewing(s,w){return !!s.tests&&blockStart(w)>activeStart(s)}
 function roadmap(w){
  const b=phase(w),active=activeStart(state)
+ const labels=state.c.adaptive?adaptiveThemes:themes
  const route=b===3?movements(state).map(t=>esc(t.name+(boxDay(t)?' '+t.setup.split(' · ')[0]:''))+' · '+esc(fourthRule(state,t).action)).join('<br>'):''
- return '<div class="road">'+themes.map(([label],k)=>'<button data-w="'+(4*k+1)+'" aria-pressed="'+(k===b)+'"><small>W'+(4*k+1)+'–'+(4*k+4)+'</small>'+label+'<small>'+(4*k+1===active?'Active':4*k+1>active?'Preview':'History')+'</small></button>').join('')+'</div>'+
- '<div class="focus"><b>'+themes[b][1]+'</b><button data-guide="overview">Coaching guide</button><p>'+themes[b][2]+(route?'<br><br>'+route:'')+'</p><button data-map="1">Compare all 16 weeks</button></div>'
+ return '<div class="road">'+labels.map(([label],k)=>'<button data-w="'+(4*k+1)+'" aria-pressed="'+(k===b)+'"><small>W'+(4*k+1)+'–'+(4*k+4)+'</small>'+label+'<small>'+(4*k+1===active?'Active':4*k+1>active?'Preview':'History')+'</small></button>').join('')+'</div>'+
+ '<div class="focus"><b>'+labels[b][1]+'</b><button data-guide="overview">Coaching guide</button><p>'+labels[b][2]+(route?'<br><br>'+route:'')+'</p><button data-map="1">Compare all 16 weeks</button></div>'
 }
 function nextAction(w){
  const active=activeStart(state),next=active+4
@@ -23,6 +30,10 @@ function nextAction(w){
  const latest=blockStart(w)===active
  let text=future?'Preview only · Assumes clean training and an unchanged test. Review week '+(next-1)+' to unlock the next prescription.':latest?'Week '+(next-1)+' review · Retest when recovered. Carry forward any result you cannot safely retest.':'This is a previous block. Your active prescription starts in week '+active+'.'
  if(latest&&next===13)text='Week 12 is an easy deload without testing. Review each lift to choose its next block.'
+ if(state.c.adaptive&&latest){
+  if(!movements(state).length)text='Review week '+(next-1)+' · Check your rep ranges and recovery. No max tests.'
+  else if(next===13)text='Week 12 · Check recovery. Reduce volume only when needed. No retest.'
+ }
  if(pending.length)text+=' '+pending.length+' morning check'+(pending.length===1?'':'s')+' outstanding.'
  const action=latest||future?'<button class="btn" data-review="'+next+'">'+(next===17?'Cycle review':'Review block')+'</button>':'<button class="btn" data-w="'+active+'">Active block</button>'
  return '<div class="testbar"><div>'+text+'</div>'+action+'</div>'+decisions+
@@ -30,15 +41,17 @@ function nextAction(w){
 }
 function mapView(){
  const active=activeStart(state)
- show('16-week roadmap', '<p>The first three weeks build toward the last target shown. The fourth is a deload. Previews assume a successful review. Your recorded results take priority.</p>'+themes.map(([label,focus],k)=>{
+ const intro=state.c.adaptive?'Future targets are estimates. Logged sessions and recovery determine your next step. Review every four weeks. Check specific goals in weeks 4, 8 and 16.':'The first three weeks build toward the last target shown. The fourth is a deload. Previews assume a successful review. Your recorded results take priority.'
+ show('16-week roadmap','<p>'+intro+'</p>'+(state.c.adaptive?adaptiveThemes:themes).map(([label,focus],k)=>{
  const start=k*4+1,blocks=[0,1,2,3].map(offset=>sessionWeek(state,start+offset,true))
  let rows=''
  blocks[0].forEach((d,i)=>d.list.forEach((x,j)=>{
- if(!x.id)return
+ if(!x.id&&!x.adaptive)return
  const cells=blocks.map(days=>days[i].list[j])
  rows+='<div class="maprow"><b>'+d.day+' · '+x.n+'</b><span>'+esc(x.note)+'</span><div>'+cells.map((y,q)=>{
-  const extra=y.s&&!y.replaced&&y.note!==x.note&&loadOn(y)!==loadOn(x)?'<small>'+(loadOn(y)?'+'+loadOn(y)+' kg':'Unloaded')+'</small>':''
-  return '<span><small>W'+(start+q)+'</small>'+(y.replaced?'Retest':y.s?esc(setCount(y))+'×'+y.r:y.r)+extra+'</span>'
+  const depth=y.s&&!y.replaced&&y.adaptive&&y.model?.kind==='depth'?'<small>'+Math.abs(y.model.next)+' cm '+(y.model.next>0?'deficit':'target')+'</small>':''
+  const extra=depth|| (y.s&&!y.replaced&&y.note!==x.note&&loadOn(y)!==loadOn(x)?'<small>'+(loadOn(y)?'+'+loadOn(y)+' kg':'Unloaded')+'</small>':'')
+  return '<span><small>W'+(start+q)+'</small>'+(y.replaced?'Retest':y.s?esc(dose(y)):y.r)+extra+'</span>'
  }).join('')+'</div></div>'
  }))
  return '<section class="roaditem"><div class="eyebrow">'+label+' · '+(start>active?'Preview':start===active?'Active':'History')+'</div><h3>'+focus+'</h3><p>'+esc(testScheduleText(state,start+3))+'</p>'+rows+'<button class="wide btn" data-jump="'+start+'">Open weeks '+start+'–'+(start+3)+'</button></section>'
@@ -59,6 +72,7 @@ function milestone(s,t,w){
  const a=prescribedTest(s,w,t),e=reviewEvidence(s,t,blockStart(w)+4)
  if(!a||a.skip)return 'Reintroduce only with a fresh comfortable test.'
  if(e.pause)return 'Pause this movement. Resolve symptoms before testing again.'
+ if(s.c.adaptive)return adaptiveMilestone(t)
  if(t.name==='Wall HSPU partials'){
  const next=wallNext(s,t,a)
  return wallGuide(s,a.depth??s.c.block)+'. '+(a.full?'Keep this range. Build to three strict reps.':next==null?'Check handle height and lockout clearance in Goal settings before progressing.':e.eligible?'Next review option · '+wallGuide(s,next)+'. Confirm at least two clean reps and normal recovery.':e.qualifying+'/2 qualifying weeks. Record actual reps and depth at 4×2 or 3×3. Confirm the same setup and recovery.')
@@ -71,7 +85,9 @@ function milestone(s,t,w){
 }
 function explain(id){
  const [w,i,j]=id.split('-').map(Number),x=plan(state,w)[i].list[j]
- const t=movements(state,w).find(t=>t.key===x.key),a=prescribedTest(state,w,t)
+ const t=movements(state,w).find(t=>t.key===x.key)
+ if(x.adaptive)return show(x.n,'<div class="reading"><h3>Week '+w+' · '+esc(dose(x))+'</h3><p>'+esc(x.note)+'</p><p>'+esc(x.basis||'Use full rest and keep the prescribed reserve.')+'</p><h3>When to progress</h3><p>'+esc(t?adaptiveMilestone(t):'Build reps in range. Repeat the top twice before increasing difficulty.')+'</p></div>')
+ const a=prescribedTest(state,w,t)
  let math=a.max+(t.seconds?' clean seconds':' clean reps')+' on '+esc(a.date)+'. '+(t.seconds?'Hold durations are fractions of a clean timed hold.':'Start with roughly half your clean reps. Sets and rep grouping vary by block.')
  if(boxDay(t)){const p=boxDose(state,t,w,a,x.stage);math=p.basis+'. Leave two reps in reserve. Build sets before raising reps. '+boxMath(p)}
  if(isWeightedPull(x)&&a.kg){
@@ -107,6 +123,7 @@ function resultLabel(t,a){
  return (a.wallSlot?'Wall · '+a.wallDeficit+' cm · ':boxDay(t)||t.wallSlot?'Box · ':'')+(a.kg?'+'+a.kg+' kg × ':'')+a.max+(t.seconds?'s':a.max===1?' rep':' reps')+(a.depth!=null?' · '+signedWall(a.depth)+(a.full?' · Full ROM':''):'')+(a.vest!=null?' · '+a.vest+' kg vest':'')
 }
 function guide(){
+ if(state.c.adaptive)return show('Adaptive training','<div class="reading"><h3>Specific goals</h3><p>Practice first with full rest. Compare clean reps at a fixed standard. Retest specific goals in weeks 4, 8 and 16 when recovered.</p><h3>General development</h3><p>Keep two or three reps in reserve. Reach the top of the range twice before adding resistance or reducing support.</p><h3>Muscle priorities</h3><p>Pair arm exercises after the main lifts. Compare photos and measurements under similar conditions at weeks 1, 8 and 16. Keep productive sets stable.</p><h3>Recovery</h3><p>Record the next morning’s response. Week 12 can be a lighter week if performance is declining. Taper in week 15. Stop for pain or loss of control.</p></div>')
  show('Training guide',`<div class="reading"><h3>Start with the exact skill</h3>
  <p>Choose one push and one pull at most. Only main movements need testing. Planks, rows, shrugs and other supporting work use easy ranges. Use a familiar variation that gives repeatable clean reps. If you only have one rep, make it easier before testing. Match range, grip, support and equipment. A slow or shortened rep ends the test.</p>
  <h3>Train with a buffer</h3><p>Warm up, then practice two easy sets. Leave the listed number of clean reps in reserve (RIR). Lower under control, then try to move up quickly. For holds, end before your position changes. A faster rep at identical depth is progress. Record that in your log.</p>
@@ -194,27 +211,27 @@ function reviewBlock(start){
  const old=items.map(t=>prescribedTest(s,end,t))
  const evidence=items.map(t=>reviewEvidence(s,t,start))
  const title=finish?'Close this cycle':'Prepare weeks '+start+'–'+(start+3)
- const formIntro=condition?'Review weeks 9–12 for each lift.<br>Keep your tests until week 16.':'Week '+end+' results are filled in.<br>Confirm recovery for each new test.'
- const how=condition?'Check the recommendation for each lift. Use Change to adjust the next step. Retest in week 16.':'Take one clean set while fresh. Use two warm-up sets, rest 3–5 minutes and stop before form or speed breaks down. Spread tests over separate days. Keep your current result if you are not ready. For offline training, choose Change and look under Next step.'
+ const formIntro=c.adaptive&&!items.length?'Review your training and recovery. Your general work continues without max tests.':condition?'Review weeks 9–12 for each lift.<br>Keep your tests until week 16.':'Week '+end+' results are filled in.<br>Confirm recovery for each new test.'
+ const how=c.adaptive&&!items.length?'Use the last two recovered visits at the same difficulty to judge progress.':condition?'Check the recommendation for each lift. Use Change to adjust the next step. Retest in week 16.':'Take one clean set while fresh. Use two warm-up sets, rest 3–5 minutes and stop before form or speed breaks down. Spread tests over separate days. Keep your current result if you are not ready. For offline training, choose Change and look under Next step.'
  const html=items.map((t,i)=>{
  const a=old[i],e=evidence[i],v=drafts[i]||{},pull=isWeightedPull({n:t.name})
  const recommendCondition=decision(s,t,start).action==='Condition'
- const transition=canSwitch(s,t,start),locked=(pull&&s.peaks?.[start-4]?.key===t.key)||e.pause||e.pending||e.failed||e.slow||condition||!!transitionRule(s,t,start)
+ const transition=canSwitch(s,t,start),locked=(pull&&s.peaks?.[start-4]?.key===t.key)||e.pause||e.pending||e.failed||e.slow||condition||!c.adaptive&&!!transitionRule(s,t,start)
  const depth=t.name==='Wall HSPU partials'?(a?.depth??c.block):null
  const vest=boxDay(t)?boxVest(c,t,a):null
- const nextDepth=wallNext(s,t,a),change=e.eligible&&!locked&&nextDepth!=null&&!wallLimitConflict(s,t,a)
+ const nextDepth=wallNext(s,t,a),change=!c.adaptive&&e.eligible&&!locked&&nextDepth!=null&&!wallLimitConflict(s,t,a)
  const h=historyFor(s,t,start-4,start)
  return '<section class="testitem"><div class="line reviewHeading"><h3>'+esc(t.name)+(t.name==='Box HSPU'?' · '+(boxRole(t)==='strength'?'Deep':'Shallow'):t.name==='Weighted dip'?' · '+esc(t.setup):'')+'</h3><button type="button" class="reviewToggle" aria-controls="reviewOptions'+i+'" aria-expanded="false" aria-label="Change settings for '+esc(t.name)+'">Change</button></div>'+
  '<div class="result" aria-live="polite"></div>'+
  '<div class="reviewOptions" id="reviewOptions'+i+'" hidden>'+
- (locked?'':focusChoices(t,v))+'<label>Next step<select name="mode">'+(recommendCondition?'<option value="condition">Use recommended conditioning</option>':'')+(e.pause?'<option value="keep">Pause until cleared</option>':(a&&!a.skip?'<option value="keep">Keep current test</option>':'')+((!locked||condition&&!e.pause&&!e.pending&&!e.failed&&!e.slow)&&!e.good&&a&&!a.skip&&!finish&&!s.evidenceVersion?'<option value="offline">Confirm training done offline</option>':'')+(!locked||formRetestAllowed(s,t,start,e)?'<option value="test">Enter a fresh test</option>':'')+(transition?'<option value="wall">Switch to tested wall deficit</option>':'')+'<option value="skip">Skip this movement</option>')+'</select></label></div>'+
+ (locked||c.adaptive?'':focusChoices(t,v))+'<label>Next step<select name="mode">'+(recommendCondition?'<option value="condition">Use recommended conditioning</option>':'')+(e.pause?'<option value="keep">Pause until cleared</option>':(a&&!a.skip?'<option value="keep">Keep current test</option>':'')+((!locked||condition&&!e.pause&&!e.pending&&!e.failed&&!e.slow)&&!e.good&&a&&!a.skip&&!finish&&!s.evidenceVersion?'<option value="offline">Confirm training done offline</option>':'')+(!locked||formRetestAllowed(s,t,start,e)?'<option value="test">Enter a fresh test</option>':'')+(transition?'<option value="wall">Switch to tested wall deficit</option>':'')+'<option value="skip">Skip this movement</option>')+'</select></label></div>'+
  '<label class="field offline" hidden><input type="checkbox" name="offline" required>I completed two clean weeks with reserve, steady speed and normal recovery, including both volume and strength where scheduled.</label>'+
  (transition?transitionFields(t,today,a,s):'')+
  '<div class="fresh" hidden><p>'+testCue(t)+'</p>'+
  (vest!=null?boxField(s,t,end,a,v,e.eligible&&!locked,true):'')+
  (change?'<label class="field"><input type="checkbox" name="change">Use '+wallGuide(s,nextDepth)+' after a successful test</label>':'')+
  (depth!=null?romField(v,a):'')+
- '<div class="testfields"><label>Clean '+(t.seconds?'seconds':'reps')+(pull?' (actual)':'')+'<input type="number" name="max" min="'+(pull?1:t.seconds?4:2)+'" max="'+(pull?999:t.seconds?600:100)+'" step="1" value="'+esc(v.max||'')+'" required></label>'+
+ '<div class="testfields"><label>Clean '+(t.seconds?'seconds':'reps')+(pull?' (actual)':'')+'<input type="number" name="max" min="'+(pull?1:adaptiveTestMin(c,t))+'" max="'+adaptiveTestMax(c,t)+'" step="1" value="'+esc(v.max||'')+'" required></label>'+
  gripField(t,v.grip||a?.grip)+(t.weighted?'<label>Added kg<input name="kg" type="number" min=".25" max="200" step=".25" value="'+esc(v.kg||(pull&&a?.kg?pullRetestKg(s,end,a):a?.kg)||'')+'" required></label>':'')+
  '<label>Date<input type="date" name="date" required min="'+(a?.date||'2000-01-01')+'" max="'+today+'" value="'+esc(v.date||today)+'"></label></div>'+
  (typeof measureUI!=='undefined'?measureUI.testFields(s,t,end,a,v):'')+
@@ -284,7 +301,7 @@ function reviewBlock(start){
  decisionFor.action='Advance'
  decisionFor.reason='Two clean weeks confirmed in the block review. Keep the tested setup.'
  }
- if(finish&&!decisionFor.preserveStage&&!['Condition','Hold','Capacity','Transition','Reduce'].includes(decisionFor.action)){
+ if(finish&&!c.adaptive&&!decisionFor.preserveStage&&!['Condition','Hold','Capacity','Transition','Reduce'].includes(decisionFor.action)){
  decisionFor.stage=0
  if(!decisionFor.action.match(/Pause|Skip|Reduce/)){decisionFor.action='Reset';decisionFor.reason='Rebuild clean volume with the latest benchmark.'}
  }
@@ -296,7 +313,14 @@ function reviewBlock(start){
  if(fresh&&(!get('max').validity.valid||t.weighted&&!get('kg').validity.valid)){out.textContent='Enter a clean result to calculate the next prescription.';return}
  const {action,reason,delta,stage}=decisionFor
  let sample=''
- if(test&&!test.skip&&action!=='Pause'){
+ if(c.adaptive&&!finish&&test&&!test.skip&&action!=='Pause'){
+ const draft={...reviewState,tests:{...s.tests,[start]:tests},reviews:{...s.reviews,[start]:reviews}}
+ const upcoming=adaptivePlan(draft,start)
+ sample=t.tracks.map(tr=>{
+  const [i,j]=tr.split('-').map(Number),x=upcoming[i].list[j]
+  return '<div class="reviewTarget"><span>'+upcoming[i].day+'</span><b>'+esc(x.s?dose(x):x.r)+'</b><span>'+esc(x.note)+'</span></div>'
+ }).join('')
+ }else if(!c.adaptive&&test&&!test.skip&&action!=='Pause'){
  sample=t.tracks.map(tr=>{
  const i=+tr.split('-')[0],p=reviewWork(reviewState,t,start,i,decisionFor.doseTest||test,decisionFor,stage),x=p.steps[0]
  const easier=action==='Reduce'&&!decisionFor.performanceCut

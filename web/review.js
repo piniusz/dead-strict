@@ -68,8 +68,8 @@ function movementReport(s,t,start){
   let target=0,actual=0,known=0
   for(const d of sessionWeek(s,w))for(const x of d.list){
    if(x.key!==t.key||x.replaced||!x.s)continue
-   const reps=parseInt(x.r)
-   if(Number.isFinite(reps))target+=targetSets(x,s.logs?.[x.id])*reps
+   const sets=targetSets(x,s.logs?.[x.id])
+   if(Number.isFinite(parseInt(x.r)))for(let j=0;j<sets;j++)target+=targetAt(x,j)
   }
   for(const {a} of entries){
    if(!a.actual?.trim())continue
@@ -111,6 +111,11 @@ function goalPath(s,start){
   if(id==='none')continue
   const [name,...path]=goals[side][id]
   out+='<section class="brief"><div class="eyebrow">'+esc(name)+'</div>'+path.map((n,i)=>i+1==level?'<b>'+esc(n)+'</b>':esc(n)).join(' → ')
+  if(c.adaptive){
+   const t=ts.find(t=>recoveryGroup(t.name)===side)
+   out+='<p>'+esc(id==='general'?'Build to the top of each rep range twice with reserve before increasing difficulty. No maximum test.':t?adaptiveMilestone(t):'Repeat controlled work, then reassess.')+'</p></section>'
+   continue
+  }
   if(id==='wall'){
    const t=ts.find(x=>/^(Wall HSPU partials|Full-ROM wall HSPU)$/.test(x.name)),a=t&&bench(s,start,t)
    if(a&&!a.skip){
@@ -188,6 +193,7 @@ function signalSummary(a){
 }
 
 function modelCards(s,start){
+ if(s.c.adaptive)return ''
  const all=movements(s,start)
  const next=blockStart(s.week)===start?s.week:start
  const upcoming=[]

@@ -1,5 +1,17 @@
 // Display, print and Liftoscript share this session view. Original exercise
 // indices stay stable, including in deload weeks that already contain logs.
+function skillCheckIssue(n,z={},test=true){
+ const kind=movementKind(n)
+ if(kind==='unilateral'){
+  if(!specified(z.left)||!specified(z.right))return 'Record clean reps for both sides. The weaker side counts.'
+  if(test&&(+z.left>3||+z.right>3))return 'Record up to three singles per side.'
+  if(!specified(z.direction))return 'Record the assistance direction for both sides.'
+ }
+ if(kind==='transition'&&[z.lower,z.transition,z.press].some(v=>!specified(v)))return 'Record the lowering, transition and return.'
+ if((kind==='unilateral'||kind==='transition')&&!specified(z.assistance))return 'Record the assistance for these singles.'
+ if(kind==='balance'&&[z.attempts,z.entries,z.exits,z.best].some(v=>!specified(v)))return 'Record attempts, stable entries, controlled exits and best hold.'
+ return ''
+}
 function sessionWeek(s,w,forecast=false){
  const days=plan(s,w,forecast)
  days.forEach(d=>{d.benchmarks=[];d.practice=[]})
@@ -27,6 +39,7 @@ function sessionWeek(s,w,forecast=false){
  const id=w+'-'+index,record=s.benchmarks?.[id]
  if(c.days===2&&items.length>2&&positions[0]===0&&!primary&&t.name!=='Weighted dip'&&!weighted)day=0
  if(c.days===2&&pull&&items.length>2)day=0
+ if(c.adaptive)day=c.days===3&&pull&&c.push!=='general'&&c.push!=='none'?1:last
  if(record?.day!=null)day=record.day
  // Earlier practice on a shared track does not replace the scheduled test.
  if(t.tracks.some(tr=>parseInt(tr)>=day&&s.logs[w+'-'+tr]))continue
@@ -38,15 +51,20 @@ function sessionWeek(s,w,forecast=false){
  if(primary&&t.name==='Wall HSPU partials')setup=wallGuide(s,a.depth??c.block)
  if(t.name==='Box HSPU')setup=boxDescription(s,t,a)
  if(t.weighted)setup='+'+testKg+' kg added · '+(weighted?safeGrip(a.grip):t.setup+' · '+(a.dipSetup||s.c.dipSetup||'Check dip equipment'))
- const target=t.seconds?'1 clean hold':weighted?'1 × 5–8 clean reps':'1 clean max set'
- const b={id,index,t,a,day,setup,target,record,weighted,testKg,primary,reason,eligible:e.eligible,deep}
+ const skill=c.adaptive&&movementKind(t.name)
+ const cue=skill==='balance'?'5 rested attempts · record entries, exits and best hold':
+  skill==='transition'?'Up to 3 rested singles · count complete returns':
+  skill==='unilateral'?'Up to 3 singles per side · record both sides, weaker side scores':''
+ const target=cue||(t.seconds?'1 clean hold':weighted?'1 × 5–8 clean reps':'1 clean max set')
+ const b={id,index,t,a,day,setup,target,record,weighted,testKg,primary,reason,eligible:!c.adaptive&&e.eligible,deep}
+ if(cue)b.adaptiveSkill=true
  d.benchmarks.push(b)
  if(reason||record?.skip)continue
  slots[day]++
  for(const x of d.list)if(x.key===t.key)x.replaced=true
  // A Wednesday retest replaces the later duplicate pull in this deload.
  for(let n=day+1;n<days.length;n++)for(const x of days[n].list)if(x.key===t.key)x.replaced=true
- if(wallMode&&c.days===3&&t.name==='Box HSPU'&&!deep&&!s.readiness?.[w+'-0']){
+ if(!c.adaptive&&wallMode&&c.days===3&&t.name==='Box HSPU'&&!deep&&!s.readiness?.[w+'-0']){
  const r=Math.min(3,Math.max(1,Math.floor(a.max/2)))
  days[0].practice.push({n:t.name,s:2,r,rest:3,rir:4,note:setup+' · Easy practice, assist as needed'})
  }
@@ -70,7 +88,7 @@ function sessionWeek(s,w,forecast=false){
  return days
 }
 function testScheduleText(s,w){
- if(w===12)return 'Deload only · Review each movement before weeks 13–16.'
+ if(w===12)return s.c.adaptive?'Review recovery and repeat the last good dose if needed. No retest.':'Deload only · Review each movement before weeks 13–16.'
  const plans=sessionWeek(s,w).map(d=>{
  const tests=d.benchmarks.filter(b=>!b.reason&&!b.record?.skip)
  return tests.length?d.day+' · '+tests.map(b=>b.t.name+(b.separate?(s.visits?.[b.id]?.date?' (fresh day '+s.visits[b.id].date+')':' (choose a visit or carry)'):'')).join(' + '):''
@@ -84,7 +102,8 @@ function liftName(n){
  'Deficit wall HSPU':'Handstand Push Up','Wall HSPU partials':'Handstand Push Up','Full-ROM wall HSPU':'Handstand Push Up','Freestanding HSPU':'Handstand Push Up',
  'Box HSPU':'Pike Push Up','Pike push-up':'Pike Push Up',
 
- 'Neutral cable pulldown':'Lat Pulldown, Cable','Ring row':'Ring Row',
+ 'Neutral cable pulldown':'Lat Pulldown, Cable','Neutral-grip pulldown':'Lat Pulldown, Cable','Ring row':'Ring Row',
+ 'Reverse fly':'Reverse Fly, Dumbbell',
  'Protracted plank':'Plank','Hollow body hold':'Hollow Body Hold','Pseudo planche push-up':'Pseudo Planche Push Up',
  'Close-grip push-up':'Diamond Push Up','Scapular push-up':'Push Up','Box pike shrug':'Pike Push Up',
  'Wall heel pulls':'Handstand','Wall handstand':'Handstand','Freestanding handstand':'Handstand',
@@ -109,11 +128,14 @@ function liftLine(x,tag,rest){
  const pause=(rest||Math.round(x.rest*60))+'s'
  const timer=time?r.split('-')[0]+'s'+(x.test?'+':'')+'|'+pause:pause
  const reps=x.test?(time?'1':x.weighted?'5-8':'1+'):time?'1':r
- const detail=[n,x.note,isWeightedPull(x)&&x.grip&&!x.note.includes(x.grip)?x.grip:'',x.missingWeek?'Earlier work unlogged. Check Dead Strict before training.':'',x.test?'One clean test. Stop before a grind or form loss. Enter result in Dead Strict.':x.rir!=='–'?x.rir+' RIR':'',time?(x.test?'Stop the count-up at your clean limit.':'Hold '+r+' seconds.'):''].filter(Boolean).join(' · ')
+ const detail=[n,x.note,isWeightedPull(x)&&x.grip&&!x.note.includes(x.grip)?x.grip:'',x.missingWeek?'Earlier work unlogged. Check Dead Strict before training.':'',x.test?(x.testCue||'One clean test.')+' Stop before a grind or form loss. Enter result in Dead Strict.':x.skillAttempts?dose(x):x.rir!=='–'?x.rir+' RIR':'',time?(x.test?'Stop the count-up at your clean limit.':'Hold '+r+' seconds.'):''].filter(Boolean).join(' · ')
  const adjustment=x.adjustment?' · '+dose(x)+' · '+x.adjustment.reason:x.checkSetup?' · '+x.checkSetup:''
  // Liftosaur has no conditional last set. Export the earned minimum and
  // keep the optional set and stop rule in the exercise instructions.
- return '// '+plain(detail+adjustment)+'\n'+title+': '+liftName(n)+equipment+' / '+(x.minSets||x.s)+'x'+reps+load+' '+timer+' / warmup: none'
+ const count=x.minSets||x.s
+ const sets=x.repsBySet&&!time&&!x.test?Array.from({length:count},(_,j)=>'1x'+targetAt(x,j)+load+' '+timer).join(', '):
+  (x.skillAttempts||count)+'x'+reps+load+' '+timer
+ return '// '+plain(detail+adjustment)+'\n'+title+': '+liftName(n)+equipment+' / '+sets+' / warmup: none'
 }
 function liftScript(s,weeks,forecast=weeks.length>1){
  let chunks=[],manifest=[],skipped=[],aliases=new Set(),total=0
@@ -141,6 +163,10 @@ function liftScript(s,weeks,forecast=weeks.length>1){
  const selected=s.visits?.[b.id]?.date
  if(selected&&!booked.has(selected))booked.set(selected,[])
  const x={id:b.id,n:b.t.name,note:b.setup+(s.visits?.[b.id]?.date?' · Planned '+s.visits[b.id].date:''),test:true,weighted:b.weighted,s:1,r:b.t.seconds?b.a.max+'s':1,rest:5}
+ if(b.adaptiveSkill){
+  x.testCue=b.target
+  if(movementKind(b.t.name)==='balance')x.skillAttempts=5
+ }
  emit(x,'Test'+(b.t.wallSlot?b.t.wallSlot==='strength'?'Deep':'Volume':b.t.name==='Box HSPU'?(b.deep||b.t.setup==='Comfortable depth'?'Deep':'Volume'):b.t.name==='Weighted dip'?(b.t.setup.startsWith('Lighter')?'Light':'Heavy'):''),selected?540:k<tests.length-1?540:300,selected?booked.get(selected):b.separate?extra:lines,selected?'Fresh tests '+selected:'')
  }
  if(tests.length)notes.push('Two easy warm-up sets, then 3-5 min rest. Test only when recovered. Allow 8-10 min between tests or split across fresh days.')
@@ -158,7 +184,7 @@ function liftScript(s,weeks,forecast=weeks.length>1){
  extra.forEach((line,i)=>parts.push('// On another fresh day, warm up before the test.\n## Separate test '+(i+1)+' after '+d.day+'\n\n'+line))
  }
  for(const [date,tests] of booked)parts.push('// Confirm timing and recovery before testing. Warm up and rest fully.\n## Fresh tests '+date+'\n\n'+tests.join('\n\n'))
- if(parts.length)chunks.push('// Dead Strict week '+w+(forecast||previewing(s,w)?' - projection only. Review in Dead Strict before training.':'')+' Warm up before work sets.\n# Week '+w+' '+(w>=13?fourthName(s):phaseNames[phase(w)])+(recovery(w)?' Deload':'')+'\n\n'+parts.join('\n\n'))
+ if(parts.length)chunks.push('// Dead Strict week '+w+(forecast||previewing(s,w)?' - projection only. Review in Dead Strict before training.':'')+' Warm up before work sets.\n# Week '+w+' '+(w>=13?fourthName(s):phaseNames[phase(w)])+(recovery(w)&&!(s.c.adaptive&&w===12)?' Deload':'')+'\n\n'+parts.join('\n\n'))
  }
  return {manifest,script:chunks.join('\n\n'),skipped,aliases:[...aliases],total}
 }

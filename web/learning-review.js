@@ -128,7 +128,7 @@ export function reviewModel(input,rules,date,answers={}) {
       r.variation?.slotId===slot.slotId && r.variation.goalId===slot.goalId && r.variation.stageId===slot.stageId)
     if(latest) {
       const log=s.logs[latest.key]
-      result.current={reps:log.snapshot.r,rir:log.snapshot.rir,sets:latest.targetSets,
+      result.current={reps:log.snapshot.r,repsBySet:log.snapshot.repsBySet,rir:log.snapshot.rir,sets:latest.targetSets,
         load:latest.load,actual:log.actual,firstRir:latest.firstRir}
     }
   }
@@ -147,7 +147,7 @@ function comparison(proposal,period,current) {
     const wave=value=>Array.isArray(value)?value.map(n=>num(n)).join(' / '):num(value)
     const dose=wave(p.weeklySets)+' sets · '+wave(p.frequency)+'× per week'
     const previous=current?[
-      current.reps?'Last target · '+num(current.sets)+' × '+text(current.reps)+' at '+text(current.rir??'—')+' RIR':'',
+      current.reps?'Last target · '+(Array.isArray(current.repsBySet)?text(current.repsBySet.slice(0,current.sets).join('/')):num(current.sets)+' × '+text(current.reps))+' at '+text(current.rir??'—')+' RIR':'',
       'Logged · '+text(current.actual)+' reps'+(current.load>0?' +'+num(current.load)+' kg':''),
       'First set · '+text(current.firstRir??'—')+' RIR'
     ].filter(Boolean).join('<br>'):'Follow the current plan'

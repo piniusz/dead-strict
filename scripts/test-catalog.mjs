@@ -5,7 +5,8 @@ import { catalog, resolveExercise, resolveExerciseId } from '../web/catalog.js'
 // Use the same classic scripts as the app without starting its browser UI.
 const engine = readFileSync('web/engine.js', 'utf8')
 const workouts = readFileSync('web/workouts.js', 'utf8')
-const api = new Function(engine + '\n' + workouts + `
+const adaptive = readFileSync('web/adaptive.js','utf8')
+const api = new Function(engine + '\n' + adaptive + '\n' + workouts + `
   return {
     goals, defaults, make, priorPlan, sessionWeek, testsFor, boxDay, movements, targetGrip,
     accessorySlots, supportDose
@@ -214,6 +215,10 @@ for (const [slot, group] of Object.entries(api.accessorySlots)) {
   }
 }
 
+// New training exercises have distinct identities from legacy return records.
+const adaptiveRows=api.priorPlan({c:{...api.defaults,adaptive:true,push:'general',pull:'general',focus:['arms','shoulders']},logs:{}},1)
+checkWeek(adaptiveRows)
+assert.ok(seen.has('reverse-fly') && seen.has('pulldown-neutral-grip'))
 // Historical exports still resolve. None of these rows are prescribed.
 for (const item of catalog.filter(x => x.returnOnly || x.pattern === 'rehab')) {
   assert.ok(!seen.has(item.id))

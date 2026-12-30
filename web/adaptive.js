@@ -1,0 +1,654 @@
+// Three-day specialization plans. A cycle's slot layout is independent of its
+// history. Easy weeks hide unused slots instead of shifting positional log IDs.
+const adaptiveFocusGroups={
+ arms:['biceps','triceps'],shoulders:['sideDelts','rearDelts'],
+ biceps:['biceps'],triceps:['triceps'],chest:['chest'],
+ back:['upperBack','lats'],lats:['lats'],upperBack:['upperBack'],sideDelts:['sideDelts']
+}
+function adaptiveValidFocus(values){
+ if(!Array.isArray(values)||values.length>2||values.some(v=>!Object.hasOwn(adaptiveFocusGroups,v)))return false
+ const areas=values.flatMap(v=>adaptiveFocusGroups[v])
+ return new Set(areas).size===areas.length
+}
+function adaptiveFocus(c){
+ const selected=[]
+ if(Array.isArray(c.focus))for(const id of c.focus)if(adaptiveValidFocus([...selected,id]))selected.push(id)
+ return selected
+}
+// Compare the last two working visits on the same weekly slot. A single
+// interrupted session or an easier practice day cannot trigger a deload.
+function adaptiveDeclines(s,from,until){
+ const slots=new Map(),declines=new Set()
+ for(const [id,a] of Object.entries(s.logs||{})){
+  const [week,day,j,part]=id.split('-')
+  if(+week<from||+week>=until||[4,8,15,16].includes(+week)||part||!a.snapshot||a.easy||a.resumed)continue
+  const key=day+'-'+j,rows=slots.get(key)||[]
+  rows.push({week:+week,id,a});slots.set(key,rows)
+ }
+ for(const rows of slots.values()){
+  const [a,b]=rows.sort((a,b)=>a.week-b.week).slice(-2)
+  if(!b||a.a.workoutDate===b.a.workoutDate||!sameWorkSetup(a.a,b.a))continue
+  if(plannedLoad(a.a.snapshot)!==plannedLoad(b.a.snapshot))continue
+  if([a,b].every(row=>['Reduce','Repeat','Pause'].includes(verdict(row.a,s,row.id))))declines.add(b.a.snapshot.n)
+ }
+ return declines
+}
+function adaptiveRecovery(s,w){
+ return w===12?adaptiveDeclines(s,9,12).size>=2:[4,8,16].includes(w)
+}
+function adaptiveSpecific(id){return id&&id!=='none'&&id!=='general'}
+function adaptiveBundle(s,w){
+ const c=s.c, push=adaptiveSpecific(c.push),pull=adaptiveSpecific(c.pull),dual=push&&pull
+ const areas=adaptiveFocus(c).flatMap(v=>adaptiveFocusGroups[v])
+ const focus=k=>areas.includes(k)
+ const days=['Monday','Wednesday','Friday'].map((day,i)=>({day:'Day '+(i+1),title:day,list:[],tips:[]}))
+ function add(i,n,sets,r,note,role='support',opts={}){
+  const list=days[i].list,j=list.length,track=i+'-'+j
+  const x={n,s:sets,r,note,rir:2,rest:role==='isolation'?1:role==='primary'?4:3,
+   adaptive:true,adaptiveRole:role,...opts}
+  if(x.n==='Neutral-grip pulldown')x.slot='pulldown'
+  if(x.main){
+   x.key=x.testKey=testKey(x);x.track=track;x.id=w+'-'+track
+   if(['unilateral','transition','lever','planche','balance'].includes(movementKind(n)))x.adaptiveSkill=true
+  }else x.auxId=w+'-'+track
+  list.push(x)
+  return x
+ }
+ const primary=(i,n,r,note)=>add(i,n,3,r,note,'primary',{main:true})
+ const practice=(i,x,sets,r)=>add(i,x.n,sets,r,x.note,'practice',{main:true,rir:3})
+ const volume=(i,x)=>add(i,x.n,3,6,x.note,'volume',{main:true,rir:3})
+ const row=(i,count=3)=>add(i,'Ring row',count,'8–12','Repeat the same body angle')
+ const press=(i,count=3)=>add(i,'Handle push-up',count,'8–12','Stable handles or floor')
+ const basicPull=(i,count=3)=>add(i,'Strict pull-up',count,'6–10','Full range · Assist as needed','general')
+ const mainPull=dual?2:0
+ const handstand=c.push==='hand'
+ const wall=c.push==='wall'||c.push==='ninety'&&c.p===1
+ if(push){
+  if(wall){
+   const starter=c.push==='wall'&&c.p===1,full=c.push==='wall'&&c.p===3
+   const x=primary(0,starter?'Pike push-up':full?'Full-ROM wall HSPU':'Wall HSPU partials',starter?5:2,
+    starter?'Feet on floor':full?'Shoulders to hand level':c.block+' cm head target · Hands on floor')
+   practice(dual?1:2,x,2,starter?4:2)
+   add(1,'Box HSPU',dual?2:3,6,c.shallow+' cm deficit · Repeat foot marks','box',{rir:3})
+  }else if(c.push==='dip'){
+   const x=primary(0,['','Feet-assisted dip','Parallel bar dip','Weighted dip'][c.p],3,'Stable bars · Same comfortable depth')
+   add(1,'Close-grip push-up',2,'8–12','Smooth lockout')
+   volume(dual?1:2,x)
+  }else if(c.push==='planche'){
+   const n=['','Planche lean','Tuck planche','Advanced tuck planche','Straddle planche'][c.p]
+   primary(0,n,'5s','Match lean and toe contact')
+   add(1,'Scapular push-up',2,'8–12','Elbows straight')
+   add(1,'Hollow body hold',2,'15–25s','Keep the line')
+   add(dual?1:2,n,dual?2:3,'4–6s','Easier lean or more support · Stop before loss of line','practice',{rir:'–'})
+  }else if(handstand){
+   const x=primary(0,['','Wall handstand','Wall heel pulls','Freestanding handstand'][c.p],c.p===2?1:'3s','Record entries, exits and best hold')
+   add(1,'Wall handstand',4,'8s','Easy line drills · Exit under control','support',{rir:'–'})
+   add(1,'Box pike shrug',2,'6–10','Push tall')
+   practice(dual?1:2,x,1,c.p===2?1:'3s')
+  }else if(c.push==='ninety'){
+   primary(0,['','','Freestanding HSPU','Assisted 90° push-up','90° push-up'][c.p],1,'Control lowering, transition and return')
+   add(1,'Bent-arm planche hold',3,'4–6s','Use foot support · Horizontal torso','support',{rir:'–'})
+   add(dual?1:2,c.p===2?'Pseudo planche push-up':'Freestanding HSPU',2,c.p===2?'3–5':'1–2','Controlled practice · Use support as needed','practice')
+  }
+ }
+ if(pull){
+  if(['pullup','chin'].includes(c.pull)){
+   const n=['','Feet-assisted ','Strict ','Weighted '][c.q]+(c.pull==='chin'?'chin-up':'pull-up')
+   const x=primary(mainPull,n,3,c.q===1?'Repeat foot support':'Full range · Match grip')
+   row(1,dual?2:3)
+   volume(dual?0:2,x)
+  }else if(c.pull==='lever'){
+   const n=goals.pull.lever[c.q].replace(' lever','')+' front lever'
+   primary(mainPull,n,'5s','Match leg shape and support')
+   row(1)
+   add(dual?0:2,n,dual?2:3,'4–6s','Easier lever · Keep hips level','practice',{rir:'–'})
+   if(!dual)add(2,'Two-arm pull-up',2,'6–8','Easy pulls','support',{rir:3})
+  }else if(c.pull==='one'){
+   primary(mainPull,['','Strict pull-up','Assisted one-arm pull-up','One-arm pull-up'][c.q],c.q===1?3:1,c.q===1?'Two hands · No swing':'Each side · Weaker side first')
+   row(1,2)
+   add(dual?0:2,'Two-arm pull-up',3,'4–6','Comfortable full reps','support',{rir:3})
+  }
+ }
+ if(c.pull==='general'){
+  basicPull(0)
+  row(1)
+  add(2,'Neutral-grip pulldown',2,'8–12','Controlled stretch · Or assisted pull-ups','general')
+  add(2,'Ring row',2,'10–15','Use a lighter angle','general')
+ }
+ if(c.push==='general'){
+  press(0).adaptiveRole='general'
+  add(1,'Pike push-up',3,'6–10','Control the descent','general')
+  add(2,'Floor push-up',2,'8–15','Smooth lockout','general')
+ }
+ // Allocate existing compound work to a priority before adding more.
+ if(focus('chest')&&c.push!=='none'&&c.push!=='general'&&c.push!=='dip'){
+  press(0,2);press(2,2)
+ }
+ if(c.pull!=='none'){
+  if(focus('lats')&&c.pull==='general'&&!focus('upperBack')){
+   days[2].list.find(x=>x.n==='Neutral-grip pulldown').s=4
+   days[2].list.find(x=>x.n==='Ring row').s=0
+  }
+  if(focus('lats')&&['lever','one'].includes(c.pull))add(1,'Neutral-grip pulldown',2,'8–12','Keep the arms fresh','general')
+  if(focus('upperBack')){
+   if(c.pull==='general'){
+    days[2].list.find(x=>x.n==='Ring row').s=3
+   }else row(0,2)
+  }
+ }
+ const generalPair=c.push==='general'&&c.pull==='general'
+ const curl=({chin:2,one:0,pullup:4,lever:4})[c.pull]??(generalPair||['planche','ninety'].includes(c.push)?4:6)
+ const triceps=['dip','planche','ninety'].includes(c.push)?2:4
+ const sideCap=['wall','dip','general'].includes(c.push)&&!['lever','one'].includes(c.pull)
+ const sides=sideCap&&c.raiseSets===6&&w>4?6:4
+ const iso=(i,slot,count)=>{
+  const [name,note]=accessorySlots[slot].choices[slotChoice(s,slot,i,w)]||accessorySlots[slot].choices[0]
+  add(i,name,count,slot==='delts'?'12–20':slot==='biceps'&&i===0?'8–12':'10–15',note,'isolation',{slot})
+ }
+ for(const i of [0,1,2]){
+  if(focus('biceps')&&c.pull!=='none'&&curl&&(i!==1||curl===6))iso(i,'biceps',curl===6?2:curl/2)
+  if((dual&&wall?i!==0:i!==1)&&focus('triceps')&&c.push!=='none')iso(i,'triceps',triceps/2)
+  if(i!==1&&focus('sideDelts')&&c.push!=='none')iso(i,'delts',sides/2)
+  if((generalPair?i!==1:i===1)&&focus('rearDelts')&&c.pull!=='none')add(i,'Reverse fly',2,'12–20','Dumbbells or cable · Smooth arc','isolation',{slot:'rearDelts'})
+ }
+ for(const [i,d] of days.entries()){
+  // Place practice before support without changing indices between weeks.
+  if(i===1&&c.push==='general'&&c.pull==='general')d.list.sort((a,b)=>Number(b.n==='Pike push-up')-Number(a.n==='Pike push-up'))
+  if(i===1)d.list.sort((a,b)=>Number(b.adaptiveRole==='practice'||!!b.main)-Number(a.adaptiveRole==='practice'||!!a.main))
+  d.list=d.list.filter(x=>x.s)
+  d.list.forEach((x,j)=>{
+   const track=i+'-'+j,id=w+'-'+track
+   if(x.main){x.track=track;x.id=id}
+   else x.auxId=id
+  })
+  d.title=d.list[0]?.n||'Rest'
+  d.tips=['Finish with clean reps in reserve. Rest fully before the priority movement.']
+  d.time=sessionMinutes(d.list)
+ }
+ return days
+}
+
+// Keep a weekly role separate from the benchmark (for example Friday's
+// standard-height doubles must never move Monday's working depth).
+function adaptiveHistory(s,w,x,t){
+ const out=[]
+ const suffix='-'+(x.id||x.auxId).split('-').slice(1).join('-')
+ for(let week=1;week<w;week++){
+  if([4,8,15,16].includes(week))continue
+  const id=week+suffix,a=s.logs?.[id],snap=a?.snapshot
+  if(!a||!snap||snap.n!==x.n||snap.testKey!==x.testKey||snap.adaptiveRole!==x.adaptiveRole)continue
+  const v=verdict(a,s,id)
+  const issue=t?evidenceIssue(s,t,a,week):measuredSetsIssue(a,s.evidenceVersion===2)
+  const good=v==='Progress'&&!issue&&!a.easy&&!a.resumed&&!snap.modified&&!snap.modification&&!a.shortRest&&
+    (s.evidenceVersion!==2||recoveryConfirmed(a))&&(!specified(a.lastRir)||!(+snap.rir>+a.lastRir))
+  out.push({w:week,a,good,v,issue})
+ }
+ return out
+}
+function adaptivePair(history,ceiling){
+ const [a,b]=history.slice(-2)
+ return !!(a?.good&&b?.good&&a.w<b.w&&trainingDayNumber(a.a)!=null&&trainingDayNumber(b.a)-trainingDayNumber(a.a)>=7&&
+  [a,b].every(row=>ceiling(row.a.snapshot,row.a))&&sameWorkSetup(a.a,b.a))
+}
+function adaptiveReps(x,values){
+ x.s=values.length;x.r=values[0]
+ if(values.some(v=>v!==x.r))x.repsBySet=values
+ else delete x.repsBySet
+}
+function adaptiveLadder(x,low,progress){
+ const amount=Math.max(0,Math.min(3,progress))
+ adaptiveReps(x,[0,1,2].map(j=>low+Number(j<amount)))
+}
+function adaptiveUnits(x){
+ return Array.from({length:x.s},(_,j)=>targetAt(x,j)).reduce((a,b)=>a+b,0)
+}
+function adaptiveWeighted(s,w,t,base,x,history,preview,blocked){
+ const volume=x.adaptiveRole==='volume'
+ const step=+s.c.increment||2.5,bw=bodyAt(s,w),pull=isWeightedPull(x)
+ const rounded=kg=>+Math.max(0,Math.round(kg/step)*step).toFixed(2)
+ const anchor=pull?pullForPlan(base):base
+ const total=((+anchor.bw||bw)+(+anchor.kg||0))*(1+anchor.max/30)
+ const start=rounded(Math.min(+base.kg,total*(volume?.76:.84)-bw))
+ const last=history.at(-1),snap=last?.a.snapshot
+ let kg=snap?plannedLoad(snap):start
+ const clean=!!last?.good&&!blocked
+ const paired=pull&&(s.c.push==='wall'&&s.c.p===2||s.c.push==='dip'&&s.c.p===3||s.c.push==='ninety'&&s.c.p===1)
+ const scheduled=[1,2,3,5,6,7,9,10,11,12,13,14].filter(n=>n<w&&!(paired&&!volume&&n===7)).length
+ const ceiling=volume?8:4
+ const earned=clean&&adaptivePair(history,z=>z.s===3&&z.r===ceiling&&!z.repsBySet&&plannedLoad(z)===kg)
+ const allowed=v=>pull?pullAllowed(s,w,v):dipAllowed(s,w,v)
+ const trial=earned&&allowed(kg+step)&&kg+step<=200
+ if(trial)kg=+(kg+step).toFixed(2)
+ if(volume){
+  x.s=3;x.r=trial?6:Math.min(8,Math.max(6,(+snap?.r||6)+Number(clean)))
+  if(preview&&!last){
+   let reps=scheduled
+   while(reps>=4&&allowed(kg+step)&&kg+step<=200){kg+=step;reps-=4}
+   x.r=Math.min(8,6+reps)
+  }
+ }else{
+  const prev=snap?adaptiveUnits(snap)-9:0
+  adaptiveLadder(x,3,preview&&!last?scheduled%5:trial?0:prev+Number(clean))
+  if(preview&&!last)for(let k=0;k<Math.floor(scheduled/5)&&allowed(kg+step)&&kg+step<=200;k++)kg+=step
+ }
+ x.basis=trial?'Two recovered top sessions · Try one load step':(volume?'Build lighter sets to 3×8':'Build to 3×4')+' twice with two clean reps left'
+ if(earned&&!trial)x.basis='Repeat within the verified equipment limit'
+ if(pull)x.grip=safeGrip(base.grip)
+ else x.dipSetup=s.c.dipSetup
+ if(last?.v==='Reduce'){
+  const reduced=reducedLoad(s,last.a,last.w,w,{note:'+'+kg+' kg'})
+  kg=reduced||0
+ }
+ x.loadKg=+kg.toFixed(2)
+ x.note='+'+x.loadKg+' kg · '+(pull?x.grip:x.dipSetup||'Check dip equipment')
+ if(pull)x.model={...modelSpec(s,t,base),kind:'pull',next:x.loadKg,bw}
+}
+function adaptiveWall(s,w,t,base,x,history,preview,blocked){
+ const last=history.at(-1),snap=last?.a.snapshot,practice=x.adaptiveRole==='practice'
+ let depth=base.depth??s.c.block
+ if(!practice){
+  if(snap?.model?.kind==='depth')depth=-snap.model.next
+  // A missed trial has no claim on the next working height. A return to
+  // triples here still needs two new successful exposures before retrying.
+  const prior=history.at(-2)?.a.snapshot
+  const revert=last&&!last.good&&snap.model?.kind==='depth'&&prior?.model?.next<snap.model.next
+  if(revert)depth=-prior.model.next
+  const next=wallNext(s,t,{...base,depth})
+  const earned=!blocked&&adaptivePair(history,z=>z.model?.next===-depth&&z.s===3&&z.r===3&&!z.repsBySet)
+  let progress=revert?adaptiveUnits(prior)-6:snap?adaptiveUnits(snap)-6+Number(last.good&&!blocked):0
+  if(earned&&next!=null){depth=next;progress=0}
+  if(preview&&!last){
+   const count=[1,2,3,5,6,7,9,10,11,12,13,14].filter(n=>n<w).length
+   for(let k=0;k<Math.floor(count/5);k++)depth=wallNext(s,t,{...base,depth})??depth
+   progress=count%5
+  }
+  if(base.max<5&&!snap)progress=0
+  if(base.max<4&&(!snap||snap.r===1&&!adaptivePair(history,z=>z.r===1)))x.r=1
+  else adaptiveLadder(x,2,progress)
+  x.basis=earned&&next!=null?'Try a controlled double 1 cm deeper. Return to the last good depth if control drops.':'Earn 3×3 on two recovered Mondays with two clean reps left.'
+ }else{
+  x.r=base.max>=5?2:1
+  x.basis='Compare the first double at the reference height. Stop if unusually hard.'
+  x.rir=3
+ }
+ x.handHeight=depth<0?s.c.handHeight:0
+ x.note=wallGuide(s,depth)
+ x.model={...modelSpec(s,t,{...base,depth}),kind:'depth',next:-depth,partial:depth>=0,bw:bodyAt(s,w)}
+}
+function adaptiveStationPull(n){
+ return ['Strict pull-up','Two-arm pull-up','Strict chin-up'].includes(n)
+}
+function adaptiveRange(s,w,x,history,blocked,preview){
+ const last=history.at(-1),a=last?.a,snap=a?.snapshot
+ if(x.adaptiveRole==='box'){
+  // Keep the box work steady around the two proposed depth trials.
+  const increase=last?.good&&!blocked&&![5,6,7,12,13].includes(w)
+  const projected=preview&&!last?[2,3,9,10,11,14].filter(n=>n<=w).length:0
+  const total=Math.min(x.s*8,Math.max(x.s*6,snap?adaptiveUnits(snap)+Number(increase):x.s*6+projected))
+  adaptiveReps(x,Array.from({length:x.s},(_,i)=>Math.floor(total/x.s)+Number(i<total%x.s)))
+  x.reference=referenceSetup(s,{name:'Box HSPU',setup:s.c.shallow+' cm deficit'},x,w,{})
+  x.basis='Leave 2–3 clean reps. Repeat the last controlled range if necessary.'
+  return
+ }
+ const [min,max]=String(x.r).split('–').map(parseFloat)
+ if(!max||String(x.r).endsWith('s'))return
+ x.range=x.r
+ const actual=row=>String(row?.actual||'').trim().split(/[, ]+/).map(Number)
+ const prior=history.findLast(row=>specified(row.a.actualLoad)&&!row.a.easy)
+ const kg=Number(prior?.a.snapshot.loadKg??prior?.a.actualLoad)||0
+ const spare=a=>!specified(a?.lastRir)||parseInt(a.lastRir)>=+x.rir
+ const top=adaptivePair(history,(z,r)=>z.s===x.s&&+r.actualLoad===kg&&spare(r)&&actual(r).slice(0,z.s).every(n=>n>=max))
+ const increase=top&&!blocked
+ const step=Math.max(.25,Math.min(10,+a?.loadStep||1))
+ let load=kg
+ if(increase&&kg>0&&kg+step<=300)load=+(kg+step).toFixed(2)
+ if(adaptiveStationPull(x.n)&&load>0&&!pullAllowed(s,w,load)){
+  if(kg>0&&!pullAllowed(s,w,kg)){
+   holdExercise(x,'Check the combined pulling station limit in Goal settings.')
+   return
+  }
+  load=kg
+ }
+ if(!increase&&last?.good&&!blocked&&snap.s===x.s){
+  const next=Math.min(max,Math.max(min,Math.min(...actual(a))+Number(spare(a))))
+  x.r=next===max?max:next+'–'+max
+ }else if(!increase&&snap&&!last.good)x.r=snap.r
+ x.basis=increase?(load>kg?'Two clean top sessions · Increase one step':'Two clean top sessions · Try a slightly harder variation with reserve'):'Build to '+max+' reps across all sets twice with reserve.'
+ x.previousKg=kg
+ if(load>0){
+  x.loadKg=load;x.note+=' · +'+load+' kg'
+ }else if(implementLoad(x))x.note+=' · Set weight'
+}
+function adaptiveDose(s,w,x,t,base,history,preview,blocked){
+ if(!t)return adaptiveRange(s,w,x,history,blocked,preview)
+ const kind=movementKind(x.n)
+ if(x.n==='Wall HSPU partials')return adaptiveWall(s,w,t,base,x,history,preview,blocked)
+ if(t.weighted)return adaptiveWeighted(s,w,t,base,x,history,preview,blocked)
+ if(x.adaptiveSkill){
+  if(x.adaptiveRole==='practice'&&kind==='balance'){
+   x.s=1;x.skillAttempts=5;x.note='Five rested attempts · Log every entry and exit';x.rir='–'
+  }else adaptiveSkill(s,w,t,base,x,blocked?history.map(z=>({...z,good:false})):history)
+  return
+ }
+ const last=history.at(-1)
+ if(x.adaptiveRole==='practice'){x.r=Math.min(x.r,Math.max(1,base.max-3));return}
+ const pike=x.n==='Pike push-up',volume=x.adaptiveRole==='volume'
+ const low=Math.max(1,Math.min(pike?5:volume?6:3,base.max-2))
+ const max=pike||volume?8:x.n==='Freestanding HSPU'?2:5
+ x.r=Math.min(max,Math.max(low,parseInt(last?.a.snapshot.r)||low)+Number(!!last?.good&&!blocked))
+ if(adaptivePair(history,z=>z.r===max))x.basis=pike?'Try raising the feet slightly. Record the new setup separately.':'Consolidate, then test the next level in a new baseline.'
+ else x.basis='Build repeatable clean reps with two left in reserve.'
+}
+// Skill checks use the measured result of the attempt. A long best hold,
+// a strong side or an eccentric alone cannot certify the prescribed work.
+function adaptiveSkillType(n){
+ const k=movementKind(n)
+ if(k==='planche'&&/push-up|bent-arm/i.test(n))return ''
+ return ['lever','planche','balance','unilateral','transition'].includes(k)?k:''
+}
+function adaptiveSkillResultIssue(n,z={},count,attempts){
+ const k=adaptiveSkillType(n)
+ if(!k)return ''
+ const missing=measuredIssue(n,z)
+ if(missing)return missing
+ if(k==='balance'){
+  if(+z.attempts!==attempts)return 'Record all '+attempts+' attempts together, including misses.'
+  if(+z.exits<+z.entries)return 'Confirm a controlled exit after each stable entry.'
+  const need=Math.max(1,attempts-1)
+  if(+z.entries<need)return 'Aim for '+need+' stable entries in '+attempts+' attempts with controlled exits.'
+  if(!/heel pulls/i.test(n)&&(+z.best!==+count||+z.best<3))return 'Count stable entries of at least three seconds and record the best clean time.'
+ }else if(k==='unilateral'||k==='transition'){
+  const assisted=/^Assisted /i.test(n)
+  if(assisted!==(z.assistance!=='None'))return 'Match the tested assistance or record a new baseline.'
+  if(k==='unilateral'){
+   if(z.range!=='Full'||+count!==Math.min(+z.left,+z.right))return 'Count full reps on the weaker side.'
+  }else if([z.lower,z.transition,z.press].some(v=>v!=='Clean'))return 'Count only clean lowering, transition and return to handstand.'
+ }else if(z.line!=='Clean')return 'Stop the timer at the first loss of line.'
+ return ''
+}
+function adaptiveSkillSetIssue(a){
+ const x=a?.snapshot
+ if(!x||!adaptiveSkillType(x.n))return ''
+ if(!x.reference||!a.sets?.length)return 'Record the tested skill setup and the actual attempts.'
+ if(a.setupChanged||a.speed==='New setup')return 'Use a separate baseline for a changed setup.'
+ for(const r of a.sets){
+  if(!r||r.lineBreak||r.interrupted&&!r.stableConfirmed)return 'Confirm clean time and technique.'
+  const issue=adaptiveSkillResultIssue(x.n,r.setup,r.reps,x.skillAttempts||5)
+  if(issue)return issue
+  if(!compatibleSetup(x.n,x.reference,r.setup))return 'Match the tested position and assistance or record a new baseline.'
+ }
+ return ''
+}
+// Block tests enter s.tests only after the later recovery check. A saved
+// baseline, a carried result and a rejected review are not fresh checks.
+function adaptiveSkillChecks(s,t,w,base,fresh){
+ const k=adaptiveSkillType(t.name),rows=[]
+ for(const start of [5,9,13]){
+  if(start>w)break
+  const a=s.tests?.[start]?.[t.key],rule=s.reviews?.[start]?.[t.key]
+  if(!a)continue
+  rows.push(rule?.reviewHold||rule?.action!=='Advance'?null:a)
+ }
+ if(fresh)rows.push(fresh)
+ const [a,b]=rows.slice(-2)
+ return !!(a&&b&&a.date&&b.date&&a.date<b.date&&[a,b].every(v=>
+  !v.skip&&!v.carried&&v.confirmed!==false&&!testEvidenceIssue(t,v)&&
+  compatibleSetup(t.name,base.setupValues,v.setupValues)&&
+  !adaptiveSkillResultIssue(t.name,v.setupValues,v.max,5)&&
+  (k==='balance'||+v.max>=10))&&compatibleSetup(t.name,a.setupValues,b.setupValues))
+}
+function adaptiveSkill(s,w,t,base,x,history){
+ const k=adaptiveSkillType(x.n)
+ if(!k)return
+ const prev=history.at(-1),earlier=history.at(-2),last=prev?.a?.snapshot
+ const clean=row=>row?.good&&row.a?.snapshot?.n===x.n&&!adaptiveSkillSetIssue(row.a)&&
+  compatibleSetup(x.n,base.setupValues,row.a.sets[0].setup)
+ const ok=clean(prev),pair=ok&&clean(earlier)&&earlier.w!==prev.w&&
+  trainingDayNumber(earlier.a)!=null&&trainingDayNumber(prev.a)>trainingDayNumber(earlier.a)&&
+  sameWorkSetup(earlier.a,prev.a)&&earlier.a.snapshot.s===last.s&&earlier.a.snapshot.r===last.r
+ const reason=prev&&!ok?'Repeat the last controlled dose. Check technique, effort and recovery. ':''
+ x.rir='–'
+ if(k==='balance'){
+  // One summary preserves the denominator. The best timed attempt counts
+  // for duration only; the stable entries and exits decide progression.
+  const count=ok&&(last.skillAttempts===6||pair&&last.skillAttempts===5&&earlier.a.snapshot.skillAttempts===5)?6:5
+  const drill=/heel pulls/i.test(x.n)
+  x.s=1;x.r=drill?1:'3s';x.skillAttempts=count
+  x.note=count+' rested attempts · Log together, including misses. '+(drill?'Count controlled releases.':'Hold stable for 3 seconds.')+' Stop if exits are unsafe.'
+  const next=adaptiveSkillChecks(s,t,w,base)&&ok
+  x.basis=reason+(next?'Two checks at 4/5 or better. Try one small balance challenge with a safe exit. Record a new stage separately.':'Build to 4 of 5 stable entries with controlled exits on two checks.')
+  return
+ }
+ if(k==='lever'||k==='planche'){
+  const cap=Math.max(1,Math.min(w<7?7:8,Math.floor(+base.max*.8)))
+  const start=Math.max(1,Math.min(5,Math.floor(+base.max/2)))
+  const same=last?.n===x.n&&last.reference&&compatibleSetup(x.n,last.reference,base.setupValues)
+  const seconds=same&&parseInt(last.r)||start
+  const step=ok&&last.s===3&&(seconds<7||pair)?1:0
+  const trial=ok&&adaptiveSkillChecks(s,t,w,base)
+  x.s=3;x.r=Math.min(cap,seconds+step)+'s'
+  x.note=k==='lever'?'Match leg shape and support. Stop when hips drop or elbows bend.':'Match lean, toe contact and support. Stop at bent elbows or sinking shoulders.'
+  x.basis=reason+(trial?'Two recovered 10 s checks. Optional separate trial with one harder shape or less support. Revert unless you can exceed 4 clean seconds. Record a new baseline for any change.':'Keep the tested shape. Earn two recovered 10 s checks before changing leverage.')
+  return
+ }
+ const assisted=/^Assisted /i.test(x.n)
+ const trial=assisted&&base.max>=2&&pair&&last.s===4&&+last.r===1
+ x.s=ok&&!trial&&(last.s===4||pair&&last.s===3&&+last.r===1)?4:3
+ x.r=1;x.rir=+base.max>=3?2:1
+ x.note=k==='unilateral'?'Singles per side · Start on the weaker side. Match support, grip and full range.':'Match support. Count the complete lowering, transition and return to handstand.'
+ if(+base.max===1){
+  x.s=2;x.rir='–'
+  x.basis='Only one clean single in the check. Stop before a grind. Use an easier stage or more assistance with a new baseline if needed.'
+  return
+ }
+ x.basis=reason+(trial?'Two clean days of four singles. Try one small reduction in help separately. Restore support if control slips. A changed setup needs a new baseline.':assisted?'Earn four clean singles on two recovered days before reducing support.':'Repeat crisp singles with reserve. Stop before a failed attempt.')
+}
+function adaptiveSkillReview(s,t,base,fresh){
+ const k=adaptiveSkillType(t.name)
+ if(!k||!base||base.skip||!fresh||fresh.skip)return null
+ const fail=reason=>({action:'Hold',reason})
+ if(fresh.confirmed===false||fresh.carried||trainingDayNumber({workoutDate:fresh.date})==null||fresh.date<=base.date)return fail('Use a fresh check and confirm recovery on a later day.')
+ const issue=testEvidenceIssue(t,fresh)
+ if(issue)return fail(issue)
+ if(!compatibleSetup(t.name,base.setupValues,fresh.setupValues))return fail('Keep the original setup. Record a new baseline for a change in support or position.')
+ const repeat=reason=>({action:'Repeat',reason})
+ const quality=adaptiveSkillResultIssue(t.name,fresh.setupValues,fresh.max,5)
+ if(quality)return repeat(quality)
+ const advance=reason=>({action:'Advance',reason})
+ if(k==='balance'){
+  return advance(adaptiveSkillChecks(s,t,16,base,fresh)?'Two checks at 4/5 or better with controlled exits. Try one small balance challenge.':'At least 4/5 stable entries with controlled exits. Repeat that result before a harder challenge.')
+ }
+ if(k==='lever'||k==='planche'){
+  if(!(+fresh.max>=+base.max))return repeat('Clean time fell at this shape. Keep support steady and repeat.')
+  return advance(adaptiveSkillChecks(s,t,16,base,fresh)?'Two clean 10 s checks. Trial one change in leverage. Revert unless you can exceed 4 clean seconds.':'Build clean time at this shape. Two recovered 10 s checks unlock a separate leverage trial.')
+ }
+ if(+fresh.max!==3||k==='unilateral'&&Math.max(+fresh.setupValues.left,+fresh.setupValues.right)>3)return repeat(k==='unilateral'?'Check three rested singles per side. The weaker side sets the score.':'Check three rested singles. Count only complete returns to handstand.')
+ return advance('Three clean singles'+(k==='unilateral'?' on each side':' with complete returns')+'. '+(/^Assisted /i.test(t.name)?'Earn two recovered days of four singles before reducing assistance. Record a new baseline for any change.':'Repeat crisp singles before adding reps.'))
+}
+
+// Refresh only open prescriptions. All saved work remains on its original
+// slot, including optional isolation work and omitted test-week exercises.
+function adaptiveLight(s,w,i,x,deload,taper){
+ const c=s.c,wall=c.push==='wall'||c.push==='ninety'&&c.p===1
+ const singleWall=wall&&c.pull==='general'
+ if(x.skillAttempts){
+  x.skillAttempts=taper?4:3
+  x.note=x.skillAttempts+' easy attempts · Count entries and controlled exits'
+ }else if(x.main){
+  delete x.repsBySet
+  if(x.adaptiveRole==='primary'){
+   x.s=2
+   x.r=x.adaptiveSkill?(String(x.r).endsWith('s')?Math.min(4,parseInt(x.r))+'s':1):Math.min(taper&&(isWeightedPull(x)||x.n==='Weighted dip')?3:2,parseInt(x.r))
+  }else if(deload)x.s=0
+  else {x.s=Math.ceil(x.s/2);if(x.adaptiveRole==='practice'){x.s=2;x.r=1}}
+ }else{
+  const area=x.slot
+  if(singleWall&&x.adaptiveRole==='box'){x.s=taper?2:0;x.r=5;delete x.repsBySet}
+  else if(singleWall&&x.adaptiveRole==='isolation'){
+   x.s=area==='biceps'?(taper?i===1?0:2:i===0?0:2):area==='delts'&&taper?2:1
+  }else if(singleWall&&x.n==='Strict pull-up')x.s=2
+  else if(singleWall&&i===1&&x.n==='Ring row')x.s=taper?2:3
+  else if(singleWall&&i===2&&x.adaptiveRole==='general')x.s=taper?1:0
+  else if(deload&&x.adaptiveRole==='support'&&i===1&&adaptiveSpecific(c.push)&&adaptiveSpecific(c.pull))x.s=0
+  else x.s=Math.ceil(x.s/2)
+  if(x.repsBySet)delete x.repsBySet
+ }
+ if(deload&&x.model?.kind==='depth'){
+  const depth=prescribedTest(s,w,{name:x.n,key:x.key})?.depth??s.c.block
+  x.model.next=-depth;x.model.partial=depth>=0
+  x.note=wallGuide(s,depth)
+  x.handHeight=depth<0?c.handHeight:0
+ }
+ if(x.s&&x.loadKg>0){
+  const step=+c.increment||2.5
+  const load=x.main?Math.max(0,Math.floor(((bodyAt(s,w)+x.loadKg)*.9-bodyAt(s,w))/step)*step):x.loadKg
+  x.note=x.note.replace('+'+x.loadKg+' kg','+'+load+' kg')
+  x.loadKg=load
+  if(x.model)x.model.next=load
+ }
+ if(x.rir!=='–')x.rir=deload?4:3
+ x.basis=deload?'Easy work · Keep at least three clean reps left':'Taper · Use a familiar setup'
+ x.light=true;x.modification=deload?'deload':'recovery'
+ if(!x.s){x.optionalOff=true;x.rest=0;x.r='Skip'}
+}
+function adaptiveHarder(x,last){
+ return x.adaptiveRole==='primary'&&last&&
+ (x.model?.kind==='depth'&&x.model.next>last.model?.next||x.loadKg>plannedLoad(last))
+}
+function adaptivePlan(s,w,forecast=false){
+ const days=adaptiveBundle(s,w)
+ if(!s.tests||!s.logs)return days
+ const items=movements(s,w)
+ const preview=forecast||blockStart(w)>activeStart(s)
+ const deload=adaptiveRecovery(s,w),taper=w===15
+ const pressingDecline=s.c.raiseSets===6&&w>4&&
+  [...adaptiveDeclines(s,Math.max(1,w-3),w)].some(n=>recoveryGroup(n)==='push')
+ // An already-saved trial consumes this week's allowance, even if a later
+ // visit was logged first. Never allocate a second trial after reload.
+ let changed=days.some(d=>d.list.some(x=>{
+  const snap=s.logs[x.id]?.snapshot
+  if(!snap||x.adaptiveRole!=='primary')return false
+  const previous=adaptiveHistory(s,w,x,items.find(t=>t.key===x.key)).at(-1)
+  return adaptiveHarder(x.main?snap:x,previous?.a.snapshot)
+ }))
+ for(const [i,d] of days.entries()){
+  const readiness=s.readiness?.[w+'-'+i]
+  for(const x of d.list){
+   const id=x.id||x.auxId,entry=s.logs[id],t=x.key&&items.find(z=>z.key===x.key)
+   const base=t&&prescribedTest(s,w,t),rule=t&&s.reviews?.[blockStart(w)]?.[t.key]
+   if(entry?.snapshot){
+    Object.assign(x,entry.snapshot)
+    x.status=verdict(entry,s,id)
+    continue
+   }
+   if(readiness==='rest'){holdExercise(x,'Rest day');continue}
+   if(t&&(!base||base.skip||rule?.action==='Skip')){
+    holdExercise(x,'No active benchmark · Reassess when ready')
+    continue
+   }
+   const history=adaptiveHistory(s,w,x,t),last=history.at(-1)
+   const prior=Array.from({length:w-1},(_,j)=>j+1).findLast(n=>![4,8,15,16].includes(n)&&!(n===12&&adaptiveRecovery(s,n)))
+   const missing=prior&&!preview&&(!last||last.w!==prior)
+   const path=returnStatus(s,recoveryGroup(x.n),w*10+i+1)
+   const reviewHold=rule&&rule.action!=='Advance'&&(!last||last.w<blockStart(w))
+   const blocked=!!(reviewHold||missing||path.pending||readiness==='light'||deload||taper||changed&&x.adaptiveRole==='primary')
+   adaptiveDose(s,w,x,t,base,history,preview,blocked)
+   if(!x.s)continue
+   if(adaptiveHarder(x,last?.a.snapshot))changed=true
+   if(missing&&t&&!s.readiness?.[prior+'-'+i]&&!deload&&!taper){
+    x.missingWeek=prior;x.status='Held · W'+prior+' unlogged'
+   }else if(last&&!last.good&&!deload){
+    x.status=last.v==='Progress'?'Hold':last.v
+    x.basis=(last.issue||'Check effort and recovery')+'. Repeat at the last controlled dose.'
+   }
+   if(x.adaptiveRole==='isolation'&&x.slot==='delts'&&x.s===3&&!preview){
+    const same=history.filter(r=>r.good)
+    if(!last?.good||same.length<2||reviewHold||pressingDecline||changed&&last.a.snapshot.s<3)x.s=2
+    if(pressingDecline)x.basis='Keep four weekly raise sets while pressing performance recovers.'
+   }
+   if(deload||taper||readiness==='light')adaptiveLight(s,w,i,x,deload||readiness==='light',taper)
+   if(!x.s)continue
+   if(!deload&&!taper&&(last?.v==='Reduce'||rule?.action==='Reduce'&&reviewHold)){
+    delete x.repsBySet
+    x.s=Math.min(2,x.s)
+    if(!String(x.r).endsWith('s'))x.r=Math.min(parseInt(x.r),x.main?2:parseInt(x.r))
+    x.rir=x.rir==='–'?'–':4;x.light=true;x.modification='reduced'
+    x.basis='Reduced after missed work · Leave ample reserve'
+   }
+   if(x.model){x.model.applied=true;x.model.summary=x.basis}
+   x.projected=preview
+   if(!t&&s.c.push==='general'&&recoveryGroup(x.n)==='push'&&x.adaptiveRole!=='isolation'){
+    x.adaptiveRole='general'
+    if(path.mode){
+     if(path.pending||path.latest===w*10+i)holdExercise(x,'Complete the morning check before returning.')
+     else protectExercise(x,path)
+     delete x.loadKg
+    }else if(needsReentry(s,w,i,'push')){
+     x.s=1;x.r=1;x.rir=4;x.modification='reduced';x.light=true
+     x.reentry=true;x.note='Easy supported return · No added load';delete x.loadKg
+    }
+   }
+   if(t){
+    if(wallLimitConflict(s,t,base)||x.model?.kind==='depth'&&x.model.next>wallCeiling(s))holdExercise(x,'Check the hand height and usable wall deficit.')
+    else if(x.n==='Weighted dip'&&!dipAllowed(s,w,x.loadKg))holdExercise(x,'Check dip supports and combined working limit.')
+    else if(isWeightedPull(x)&&(x.grip==='Grip unconfirmed'||!pullAllowed(s,w,x.loadKg)))holdExercise(x,'Check grip and station limit in Goal settings.')
+    if(path.mode){
+     if(path.pending||path.latest===w*10+i)holdExercise(x,'Complete the morning check before returning.')
+     else protectExercise(x,path)
+    }else if(needsReentry(s,w,i,recoveryGroup(x.n))&&x.s){
+     x.s=1;x.r=t.seconds?'3s':1;x.rir=t.seconds?'–':4;x.light=true;x.modification='reduced'
+     x.reentry=true;x.note='First session back · Easy variation, no added load'
+     delete x.model;delete x.loadKg
+    }
+    if(!x.s||x.returning||x.modification==='reduced')delete x.repsBySet
+    if(x.returning)delete x.loadKg
+    if(x.paused||x.returning||x.reentry){
+     // These checks use a single supported effort, never an attempt at
+     // the original strength or balance standard.
+     delete x.adaptiveSkill;delete x.skillAttempts;delete x.reference
+    }else x.reference=referenceSetup(s,t,x,w,base)
+   }
+  }
+  d.tips=[deload?'Use easy work. Stop before a grind.':taper?'Reduce volume and keep familiar setups.':'Keep the first movement fresh. Add reps only with good recovery.']
+  if(adaptiveSpecific(s.c.push)&&adaptiveSpecific(s.c.pull))d.tips.push('If both goals qualify, try one harder setup this week and repeat the other.')
+  d.title=d.list.find(x=>x.s)?.n||'Recovery'
+ }
+ applyActions(s,w,days)
+ if(s.timeBudgets)days.forEach((day,i)=>applyTimeBudget(s,w,i,day))
+ return days
+}
+function adaptiveDecision(s,t,start,fresh,mode){
+ const base=prescribedTest(s,start-1,t)
+ const e=reviewEvidence(s,t,start)
+ const result=(action,reason,carry=false)=>({adaptive:true,action,reason,stage:0,
+  ...(carry&&base?{reviewHold:true,doseTest:{...base}}:{})})
+ if(e.pause||e.returning)return result('Pause',e.msg,true)
+ if(fresh?.skip||mode==='skip')return result('Skip','Excluded until reassessed.')
+ if(!base||base.skip)return fresh?result('Build','Begin from the verified baseline.'):result('Skip','Set a fresh baseline first.')
+ const issue=fresh&&s.evidenceVersion===2&&retestIssue(t,base,fresh,s,start-1)
+ if(issue)return result('Hold',issue,true)
+ if(isWeightedPull({n:t.name})&&fresh?.max>0&&fresh.max<4){
+  const kg=pullRetestKg(s,start,fresh),r=result('Repeat','Fewer than four reps. Try a lighter test at +'+kg+' kg.',true)
+  r.doseTest.nextTestKg=kg
+  return r
+ }
+ if(!e.good)return result(e.failed?'Reduce':e.pause||e.pending?'Hold':'Repeat',e.msg,true)
+ const skill=adaptiveSkillReview(s,t,base,fresh)
+ if(skill)return result(skill.action,skill.reason,skill.action!=='Advance')
+ if(fresh){
+  const check=reviewComparison(s,t,start,fresh)
+  if(check.confirmed||effortMismatch(base,fresh))return result('Repeat','Keep the proven dose and confirm performance under matching conditions.',true)
+ }
+ const note=t.name==='Wall HSPU partials'?' Keep the test height fixed. Two recovered 3×3 sessions earn a 1 cm training trial.':
+  isWeightedPull({n:t.name})&&fresh?.max>8?' Saved '+fresh.max+' reps. Use eight for planning and retest at +'+pullRetestKg(s,start,fresh)+' kg.':''
+ return result('Advance','Continue from the last recovered dose.'+note)
+}
+function adaptiveMilestone(t){
+ if(t.name==='Wall HSPU partials')return 'Keep the retest height fixed. Two recovered 3×3 Mondays at one working height earn a 1 cm trial with a safe exit.'
+ if(t.weighted)return 'Repeat 3×4 twice with reserve before adding one step. Build lighter sessions to 3×8 separately.'
+ const kind=movementKind(t.name)
+ if(kind==='balance')return 'Track all five attempts, stable entries and controlled exits. Look for four successes on two checks.'
+ if(['planche','lever'].includes(kind))return 'Confirm two clean 10-second holds before trying a new position.'
+ if(['transition','unilateral'].includes(kind))return 'Repeat four controlled singles twice before trying less assistance. Record the new setup separately.'
+ return 'Build repeatable clean reps with two left in reserve before moving to a harder variation.'
+}

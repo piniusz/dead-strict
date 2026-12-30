@@ -83,18 +83,19 @@ function saveProblem(message){
  }
  return false
 }
-const name=(c,t)=>goals[t][c[t]][0],stage=(c,t)=>goals[t][c[t]][t==='push'?c.p:c.q]
+const name=(c,t)=>goals[t][c[t]][0],stage=(c,t)=>goals[t][c[t]][t==='push'?c.p:c.q]||''
 const label=c=>['push','pull'].filter(t=>c[t]!=='none').map(t=>name(c,t)).join(' + ')
 const opt=(k,v,current)=>'<option value="'+esc(k)+'" '+(current==k?'selected':'')+'>'+esc(v)+'</option>'
 function controls(){
  let d=draft,only=d.push==='none'||d.pull==='none'
  const testing=!!$('#assessment')||!!$('#review')
- if(only&&d.days===4)d.days=3
- $('#goals').innerHTML=['push','pull'].map((t,i)=>'<div class="group"><label class="field" for="'+t+'">'+ic(t)+' '+(i?'Pull':'Push')+' goal</label><select id="'+t+'">'+Object.entries(goals[t]).map(([k,v])=>opt(k,v[0],d[t])).join('')+'</select>'+(d[t]==='none'?'':'<button type="button" class="stage" data-edit="'+t+'">'+stage(d,t)+ic('edit',15)+'</button>')+'</div>').join('')
- $('#freq').innerHTML=[2,3,4].map(n=>'<button type="button" aria-pressed="'+(d.days===n)+'" class="'+(d.days===n?'on':'')+'" data-days="'+n+'" '+(n===4&&only?'disabled':'')+'>'+n+'</button>').join('')
+ if(d.adaptive||only&&d.days===4)d.days=3
+ const choices=t=>typeof studio!=='undefined'?studio.goalChoices(d,t):Object.entries(goals[t]).map(([k,v])=>opt(k,v[0],d[t])).join('')
+ $('#goals').innerHTML=['push','pull'].map((t,i)=>'<div class="group"><label class="field" for="'+t+'">'+ic(t)+' '+(i?'Pull':'Push')+' goal</label><select id="'+t+'">'+choices(t)+'</select>'+(!stage(d,t)?'':'<button type="button" class="stage" data-edit="'+t+'">'+stage(d,t)+ic('edit',15)+'</button>')+'</div>').join('')
+ $('#freq').innerHTML=[2,3,4].map(n=>'<button type="button" aria-pressed="'+(d.days===n)+'" class="'+(d.days===n?'on':'')+'" data-days="'+n+'" '+(n===4&&only||d.adaptive&&n!==3?'disabled':'')+'>'+n+'</button>').join('')
  $('#error').textContent=d.push==='none'&&d.pull==='none'?'Select at least one goal.':''
  $('#generate').disabled=!!$('#error').textContent
- $('#generate').innerHTML=ic('bolt')+'Baseline tests'
+ $('#generate').innerHTML=ic('bolt')+(d.adaptive&&!testsFor(d).length?'Review plan':'Baseline tests')
  if(typeof studio!=='undefined')studio.setupControls(d)
  if(testing&& !$('#generate').disabled)assessment(0,false)
  else if(testing){$('#program').innerHTML='';paintScreen()}
@@ -110,15 +111,25 @@ function show(title,html){
  $('#dialogHeading')?.focus?.({preventScroll:true})
 }
 function details(profile=false){
- const d=draft,select=(t,k)=>d[t]==='none'?'':'<div class="group"><label for="'+k+'">'+name(d,t)+' level</label><select id="'+k+'">'+goals[t][d[t]].slice(1).map((v,i)=>opt(i+1,v,d[k])).join('')+'</select></div>'
+ const d=draft,select=(t,k)=>!stage(d,t)?'':'<div class="group"><label for="'+k+'">'+name(d,t)+' level</label><select id="'+k+'">'+goals[t][d[t]].slice(1).map((v,i)=>opt(i+1,v,d[k])).join('')+'</select></div>'
  const num=(k,t,min=0,max=100,step=.5)=>'<div class="group"><label for="'+k+'">'+t+'</label><input required type="number" step="'+step+'" min="'+min+'" max="'+max+'" id="'+k+'" value="'+(d[k]??(k==='increment'?2.5:0))+'"></div>'
  const check=(k,t)=>'<label class="field"><input type="checkbox" id="'+k+'" '+(d[k]?'checked':'')+'>'+t+'</label>'
  let wall=['wall','ninety'].includes(d.push),loaded=['pullup','chin'].includes(d.pull)
  const activeStation=state.tests&&loaded&&d.pull===state.c.pull
- show(profile?'Training profile':'Training details','<form id="extras"><p>Draft for your next baseline. Lower equipment limits also apply to open workouts now. Use Goal settings to raise an active limit.</p>'+select('push','p')+select('pull','q')+'<h3>Accessories</h3>'+check('side','Side delts')+check('arms','Direct arm work')+(d.push!=='none'?check('rings','Chest push-up slot'):'')+'<div class="group"><h3>Measurements</h3>'+num('kg','Bodyweight (kg)',30,250,.1)+(loaded?num('target','Target added weight (% of bodyweight)',1,200,1)+num('increment','Smallest load increment (kg)',.25,10,.25)+num('stationKg','Verified combined station limit (kg) · 0 if unknown',0,600,.25):'')+(d.push==='dip'?num('dipLimit','Dip station · Combined limit (kg)',0,600,.25)+'<label>Dip setup<textarea rows="1" class="expandField" id="dipSetup" maxlength="80" placeholder="Bar type and spacing">'+esc(d.dipSetup||'')+'</textarea></label>':'')+(wall?num('block','Wall head target (cm)')+num('shallow','Volume box deficit (cm)')+num('deep','Strength box deficit (cm)')+num('volumeVest','Volume test vest (kg)',0,40,.25)+num('vest','Strength test vest (kg)',0,40,.25)+num('vestLimit','Vest limit (kg)',0,40,.25)+check('fixedVest','Fixed vest · Only use tested vest loads'):'')+'</div><p>Home setup · Wall, handles, box, rings, cable, dumbbell and a rated pull-up or dip station as needed.</p><button class="primary wide">Apply settings</button></form>')
+ const extras=d.adaptive?'<h3>Muscle priorities</h3><p>'+esc(studio.focusNames(d)||'No extra emphasis')+' · Edit in Plan settings.</p>':
+  '<h3>Accessories</h3>'+check('side','Side delts')+check('arms','Direct arm work')+(d.push!=='none'?check('rings','Chest push-up slot'):'')
+ show(profile?'Training profile':'Training details','<form id="extras"><p>Draft for your next plan. Lower equipment limits also apply to open workouts now. Use Goal settings to raise an active limit.</p>'+select('push','p')+select('pull','q')+extras+
+  '<div class="group"><h3>Measurements</h3>'+num('kg','Bodyweight (kg)',30,250,.1)+
+  (loaded?num('target','Target added weight (% of bodyweight)',1,200,1):'')+
+  (loaded||d.adaptive&&d.push==='dip'?num('increment','Smallest load increment (kg)',.25,10,.25):'')+
+  (loaded?num('stationKg','Verified combined station limit (kg) · 0 if unknown',0,600,.25):'')+
+  (d.push==='dip'?num('dipLimit','Dip station · Combined limit (kg)',0,600,.25)+'<label>Dip setup<textarea rows="1" class="expandField" id="dipSetup" maxlength="80" placeholder="Bar type and spacing">'+esc(d.dipSetup||'')+'</textarea></label>':'')+
+  (wall?num('block','Wall head target (cm)')+num('shallow','Volume box deficit (cm)')+
+   (d.adaptive?'':num('deep','Strength box deficit (cm)')+num('volumeVest','Volume test vest (kg)',0,40,.25)+num('vest','Strength test vest (kg)',0,40,.25)+num('vestLimit','Vest limit (kg)',0,40,.25)+check('fixedVest','Fixed vest · Only use tested vest loads')):'')+
+  '</div><p>Use secure equipment and a rated station for pull-ups and dips.</p><button class="primary wide">Apply settings</button></form>')
  if(activeStation)$('#stationKg').closest('.group').insertAdjacentHTML('beforeend',
   '<p class="detail">Active station limit · '+(state.c.stationKg?esc(state.c.stationKg)+' kg':'Unverified')+'. A lower limit also applies to open workouts. For a higher active limit, use More → Goal settings.</p>')
- $('#extras').onsubmit=e=>{e.preventDefault();if(wall&&+$('#deep').value<+$('#shallow').value){$('#deep').setCustomValidity('Use a depth at least as large as the volume deficit.');$('#deep').reportValidity();$('#deep').oninput=$('#shallow').oninput=()=>$('#deep').setCustomValidity('');return}
+ $('#extras').onsubmit=e=>{e.preventDefault();if(wall&&!d.adaptive&&+$('#deep').value<+$('#shallow').value){$('#deep').setCustomValidity('Use a depth at least as large as the volume deficit.');$('#deep').reportValidity();$('#deep').oninput=$('#shallow').oninput=()=>$('#deep').setCustomValidity('');return}
  const limits={}
  for(const k of ['stationKg','dipLimit','vestLimit']){
   const input=$('#'+k)
@@ -136,7 +147,7 @@ function details(profile=false){
  for(let el of e.target.querySelectorAll('input,select,textarea'))d[el.id]=el.type==='checkbox'?el.checked:['text','textarea'].includes(el.type)?el.value.trim():+el.value
  $('#dialog').close();controls()
  if(lower)render()
- toast(lower?'Updated the active equipment limit. Other changes apply to your next baseline.':'Settings applied. Review your baseline tests.')}
+ toast(lower?'Updated the active equipment limit. Other changes apply to your next baseline.':d.adaptive?'Settings applied. Review your plan.':'Settings applied. Review your baseline tests.')}
 }
 $('#profile').onclick=()=>details(true);$('#details').onclick=()=>details();$('#goals').onclick=e=>{if(e.target.closest('[data-edit]'))details()}
 function sessionCue(d,print){
@@ -234,8 +245,8 @@ function render(){
  let {c,week:w}=state
  if(typeof screenName!=='undefined'&&screenName==='plan'&&browseWeek)w=browseWeek
  let block=state.logs?phase(w):0, weeks=[1,2,3,4].map(n=>n+4*block)
- let days=sessionWeek(state,w),title=['','Foundation','Build','Progress','Deload'][(w-1)%4+1],tgt=['pullup','chin'].includes(c.pull)?'<p><b>Pull target</b> &nbsp; +'+Number((bodyAt(state,w)*c.target/100).toFixed(2))+' kg at '+bodyAt(state,w)+' kg bodyweight ('+c.target+'%). Use a station rated for weighted pulls. This is a long-term target.</p>':''
- $('#program').innerHTML='<section data-page="plan"><div class="line"><h2>Your plan</h2><div class="actions"><button id="save" class="btn" aria-label="Save plan">'+ic('bookmark')+'Save<span class="saveword">plan</span></button><button id="print" class="square" title="Print or save PDF" aria-label="Print or save PDF">'+ic('print')+'</button></div></div><div class="meta">'+(state.logs?'16 weeks':'4 weeks')+'<b></b>'+c.days+' days per week<b></b>'+title+'</div><div class="syncbar">'+(state.tests&&accessoryRows(state,w).length?'<button id="accessoryEdit" class="btn">Accessory slots</button>':'')+(state.tests&&movements(state).some(boxDay)?'<button class="btn" id="boxLoads">Box loads</button>':'')+'</div>'+pendingSync()+(state.tests?roadmap(w):phasePanel(block))+'<div class="weeks">'+weeks.map(n=>'<button data-w="'+n+'" class="'+(w===n?'on':'')+'" aria-pressed="'+(w===n)+'">Week '+n+'</button>').join('')+'</div><div id="weekPreview"></div><button class="wide primary" data-use-week="'+w+'">'+(w===state.week?'Train this week':blockStart(w)===activeStart(state)?'Make week '+w+' active':'Return to current training')+'</button><div class="note">'+(state.logs?weekNote(w):'Original four-week plan.')+'</div>'+waveTable(weeks,w)+(state.tests&&movements(state).length?nextAction(w):testBar(w))+'</section><section data-page="train"><div id="sessionHead"></div>'+pathPanel(state,w,days)+'<div id="days">'+days.map((d,i)=>dayHTML(d,i,w)).join('')+'</div><details class="card help"><summary>Progression & recovery '+ic('down')+'</summary><p><b>'+label(c)+'</b></p>'+tgt+'<p>Warm up for five minutes and do two easy practice sets. RIR means clean reps left in reserve. Slashes separate reps for each set. For holds, stop with several seconds left.</p><p>'+(state.logs?'Mainente-inspired progression. Forecasts assume clean sessions. Live targets hold when prior work is missing. Follow an increase only after confirming both. A new block starts from the latest test. Slow reps repeat, missed reps or lost form reduce work, and worse symptoms pause that movement. Stop any other exercise that provokes symptoms. Every fourth week is lighter. Weeks 13–15 adapt to the previous block for each lift. Reassess in week 16.':'Weekly targets are optional.')+' Never add vest weight and wall depth in the same week.</p><p>Use stable equipment and a safe exit for inversions. Stop if anything hurts. If symptoms worsen the next morning, reduce the load and consult your clinician if they persist.</p>'+'</details></section><div class="printonly"></div>'
+ let days=sessionWeek(state,w),title=c.adaptive?(w===12?'Recovery review':w===15?'Taper':recovery(w)?'Review':'Adaptive'):['','Foundation','Build','Progress','Deload'][(w-1)%4+1],tgt=['pullup','chin'].includes(c.pull)?'<p><b>Pull target</b> &nbsp; +'+Number((bodyAt(state,w)*c.target/100).toFixed(2))+' kg at '+bodyAt(state,w)+' kg bodyweight ('+c.target+'%). Use a station rated for weighted pulls. This is a long-term target.</p>':''
+ $('#program').innerHTML='<section data-page="plan"><div class="line"><h2>Your plan</h2><div class="actions"><button id="save" class="btn" aria-label="Save plan">'+ic('bookmark')+'Save<span class="saveword">plan</span></button><button id="print" class="square" title="Print or save PDF" aria-label="Print or save PDF">'+ic('print')+'</button></div></div><div class="meta">'+(state.logs?'16 weeks':'4 weeks')+'<b></b>'+c.days+' days per week<b></b>'+title+'</div><div class="syncbar">'+(state.tests&&accessoryRows(state,w).length?'<button id="accessoryEdit" class="btn">Accessory slots</button>':'')+(state.tests&&movements(state).some(boxDay)?'<button class="btn" id="boxLoads">Box loads</button>':'')+'</div>'+pendingSync()+(state.tests?roadmap(w):phasePanel(block))+'<div class="weeks">'+weeks.map(n=>'<button data-w="'+n+'" class="'+(w===n?'on':'')+'" aria-pressed="'+(w===n)+'">Week '+n+'</button>').join('')+'</div><div id="weekPreview"></div><button class="wide primary" data-use-week="'+w+'">'+(w===state.week?'Train this week':blockStart(w)===activeStart(state)?'Make week '+w+' active':'Return to current training')+'</button><div class="note">'+(state.logs?weekNote(w):'Original four-week plan.')+'</div>'+waveTable(weeks,w)+(state.tests&&(c.adaptive||movements(state).length)?nextAction(w):testBar(w))+'</section><section data-page="train"><div id="sessionHead"></div>'+pathPanel(state,w,days)+'<div id="days">'+days.map((d,i)=>dayHTML(d,i,w)).join('')+'</div><details class="card help"><summary>Progression & recovery '+ic('down')+'</summary><p><b>'+label(c)+'</b></p>'+tgt+'<p>Warm up for five minutes and do two easy practice sets. RIR means clean reps left in reserve. Slashes separate reps for each set. For holds, stop with several seconds left.</p><p>'+(c.adaptive?'Log your actual sets and confirm recovery on a later day. Repeat a target when the setup changes or control slips. Progress within each range before increasing difficulty. Weeks 4, 8 and 16 are lighter. Review recovery in week 12.':state.logs?'Mainente-inspired progression. Forecasts assume clean sessions. Live targets hold when prior work is missing. Follow an increase only after confirming both. A new block starts from the latest test. Slow reps repeat, missed reps or lost form reduce work, and worse symptoms pause that movement. Stop any other exercise that provokes symptoms. Every fourth week is lighter. Weeks 13–15 adapt to the previous block for each lift. Reassess in week 16.':'Weekly targets are optional.')+' Never add vest weight and wall depth in the same week.</p><p>Use stable equipment and a safe exit for inversions. Stop if anything hurts. If symptoms worsen the next morning, reduce the load and consult your clinician if they persist.</p>'+'</details></section><div class="printonly"></div>'
  const tools=$('#program .syncbar'),launch=$('#program [data-use-week]')
  if(typeof studio!=='undefined'&&screenName==='plan')$('#weekPreview').innerHTML=studio.planView(state,w,days)
  launch.after(tools);tools.hidden=!tools.childElementCount
@@ -347,7 +358,7 @@ function feedback(id){
  (x.model&&((state.effortAdjustments===true&&effortLift(state,x))||x.adjustment||old.shortRest)?'<label class="field"><input type="checkbox" name="shortRest" '+(old.shortRest?'checked':'')+'>Rest cut short</label>':'')+
  '<button type="button" class="btn wide" id="allClean">All clean · Target met, good form, no slowing</button>'+
  ask('complete','Completed the target sets and reps?',yn)+ask('form','Kept the intended form and range?',yn)+ask('slow','Significant slowing or loss of control?',yn)+ask('joints','How were your joints the next morning?',[['','Pending'],['ok','No worse'],['worse','Worse']])+
- '<label for="actual">Training notes (optional)</label><textarea rows="1" class="expandField" id="actual" maxlength="180" placeholder="Reps, depth, load or hold time">'+esc(old.notes||'')+'</textarea><div id="advice" class="tip" aria-live="polite"></div><button class="primary wide">Save feedback</button>'+(state.logs[id]?'<button type="button" class="wide" id="clearLog">Remove entry</button>':'')+'<details class="path"><summary>Progression targets</summary><p>'+(x.steps||[[x.s,x.r]]).map(a=>a.join(' × ')).join(' &nbsp; / &nbsp; ')+'</p><p>Keep the same setup. Repeat a target whenever you need more practice. Recovery weeks do not advance these targets.</p></details></form>')
+ '<label for="actual">Training notes (optional)</label><textarea rows="1" class="expandField" id="actual" maxlength="180" placeholder="Reps, depth, load or hold time">'+esc(old.notes||'')+'</textarea><div id="advice" class="tip" aria-live="polite"></div><button class="primary wide">Save feedback</button>'+(state.logs[id]?'<button type="button" class="wide" id="clearLog">Remove entry</button>':'')+'<details class="path"><summary>Progression targets</summary><p>'+(x.adaptive?esc(dose(x)):(x.steps||[[x.s,x.r]]).map(a=>a.join(' × ')).join(' &nbsp; / &nbsp; '))+'</p><p>Keep the same setup. Repeat a target whenever you need more practice. Recovery weeks do not advance these targets.</p></details></form>')
  if(resume&&!old.resumed)$('#ready').checked=false
  const form=$('#feedback')
  const fields=form.elements
@@ -398,7 +409,7 @@ function feedback(id){
  const issue=feedbackIssue(a)
  if(issue&&!highSymptoms(a)){$('#advice').textContent=issue;return}
 
- const messages={Hold:'Keep the same target without progression.',Pause:'Skip this movement. Review symptoms before resuming.',Reduce:'Use less work and an easier variation.',Repeat:'Repeat the target with steady speed.','Morning check':'Come back tomorrow to confirm recovery.',Progress:recovery(w)||w>=13?'Recovery logged. Reassess after this block.':'Clean session. Check the next target after saving.'}
+ const messages={Hold:'Keep the same target without progression.',Pause:'Skip this movement. Review symptoms before resuming.',Reduce:'Use less work and an easier variation.',Repeat:'Repeat the target with steady speed.','Morning check':'Come back tomorrow to confirm recovery.',Progress:state.c.adaptive?'Clean session. Review the next target after saving.':recovery(w)||w>=13?'Recovery logged. Reassess after this block.':'Clean session. Check the next target after saving.'}
  let msg=verdictLabel(a,state,id)+' · '+messages[v]
  const signal=assessmentSignals(a)
  if(signal.gap!=null)msg+=' Last set · '+(signal.gap>0?'+':'')+signal.gap+' RIR versus target.'
@@ -406,7 +417,7 @@ function feedback(id){
  if(x.model&&a.firstRir!=='5+'&&a.firstRir!==''&&a.firstRir!=null&&a.actual?.trim()){
   const firstReps=+a.actual.trim().split(/[, ]+/)[0]
   msg+=' First-set capacity · '+(firstReps+Number(a.firstRir))+' reps.'
-  if(+a.firstRir<+x.rir)msg+=' '+lowReserveLabel(firstReps,parseInt(x.r))+'. Ease back before the next set.'
+  if(+a.firstRir<+x.rir)msg+=' '+lowReserveLabel(firstReps,targetAt(x,0))+'. Ease back before the next set.'
  }
  if(signal.recovery==='monitor')msg+=' Monitor discomfort before progressing.'
  if(highSymptoms(a))msg='Stop provoking work. Related work will pause. Check Recovery before loading again.'
@@ -414,8 +425,8 @@ function feedback(id){
  if(!a.complete||!a.form||!a.slow)msg='Answer the three training questions to preview your next session.'
  else if(w<16&&recovery(w))msg+=' Complete the block review to calculate the next session.'
  else if(w<16&&!x.auxId){
- const next=plan({...state,logs:{...state.logs,[id]:a}},w+1)[i].list[j]
- msg+=' Week '+(w+1)+(recovery(w+1)?' deload':'')+' · '+(next.s?dose(next):'Paused')
+ const next=plan({...state,logs:{...state.logs,[id]:a}},w+1)[i]?.list[j]
+ if(next&&(!state.c.adaptive||next.n===x.n))msg+=' Week '+(w+1)+(recovery(w+1)&&(!state.c.adaptive||w+1!==12)?' deload':'')+' · '+(next.s?dose(next):'Paused')
  }
  const measured=state.evidenceVersion===2?measuredSetsIssue(a,true):''
  if(measured)msg+=' · Hold increases · '+measured
@@ -438,7 +449,7 @@ function feedback(id){
  if(x.slot&&a.actual.trim()&&actual.some(n=>!Number.isInteger(n)||n<0)){$('#advice').textContent='Enter whole reps per set.';return}
  if(x.modification==='peak'&&a.complete==='yes'&&(!a.actual.trim()||a.actualLoad===''||!standardWork(a))){$('#advice').textContent='Enter each set at the prescribed load and setup. If your work differed, mark the target incomplete.';return}
  if(a.standardSet&&x.model?.kind==='depth'&&a.modelValue===''){$('#advice').textContent='Enter the depth used or remove setup confirmation.';return}
- if(!resume&&a.complete==='yes'&&(a.actual.trim()||x.minSets)&&!rangeMet(x,a)&&(actual.length<x.s||actual.slice(0,x.s).some(r=>r<parseInt(x.r)))){$('#advice').textContent='The logged work is below target. Check your sets or choose No for completion.';return}
+ if(!resume&&a.complete==='yes'&&(a.actual.trim()||x.minSets)&&!rangeMet(x,a)&&(actual.length<x.s||actual.slice(0,x.s).some((r,i)=>r<targetAt(x,i)))){$('#advice').textContent='The logged work is below target. Check your sets or choose No for completion.';return}
  const corrected=(v,n)=>v&&(v.unusual&&!n?.unusual||v.location&&!n?.location||+v.discomfort>+(n?.discomfort||0))
  if((old.stopReason==='Pain'&&a.stopReason!=='Pain'||corrected(old.during||old,a.during)||corrected(old.morning,a.morning)||highSymptoms(old)&&!highSymptoms(a)||old.joints==='worse'&&a.joints!=='worse')&&!confirm('Correct this symptom report? Related training may become available again.'))return
  const next=structuredClone(state)
@@ -464,12 +475,28 @@ function testBar(w){
  if(!testsFor(state.c).length)return '<div class="testbar">Open More → Recovery for your current stage. No strength tests scheduled.</div>'
  return '<div class="testbar"><div><b>'+n+(n===1?' test result':' test results')+'</b><span class="detail">'+(end?'Reassess after week 16 for a fresh cycle.':next===1?'Review your results before logging. Retest after week 4.':'Retest when fresh before week '+next+'. Existing results carry over until replaced.')+'</span></div><button class="btn" data-assess="'+(end?0:next)+'">'+(end?'New cycle':next===1?'Edit results':'Retest')+'</button></div>'
 }
-function testCue(t){
+function testCue(t,c){
+ if(c?.adaptive){
+  const kind=movementKind(t.name)
+  if(kind==='balance')return 'Take five rested attempts at the same stage. Record stable entries, controlled exits and your best clean time in Test setup. End practice if your exit becomes uncertain.'
+  if(kind==='unilateral')return 'Take up to three rested singles per side. Start with the weaker side. Record both counts and the same assistance in Test setup.'
+  if(kind==='transition')return 'Try up to three rested singles with the same assistance. Count a rep only after a controlled lowering, transition and return.'
+ }
  if(t.name.includes('Box HSPU'))return 'Mark hand and foot positions. Count only reps that reach the same depth and press up and back together.'
  if(t.name.includes('HSPU'))return 'Use a safe exit. Start locked out. Touch the target lightly or reach the selected depth, then return to lockout without kicking.'
  if(t.seconds)return 'Time the hold from the first stable position until the line, support or joint angle changes.'
  if(/pull|chin|row/i.test(t.name))return 'Keep grip and assistance identical. Use controlled full reps without swinging. For unilateral work enter the weaker side.'
  return 'Use the same assistance, range and tempo for every rep. Count complete reps only.'
+}
+function skillBaselineIssue(t,a){
+ const kind=adaptiveSkillType(t.name)
+ if(!kind)return ''
+ const z=a.setupValues||{}
+ const missing=skillCheckIssue(t.name,z)||measuredIssue(t.name,z)
+ if(missing)return missing
+ if(['unilateral','transition'].includes(kind)&&/^Assisted /.test(t.name)!==(z.assistance!=='None'))return 'Match the selected assistance level or choose a different stage.'
+ if(kind==='balance'&&+z.attempts!==5)return 'Use five rested attempts for this baseline.'
+ return testEvidenceIssue(t,a)
 }
 function assessment(from=0,scroll=true){
  const c=from?state.c:{...draft},items=from?movements(state,from):testsFor(c),today=localDate()
@@ -477,16 +504,18 @@ function assessment(from=0,scroll=true){
  const pending=read(storage,{})
  const previous=from?plan(state,from).flatMap(d=>d.list):[]
  const panel=$('#program')
- const intro=from?'Reassess for week '+from:'Baseline assessment'
- panel.innerHTML='<form class="card assessment" id="assessment"><div class="line"><h2>'+intro+'</h2><button class="square" type="button" id="cancelTest" aria-label="Close assessment">'+ic('close')+'</button></div><p>'+esc(label(c))+' · '+c.days+' days per week</p>'+
- (items.length?'<div class="tip"><div><b>One clean set per variation</b><br>Use a recent matching result or test on fresh days. Warm up with two easy sets. Rest 3–5 minutes. Stop before grinding, pain or form loss. Never test to failure.</div></div><p>Use secure, rated equipment. Below 2 clean reps or 4 seconds, go easier or skip.</p>':'')+
+ const intro=from?'Reassess for week '+from:c.adaptive&&!items.length?'Review your plan':'Baseline assessment'
+ const focus=c.adaptive?studio.focusNames(c):''
+ panel.innerHTML='<form class="card assessment" id="assessment"><div class="line"><h2>'+intro+'</h2><button class="square" type="button" id="cancelTest" aria-label="Close assessment">'+ic('close')+'</button></div><p>'+(c.adaptive?'Adaptive · ':'')+esc(label(c))+' · '+c.days+' days per week'+(focus?'<br>Muscle priorities · '+esc(focus):'')+'</p>'+
+ (c.adaptive?'<div class="tip"><div><b>'+(items.length?'Test only your specific goals':'No baseline tests required')+'</b><br>'+(items.length?'Warm up first. Rest 3–5 minutes between efforts. Use a matching recent result or test when fresh. Stop at the first loss of control.':'Use a comfortable resistance and leave 2–3 clean reps in reserve. Log your sets to progress within each range.')+'</div></div>':
+ items.length?'<div class="tip"><div><b>One clean set per variation</b><br>Use a recent matching result or test on fresh days. Warm up with two easy sets. Rest 3–5 minutes. Stop before grinding, pain or form loss. Never test to failure.</div></div><p>Use secure, rated equipment. Below 2 clean reps or 4 seconds, go easier or skip.</p>':'')+
  items.map((t,i)=>{
  const old=from?bench(state,from,t):null,locked=previous.some(x=>x.testKey===t.key&&x.paused)||!!returnStatus(state,recoveryGroup(t.name)).mode
  const v=pending[t.key]||(from===1&&old?old:{})
- return '<section class="testitem" data-index="'+i+'"><div class="eyebrow">'+t.day+' · '+(t.seconds?'Hold':'Reps')+'</div><h3>'+t.name+'</h3><span class="detail">'+(isWeightedPull({n:t.name})?'One test for all pulling days · Aim for 5–8 clean reps. Log the actual count.':t.name==='Box HSPU'?esc(boxDescription({c},t,v)):esc(t.setup))+'</span><p>'+testCue(t)+'</p>'+
+ return '<section class="testitem" data-index="'+i+'"><div class="eyebrow">'+t.day+' · '+(t.seconds?'Hold':'Reps')+'</div><h3>'+t.name+'</h3><span class="detail">'+(isWeightedPull({n:t.name})?'One test for all pulling days · Aim for 5–8 clean reps. Log the actual count.':t.name==='Box HSPU'?esc(boxDescription({c},t,v)):esc(t.setup))+'</span><p>'+testCue(t,c)+'</p>'+
  (old&&!old.skip?'<p>Previous test · '+old.max+(t.seconds?'s':' reps')+(old.kg!=null?' at +'+old.kg+' kg':'')+' on '+old.date+'</p>':'')+
  (locked?'<p>Paused after joint symptoms. Leave this out until cleared.</p>':'')+
- '<div class="testfields"><label>Clean '+(t.seconds?'seconds':'reps')+'<input name="max" type="number" inputmode="numeric" min="'+(isWeightedPull({n:t.name})?1:t.seconds?4:2)+'" max="'+(isWeightedPull({n:t.name})?999:t.seconds?600:100)+'" step="1" value="'+esc(v.max||'')+'" required></label>'+
+ '<div class="testfields"><label>Clean '+(t.seconds?'seconds':'reps')+'<input name="max" type="number" inputmode="numeric" min="'+(isWeightedPull({n:t.name})?1:adaptiveTestMin(c,t))+'" max="'+adaptiveTestMax(c,t)+'" step="1" value="'+esc(v.max||'')+'" required></label>'+
  (boxDay(t)?vestField(v.vest??boxVest(c,t,old),40):'')+
  gripField(t,v.grip??old?.grip??(!from?targetGrip(c):''))+(t.weighted?'<label>Added kg<input name="kg" type="number" min=".25" max="200" step=".25" value="'+esc(v.kg||'')+'" required></label>':'')+
  '<label>Test date<input name="date" type="date" max="'+today+'" value="'+esc(v.date||today)+'" required></label></div>'+
@@ -494,8 +523,8 @@ function assessment(from=0,scroll=true){
  (old&&!old.skip&&!locked&&from>1?'<label class="field"><input name="keep" type="checkbox" '+(v.keep?'checked':'')+'>Keep previous result and progression</label>':'')+
  '<label class="field"><input name="skip" type="checkbox" '+(locked||v.skip?'checked ':'')+(locked?'disabled':'')+'>Skip this variation</label><div class="result" aria-live="polite"></div></section>'
  }).join('')+
- (items.length?'<details class="path"><summary>How the targets are calculated '+ic('down')+'</summary><p>For weighted chin-ups and pull-ups, estimated total maximum = (bodyweight + added kg) × (1 + reps / 30). The plan uses up to 8 test reps. Block one uses 80% for volume, 70% for light work and 85% for strength. Later blocks shift toward heavier, shorter sets only after review. Subtract bodyweight and round to your available increment. Use assistance when needed. Box HSPUs use 5–8 for volume and 3–5 for strength, leaving two reps in reserve. Other movements start with half your clean result, rounded down. Holds build toward 60%. For two clean reps, train singles. For three, earn doubles after two successful sessions. Sets follow a conservative template, with fewer sets when reps per set rise.</p><p>These are planner rules inspired by Mainente. Accessory ranges stay fixed. Planned increases assume clean form and recovery. Every fourth week cuts sets before a fresh test.</p></details>':'')+
- '<p class="detail">Unfinished tests stay in this browser. '+(!from&&(hasWork()||state.tests)?'Your existing plan will be archived.':'')+'</p><button class="primary wide">'+(from?'Apply tests from week '+from:'Generate plan')+'</button></form>'
+ (c.adaptive?(items.length?'<details class="path"><summary>How progression works '+ic('down')+'</summary><p>Start from each specific goal’s baseline. Progress one step after matching work and recovery. Keep general work and muscle priorities within the displayed rep ranges. Weeks 4, 8 and 16 check your specific goals. Week 12 reviews fatigue.</p></details>':''):items.length?'<details class="path"><summary>How the targets are calculated '+ic('down')+'</summary><p>For weighted chin-ups and pull-ups, estimated total maximum = (bodyweight + added kg) × (1 + reps / 30). The plan uses up to 8 test reps. Block one uses 80% for volume, 70% for light work and 85% for strength. Later blocks shift toward heavier, shorter sets only after review. Subtract bodyweight and round to your available increment. Use assistance when needed. Box HSPUs use 5–8 for volume and 3–5 for strength, leaving two reps in reserve. Other movements start with half your clean result, rounded down. Holds build toward 60%. For two clean reps, train singles. For three, earn doubles after two successful sessions. Sets follow a conservative template, with fewer sets when reps per set rise.</p><p>These are planner rules inspired by Mainente. Accessory ranges stay fixed. Planned increases assume clean form and recovery. Every fourth week cuts sets before a fresh test.</p></details>':'')+
+ '<p class="detail">'+(items.length?'Unfinished tests stay in this browser. ':'')+(!from&&(hasWork()||state.tests)?'Your existing plan will be archived.':'')+'</p><button class="primary wide">'+(from?'Apply tests from week '+from:'Generate plan')+'</button></form>'
  const form=$('#assessment')
  if(typeof studio!=='undefined')studio.baseline(form,from)
  function update(){
@@ -519,6 +548,16 @@ function assessment(from=0,scroll=true){
  if(keep)box.textContent='Continuing from the previous test'
  else if(skip)box.textContent='Excluded from this cycle'
  else if(!m.value||!m.validity.valid)box.textContent=m.value?'Outside test range. Use a suitable easier or harder setup.':'Enter a result to preview your first sets.'
+ else if(c.adaptive){
+  if(t.weighted&&(!a.kg||!get('kg').validity.valid)){box.textContent='Enter the tested added weight.';return}
+  if(isWeightedPull({n:t.name})&&(!c.stationKg||c.kg+a.kg>c.stationKg)){box.textContent='Verify the combined station limit in Training details.';return}
+  if(t.name==='Weighted dip'&&!dipAllowed({c,evidenceVersion:2},1,a.kg,a.bw)){box.textContent='Verify the dip setup and station limit in Training details.';return}
+  const check=skillBaselineIssue(t,a)
+  if(check){box.textContent=check;return}
+  const sample={c,week:1,checks:{},logs:{},tests:{1:{[t.key]:a}},evidenceVersion:2}
+  const rows=plan(sample,1,true).flatMap(d=>d.list.filter(x=>x.key===t.key&&x.s).map(x=>d.day+' · '+dose(x)+(x.loadKg!=null?' · +'+x.loadKg+' kg':'')))
+  box.textContent=rows.length?'Week 1 · '+rows.join(' / '):'Use a repeatable, comfortable setup.'
+ }
  else if(isWeightedPull({n:t.name})){
  if(!a.kg||!get('kg').validity.valid){box.textContent='Enter the added weight to calculate all pulling days.';return}
  if(!c.stationKg||c.kg+a.kg>c.stationKg){box.textContent='Check the verified combined station rating in Training details before loading.';return}
@@ -549,7 +588,7 @@ function assessment(from=0,scroll=true){
   const r=results[t.key]
   if(!r||r.skip||r.keep)continue
   if(typeof measureUI!=='undefined'){
-   const issue=measureUI.issue({c},t,r)
+   const issue=measureUI.issue({c},t,r)||(c.adaptive&&skillBaselineIssue(t,r))
    if(issue){
     const index=items.indexOf(t)
     form.resumeStep?.(index+1)
@@ -574,7 +613,7 @@ function assessment(from=0,scroll=true){
  if(effortGoals(c))next.effortAdjustments=enableEffort
  if(!commitBlock({next,archive:state},true))return
  }
- write(storage,{});panel.replaceChildren();go();if(typeof studio!=='undefined')studio.finish();toast('Program updated from your tests')
+ write(storage,{});panel.replaceChildren();go();if(typeof studio!=='undefined')studio.finish();toast(items.length?'Program updated from your tests':'Your plan is ready')
  }
  if(scroll){screenName='train';history.replaceState(null,'','#train');window.scrollTo(0,0)}
  paintScreen()
@@ -585,16 +624,17 @@ function waveTable(weeks,w){
  const rows=[]
  blocks[0].forEach((d,i)=>d.list.forEach((x,j)=>{
  if(!x.id)return
- const ref=blocks.map(days=>days[i].list[j])
- const depth=ref.map(y=>y.note.match(/^[0-9.]+ cm (?:head target|deficit)/)?.[0]).find(Boolean)
+ const ref=blocks.map(days=>days[i]?.list[j])
+ const depth=ref.map(y=>y?.note?.match(/^[0-9.]+ cm (?:head target|deficit)/)?.[0]).find(Boolean)
  const cells=ref.map((y,k)=>{
+ if(!y||state.c.adaptive&&y.n!==x.n)return '<td>—</td>'
  if(y.replaced){
  const testDay=blocks[k].find(d=>d.benchmarks.some(b=>b.t.key===y.key&&!b.reason&&!b.record?.skip))
  return '<td>Test<small>'+esc(testDay?.day||'')+'</small></td>'
  }
  const kg=y.note.match(/(?:^|· )([+][0-9.]+ kg|Bodyweight|Assist ~[0-9.]+ kg)/)?.[1]
  const extra=y.model?.applied&&y.model.kind==='depth'?Math.abs(y.model.next)+' cm':kg&&kg!=='Bodyweight'?kg:(kg?'BW':recovery(weeks[k])?'Easy':'')
- return '<td class="'+(weeks[k]===w?'current':'')+'">'+(y.s?esc(setCount(y))+'×'+y.r:y.r)+(extra&&y.s?'<small>'+esc(extra)+'</small>':'')+'</td>'
+ return '<td class="'+(weeks[k]===w?'current':'')+'">'+(y.s?y.repsBySet?esc(dose(y)):esc(setCount(y))+'×'+y.r:y.r)+(extra&&y.s?'<small>'+esc(extra)+'</small>':'')+'</td>'
  })
  rows.push('<tr><th scope="row"><small>'+d.day+'</small>'+esc(x.n)+(depth?'<small>'+esc(depth)+'</small>':'')+'</th>'+cells.join('')+'</tr>')
  }))
@@ -692,7 +732,7 @@ function editAccessories(){
     return '<label>'+r.day+' · '+(r.from>16?'No sessions left':'From W'+r.from)+'<select aria-label="'+group.label+' · '+r.day+' · W'+r.from+'" name="pick'+r.index+'" '+(r.from>16?'disabled':'')+'>'+names+'</select></label>'
    }).join('')+(picks.length>1?'<button type="button" class="btn" data-copy="'+slot+'">Copy first available day to all days</button>':'')+'</section>'
   }).join('')
-  show('Accessory slots','<form id="slotForm"><p>Choose an exercise for each training day. '+(s.c.days>=3?'Arm and side-delt slots fall on Days 1 and 3. ':'')+' Sets, reps and rest stay the same. Pick a fresh load for each new variation.</p><label>Start changes in<select id="slotWeek">'+Array.from({length:17-activeStart(s)},(_,i)=>opt(activeStart(s)+i,'Week '+(activeStart(s)+i),week)).join('')+'</select></label><p class="detail">Choose the week first. Changing it reloads saved choices. Edits replace later choices for that day through week 16. Completed and imported work stays intact. Deloads skip accessories.</p>'+groups+'<button class="primary wide">Save accessory slots</button></form>')
+  show('Accessory slots','<form id="slotForm"><p>Choose an exercise for each training day. '+(!s.c.adaptive&&s.c.days>=3?'Arm and side-delt slots fall on Days 1 and 3. ':'')+' Sets, reps and rest stay the same. Pick a fresh load for each new variation.</p><label>Start changes in<select id="slotWeek">'+Array.from({length:17-activeStart(s)},(_,i)=>opt(activeStart(s)+i,'Week '+(activeStart(s)+i),week)).join('')+'</select></label><p class="detail">Choose the week first. Changing it reloads saved choices. Edits replace later choices for that day through week 16. Completed and imported work stays intact.'+(s.c.adaptive?'':' Deloads skip accessories.')+'</p>'+groups+'<button class="primary wide">Save accessory slots</button></form>')
   const form=$('#slotForm')
   $('#slotWeek').onchange=e=>draw(+e.target.value)
   form.querySelectorAll('[data-copy]').forEach(button=>button.onclick=()=>{

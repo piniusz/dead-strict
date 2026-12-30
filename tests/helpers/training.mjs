@@ -1,14 +1,14 @@
 // Use Node 24 from the root of a trusted Dead Strict checkout.
 // All data is fictional. No application files or accounts are changed.
 import fs from 'node:fs'
-const scripts = ['engine','workouts','sync','pathways','coach','integrations','track','navigation']
+const scripts = ['engine','adaptive','workouts','sync','pathways','coach','integrations','track','navigation']
 const code = scripts.map(f => fs.readFileSync('web/'+f+'.js','utf8')).join('\n')
 const stub={addEventListener(){}}
 export const api = new Function('window','document',code+`
 let state
 const localDate=()=>'2026-12-24', read=(k,fallback)=>fallback, esc=String
 return {
- accessorySlots,normalizeTraining,trackOpen,liftScript,feedbackRecord,
+ adaptivePlan,adaptiveBundle,adaptiveFocus,adaptiveValidFocus,adaptiveRecovery,adaptiveSkillReview,adaptiveSkillSetIssue,adaptiveSkill,targetAt,dose,accessorySlots,normalizeTraining,trackOpen,liftScript,feedbackRecord,
  trainingDayNumber,verdictLabel,blockStats,highSymptoms,sessionMinutes,loadOn,boxDescription,
  syncRows,datedExport,changedPrescriptions,carryRecovery,benchmarkRecord,testPoint,testVisit,
  reviewComparison,measureValue,measuredIssue,testEvidenceIssue,referenceSetup,equipmentIssue,recoveryGroup,
@@ -83,7 +83,7 @@ export function fill(c){
    r.done=true;if(r.value==='')r.value=5
    const kind=api.movementKind(c.x.n),z=r.setup??={}
    if(kind==='unilateral')Object.assign(z,{left:r.reps,right:r.reps})
-   if(kind==='balance')Object.assign(z,{attempts:6,entries:5,exits:5,best:c.timed?r.reps:5})
+   if(kind==='balance')Object.assign(z,{attempts:c.x.skillAttempts||6,entries:c.x.skillAttempts||5,exits:c.x.skillAttempts||5,best:c.timed?r.reps:5})
    if(kind==='transition')Object.assign(z,{lower:'Clean',transition:'Clean',press:'Clean'})
    if(kind==='planche'||kind==='lever')z.line='Clean'
   })
@@ -122,7 +122,7 @@ export function review(s,start,variant='flat'){
    modes.push(mode)
    const rule=decision(s,t,start,fresh?a:null,mode)
    rule.focus='none'
-   if(start===17&&!rule.preserveStage&&!['Condition','Hold','Capacity','Transition','Reduce'].includes(rule.action)){
+   if(start===17&&!s.c.adaptive&&!rule.preserveStage&&!['Condition','Hold','Capacity','Transition','Reduce'].includes(rule.action)){
     rule.stage=0
     if(!rule.action.match(/Pause|Skip|Reduce/))rule.action='Reset'
    }

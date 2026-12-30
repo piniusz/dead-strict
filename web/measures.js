@@ -29,7 +29,9 @@ const measureUI=(()=>{
   const values=v.setupValues||(!importing?initial(s,t,w,a):{})
   const omit=isWeightedPull({n:t.name})?['grip']:[]
   const both=movementKind(t.name)==='unilateral'
-  return '<details class="testMeasure"'+(both?' open':'')+'><summary>Test setup'+(both?' · Enter both sides':v.setupVerified?' · Recorded':'')+'</summary>'+
+  const skill=s.c.adaptive&&['transition','balance','lever','planche','unilateral'].includes(movementKind(t.name))
+  return '<details class="testMeasure"'+(both||skill?' open':'')+'><summary>Test setup'+(both?' · Enter both sides':v.setupVerified?' · Recorded':'')+'</summary>'+
+   (skill?'<p>'+esc(skillCheckIssue(t.name)||'Check your line and support at the end of the hold.')+'</p>':'')+
    '<p class="detail">The displayed setup counts automatically. Record any differences.'+(both?' The lower count is used.':'')+'</p>'+
    fields(t.name,values,omit)+
    [[v.setupChanged,'setupChanged','Setup changed'],[v.form==='no','form','Form break'],[v.slow==='yes','slow','Slower rep']]
@@ -70,6 +72,11 @@ const measureUI=(()=>{
   const z=a.setupValues||{},kind=movementKind(t.name)
   const msg=measuredIssue(t.name,z,false)
   if(msg)return msg
+  if(s.c.adaptive&&['unilateral','transition','balance'].includes(kind)){
+   const problem=skillCheckIssue(t.name,z)
+   if(problem)return problem
+   if(!(a.max>=adaptiveTestMin(s.c,t)&&a.max<=adaptiveTestMax(s.c,t)))return 'Check the clean result or skip this test if no attempt was successful.'
+  }
   if(kind==='unilateral'&&(!specified(z.left)||!specified(z.right)||!specified(z.assistance)||!specified(z.direction)))return 'Record both sides, assistance and direction. Choose Skip if unknown.'
   if(kind==='box'&&boxDay(t)&&specified(z.boxDepth)&&+z.boxDepth!==parseFloat(t.setup))return 'Depth differs from the selected Box test. Change the baseline or skip this test.'
   if(t.name==='Weighted dip'&&a.dipSetup!==s.c.dipSetup)return 'Match the dip supports selected in Goal settings.'
@@ -85,7 +92,12 @@ const measureUI=(()=>{
   const n=c.x.n
   const initial=r.setup||{},timed=c.timed,wall=c.depth
   const label=timed?'Clean seconds':'Clean reps'
-  show(n+' · Set '+(j+1+(c.splitDone||0)),'<form id="setDetails"><div class="measureGrid"><label>'+label+'<input type="number" name="count" value="'+esc(r.reps)+'" min="0" max="'+(timed?86400:999)+'" required></label>'+
+  const skill=c.x.adaptiveSkill,kind=movementKind(n)
+  const calculated=skill&&(kind==='unilateral'||kind==='balance'&&timed)
+  const hint=c.b?.adaptiveSkill?c.b.target:c.x.skillAttempts?'Record the full round of '+c.x.skillAttempts+' attempts here. Include misses.':skill?skillCheckIssue(n)||'Record your line and assistance for this hold.':''
+  const count=calculated?'<input type="hidden" name="count" value="'+esc(r.reps)+'">':
+   '<label>'+label+'<input type="number" name="count" value="'+esc(r.reps)+'" min="0" max="'+(timed?86400:999)+'" required></label>'
+  show(n+' · Set '+(rowIndex(c,j)+1),'<form id="setDetails">'+(hint?'<p>'+esc(hint)+'</p>':'')+'<div class="measureGrid">'+count+
    '<label>'+(wall?'Distance (cm)':implementLoad(c.x)?'Weight (kg)':'Added weight (kg)')+'<input type="number" inputmode="decimal" min="0" step=".01" name="mass" value="'+esc(r.value)+'" max="'+(wall?60:300)+'" required'+(wall&&c.b?' readonly':'')+'></label>'+
    '<label>Reps in reserve<select name="effort">'+effortOptions(r.rir??'')+'</select></label></div>'+
    '<p class="detail">Zero means no clean rep left. Unsure leaves this effort out of comparisons. End a hold as soon as the line breaks.</p>'+
@@ -112,6 +124,8 @@ const measureUI=(()=>{
    const z=readFields(form),els=form.elements
    const reps=measureValue(n,z,+els.count.value)
    let problem=measuredIssue(n,z,els.verified.checked)
+   if(!problem&&skill)problem=skillCheckIssue(n,z,!!c.b)
+   if(!problem&&c.b?.adaptiveSkill&&!(reps>=1&&reps<=adaptiveTestMax(state.c,c.b.t)))problem='Check the result or skip this test in Plan if no attempt was successful.'
    if(implementLoad(c.x)&&!(+els.mass.value>0))problem='Enter the weight in kg.'
    if(r.elapsed!=null&&reps>r.elapsed)problem='Clean time cannot exceed elapsed time'
    if(problem){form.querySelector('.measureError').textContent=problem;return}
@@ -134,8 +148,9 @@ const measureUI=(()=>{
  }
  function editButton(c,r,j){
   const label=brief(c.x.n,r.setup)
-  return '<button type="button" class="editSet" data-do="measure:'+j+'" data-edit-set="'+j+'" aria-label="'+esc(c.x.n)+' · Edit set '+(j+1+(c.splitDone||0))+' effort, support and range">'+
-   (r.rir!==''&&r.rir!=null?'RIR '+esc(r.rir)+' · ':'')+(label?esc(label):'Effort, assistance & range')+' <span aria-hidden="true">›</span></button>'
+  const cue=c.x.adaptiveSkill&&(skillCheckIssue(c.x.n,r.setup,!!c.b)||(['planche','lever'].includes(movementKind(c.x.n))&&!r.setup?.line?'Record your line at the end of the hold.':''))
+  return '<button type="button" class="editSet" data-do="measure:'+j+'" data-edit-set="'+j+'" aria-label="'+esc(c.x.n)+' · Edit set '+(rowIndex(c,j)+1)+' effort, support and range">'+
+   (r.rir!==''&&r.rir!=null?'RIR '+esc(r.rir)+' · ':'')+esc(cue||label||'Effort, assistance & range')+' <span aria-hidden="true">›</span></button>'
  }
  function reviewCard(c){
   if(!c.rows.some(r=>r.done))return ''
@@ -146,7 +161,7 @@ const measureUI=(()=>{
   const known=a.sets?.length
   const values=known?a.sets[0].setup:importing||a.loggedAt?{}:x.reference||{}
   const standard=!x.model&&x.n!=='Box HSPU'&&x.modification!=='peak'
-  return '<details class="testMeasure" id="manualMeasurements"><summary>Set measurements'+(known?' · '+known+' recorded':'')+'</summary>'+
+  return '<details class="testMeasure" id="manualMeasurements"'+(x.adaptiveSkill?' open':'')+'><summary>Set measurements'+(known?' · '+known+' recorded':'')+'</summary>'+
    '<p>Record the work performed. Matching sets count automatically. Edit individual sets if anything differed.</p>'+
    (a.snapshot&&!a.snapshot.reference?'<label class="field"><input type="checkbox" name="reviewReference">I checked these original measurements against my training record.</label>':'')+
    (importing||a.importPending?'<p class="caution">Imported work needs explicit review of each load, setup and range. Missing measurements stay out of progression.</p>':'')+
@@ -206,6 +221,7 @@ const measureUI=(()=>{
  function setSummary(a){
   return !a?.sets?.length?'':'<details class="setSummary"><summary>Actual sets · '+a.sets.length+'</summary>'+
    a.sets.map(r=>'<p><b>'+esc(r.number)+'. '+esc(r.reps)+(String(a.snapshot?.r).endsWith('s')?' s':' reps')+'</b>'+
+    (a.snapshot?.repsBySet&&r.number<=a.snapshot.s?' · Goal '+esc(targetAt(a.snapshot,r.number-1)):'')+
     (specified(r.rir)?' · '+esc(r.rir)+' RIR':'')+' · '+esc(r.value)+' '+esc(r.unit)+(r.systemKg?' · '+esc(r.systemKg)+' kg total':'')+
     (r.elapsed!=null?' · '+esc(r.elapsed)+' s elapsed':'')+'<br>'+esc(brief(a.snapshot?.n,r.setup))+'</p>').join('')+'</details>'
  }

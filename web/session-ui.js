@@ -232,12 +232,12 @@ const workoutUI=(()=>{
   const prev=live.rest,prior=live.cards[prev?.i]
   const ratingPrior=!!(prior?.rows[prev.j]?.done&&!c.rows[j].done&&!prior.timed)
   if(ratingPrior){c=prior;i=prev.i;j=prev.j}
-  if(c.timed&&!c.b)return ''
+  if(c.x.skillAttempts||c.timed&&!c.b)return ''
   const {rows,x,f}=c,row=rows[j]
   const selected=row.rir??(j===0?f.first:rows.length===j+1?f.last:'')
-  const title=(row.done?'Logged':'Current')+' · '+esc(x.n)+' · Set '+(j+1+(c.splitDone||0))
+  const title=(row.done?'Logged':'Current')+' · '+esc(x.n)+' · Set '+(rowIndex(c,j)+1)
   const low=specified(selected)&&parseInt(selected)<+x.rir
-  const tip=low?lowReserveLabel(row.reps,c.target)+'. Rest fully and ease back if the next set feels too hard.':
+  const tip=low?lowReserveLabel(row.reps,trackerSetTarget(c,j))+'. Rest fully and ease back if the next set feels too hard.':
    'First set checks load. The last checks fatigue. Zero means no clean reps left.'
   return '<section class="rateGroup'+(row.done?' ratedSet':'')+'" data-card="'+i+'" data-row="'+j+'">'+
     '<small>'+title+'</small><div class="rateLabel"><b>How many reps were left?</b><small>Optional</small></div>'+
@@ -274,17 +274,17 @@ const workoutUI=(()=>{
   return '<div class="loadOffer" role="status"><span>'+detail+'</span>'+trackBtn(action,label,false,label+' · '+c.x.n,!!d.hold)+'</div>'
  }
  function current(c,i,j){
-  const {x,f,b,rows}=c,row=rows[j],done=rows.filter(v=>v.done).length
-  const badge=String(j+1+(c.splitDone||0))+' of '+(rows.length+(c.splitDone||0))
+  const {x,f,b,rows}=c,row=rows[j]
+  const badge=String(rowIndex(c,j)+1)+' of '+Math.max(c.splitDone?x.s:0,rows.length+(c.splitDone||0))
   const unit=measuredUnit(c.unit,row.setup)
   const value=unit==='kg'?'Added weight (kg)':unit==='Target cm'?'Head target (cm)':'Deficit (cm)'
-  const target=b?'One clean test':(c.timed?'Hold ':'Aim for ')+c.target+(c.timed?' s':' reps')+(x.rir&&x.rir!=='–'?' · '+esc(x.rir)+' in reserve':'')
+  const goal=c.timed?'Hold '+trackerSetTarget(c,j)+' s':'Aim for '+repText(trackerSetTarget(c,j))
+  const target=b?esc(b.adaptiveSkill?b.target:'One clean test'):x.skillAttempts?esc(dose(x)):esc(goal)+(x.rir&&x.rir!=='–'?' · '+esc(x.rir)+' in reserve':'')
   const amount=implementLoad(x)?'Weight (kg)':value
   const last=live.lastSet,undo=live.cards[last?.i]?.rows[last?.j]?.done
   const pending=f.pain?'<p class="twarn">Stopped for pain. '+(f.location?'Review your report or save this session.':'Complete the report before saving.')+'</p>':relatedStop(live,c)?'<p class="twarn">Related work is paused. Save the session and review Recovery.</p>':''
-  const min=x.minSets&&done===x.minSets
-  const canStop=min&&!f.changed&&!f.form&&!f.pain&&!f.slow&&!f.shortRest&&['2','3','4','5+'].includes(f.last)&&rows.filter(v=>v.done).every(v=>v.reps>=c.target&&v.value===c.val)
-  const segments=rows.map((v,k)=>'<button data-do="jumpSet:'+i+':'+k+'" class="'+(v.done?'logged ':'')+(j===k?'now':'')+'" aria-label="'+esc(x.n)+' · Set '+(k+1+(c.splitDone||0))+(v.done?' logged':' unlogged')+'" '+(j===k?'aria-current="step"':'')+'><i></i></button>').join('')
+  const canStop=canStopAtMinimum(c)
+  const segments=rows.map((v,k)=>'<button data-do="jumpSet:'+i+':'+k+'" class="'+(v.done?'logged ':'')+(j===k?'now':'')+'" aria-label="'+esc(x.n)+' · Set '+(rowIndex(c,k)+1)+(v.done?' logged':' unlogged')+'" '+(j===k?'aria-current="step"':'')+'><i></i></button>').join('')
   return '<section class="focusSet" data-card="'+i+'"><div class="movementTitle"><div><div class="eyebrow">'+(b?'Retest':'Set '+badge)+'</div><h1 tabindex="-1">'+esc(x.n)+'</h1></div>'+labCardAction(c)+'</div>'+
    '<div class="setSegments" aria-label="Select set">'+segments+'</div>'+
    '<b class="focusNote">'+esc(f.deeper?wallGuide(state,c.next):x.note)+'</b><p class="focusTarget">'+target+' · '+esc(x.rest)+' min rest</p>'+pending+
@@ -336,7 +336,7 @@ const workoutUI=(()=>{
    if(!c)continue
    const j=node.closest('[data-row]')?.dataset.row??node.dataset.editSet
    const action=node.dataset.do||'',verb=node.getAttribute('aria-label')||node.textContent
-   const prefix=c.x.n+(j==null?'':' · Set '+(+j+1+(c.splitDone||0)))
+   const prefix=c.x.n+(j==null?'':' · Set '+(rowIndex(c,+j)+1))
    const selector=action.startsWith('rate:')?' · Reps in reserve':action.startsWith('pick:')?' · '+(node.parentNode.querySelector('small')?.textContent||'Select'):(node.dataset.field&&!verb?' · '+(node.closest('label')?.textContent||node.dataset.field):'')
    if(!verb.startsWith(c.x.n))node.setAttribute('aria-label',prefix+selector+(verb?' · '+verb:''))
    if(/^pick:|^toggle:|^rate:|^done$/.test(action))node.setAttribute('aria-pressed',String(node.classList.contains('selected')||action==='done'&&c.rows[j]?.done||false))
@@ -355,7 +355,7 @@ const workoutUI=(()=>{
    screenToggle(d.wake)+trackBtn('options','Options')+trackBtn('finish','Finish')
   const last=d.lastSet,canUndo=d.cards[last?.i]?.rows[last?.j]?.done
   const undo=quickLog.undoable(d)?trackBtn('undoBoth','Undo both'):canUndo?trackBtn('undoSet','Undo set',false,'Undo last set · '+d.cards[last.i].x.n):''
-  const step=(j+1+(c.splitDone||0)),action=r.done?'Undo set '+step:c.timed?'Start hold':'Log set '+step+' ✓'
+  const step=rowIndex(c,j)+1,action=r.done?'Undo set '+step:c.x.skillAttempts?'Log attempts':c.timed?'Start hold':'Log set '+step+' ✓'
   const useFinish=complete||d.overview||c.f.pain||relatedStop(d,c)
   const restoreReport=d.cards.some(v=>v.f.pain&&!v.f.location)
   const draftDate='<details class="sessionDate"><summary>'+esc(d.date)+' · Workout date</summary><label>Workout date<input id="trackDate" required type="date" max="'+localDate()+'" value="'+esc(d.date)+'"></label></details>'

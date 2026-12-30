@@ -29,6 +29,24 @@ function lastIncrement(s,x){
   +a.loadStep>=.25&&+a.loadStep<=10&&Number.isInteger(4*a.loadStep))
  return rows.sort((a,b)=>String(b.loggedAt).localeCompare(String(a.loggedAt)))[0]?.loadStep
 }
+// Draft rows are local to today's visit. The prescription and saved set
+// numbers refer to the full exercise, including rows before a split.
+function rowIndex(c,j){
+ return c.splitRows?.[j]??j+(c.splitDone||0)
+}
+function trackerSetTarget(c,j){
+ return targetAt(c.x,rowIndex(c,j))
+}
+function rowGoal(c,j){
+ return c.x.repsBySet?trackerSetTarget(c,j):c.x.r
+}
+function repText(n){return n+(+n===1?' rep':' reps')}
+function canStopAtMinimum(c){
+ const {x,rows,f}=c
+ return x.minSets&&!c.splitDone&&!f.changed&&!f.form&&!f.pain&&!f.slow&&!f.shortRest&&
+  ['2','3','4','5+'].includes(f.last)&&rows.filter(v=>v.done).length===x.minSets&&
+  rows.slice(0,x.minSets).every((r,j)=>r.done&&r.reps>=trackerSetTarget(c,j)&&r.value===c.val)
+}
 function trackItems(s,w,i){
  const d=sessionWeek(s,w)[i],cards=[]
  if(blockStart(w)!==activeStart(s)||s.readiness?.[w+'-'+i]==='rest')return cards
@@ -41,12 +59,12 @@ function trackItems(s,w,i){
   const prior=(b||id===null)?null:Object.entries(s.logs).filter(([k,z])=>parseInt(k)<w&&k.slice(k.indexOf('-'))===id.slice(id.indexOf('-'))&&z.snapshot?.n===x.n).sort(([k],[m])=>parseInt(m)-parseInt(k))[0]
   const recentStep=x.slot&&lastIncrement(s,x)
   const last=prior?.[1],step=depth?1:box?s.c.vestStep||2.5:isWeightedPull(x)?s.c.increment||2.5:+recentStep||1
-  const target=parseInt(x.r)||1
+  const target=targetAt(x,0)
   const next=wall&&b.eligible&&!Object.entries(s.benchmarks||{}).some(([k,r])=>parseInt(k)===w&&r.change)?wallNext(s,t,a):null
   const cap=b&&box?boxTrial(s,t,w,a,b.eligible).cap:null
   const unit=depth?(wall?(a.depth??s.c.block)>=0:x.model?.partial)?'Target cm':'Deficit cm':'kg'
   const previous=b?resultLabel(t,a):last?'W'+parseInt(prior[0])+' · '+(last.actual||dose(last.snapshot))+(depth&&last.modelValue!=null?' at '+last.modelValue+' cm':last.actualLoad?' at '+last.actualLoad+' kg':''):''
-  cards.push({x,id,b,unit,step,depth:!!depth,previous,target,val,next,cap,timed:String(x.r).endsWith('s'),rows:Array.from({length:x.s},()=>({reps:target,value:implementLoad(x)&&!val?'':val,done:false})),f:{}})
+  cards.push({x,id,b,unit,step,depth:!!depth,previous,target,val,next,cap,timed:String(x.r).endsWith('s'),rows:Array.from({length:x.s},(_,j)=>({reps:targetAt(x,j),value:implementLoad(x)&&!val?'':val,done:false})),f:{}})
   if(s.evidenceVersion===2){
    const card=cards.at(-1)
    if(b){
@@ -57,24 +75,45 @@ function trackItems(s,w,i){
   }
   if(id&&!b&&s.splitSets?.[id]){
    const card=cards.at(-1),start=Math.min(x.s,s.splitSets[id])
-   card.rows=card.rows.slice(start);card.splitDone=start
+   card.splitDone=start
+   // All sets permits out-of-order logging. Use the actual saved numbers
+   // for ladders, falling back to the sequential count in older records.
+   if(x.repsBySet){
+    const recorded=Object.entries(s.logs).filter(([k,a])=>k.startsWith(id+'-part-')&&a.split)
+     .flatMap(([,a])=>a.sets?.map(r=>r.number)||[])
+    if(recorded.length===s.splitSets[id]&&recorded.every(n=>Number.isInteger(n)&&n>0)){
+     const left=card.rows.flatMap((_,j)=>recorded.includes(j+1)?[]:[j])
+     card.splitDone=x.s-left.length
+     if(left.some((n,j)=>n!==j+card.splitDone))card.splitRows=left
+    }
+   }
+   card.rows=card.splitRows?card.splitRows.map(j=>card.rows[j]):card.rows.slice(card.splitDone)
    if(!card.rows.length)cards.pop()
-   else card.f.stop='Interrupted'
+   else{card.f.stop='Interrupted';card.target=trackerSetTarget(card,0)}
   }
  }
  const tests=trackTests(s,d)
- tests.forEach((b,j)=>add({n:b.t.name,note:(b.separate?'Separate fresh day · ':'')+b.setup,s:1,r:(b.weighted?Math.max(4,Math.min(8,b.a.max)):b.a.max)+(b.t.seconds?'s':''),rest:j<tests.length-1?9:5},b.id,b))
+ tests.forEach((b,j)=>{
+  const reps=b.weighted?Math.max(4,Math.min(8,b.a.max)):Math.min(b.a.max,adaptiveTestMax(s.c,b.t))
+  const x={n:b.t.name,note:(b.separate?'Separate fresh day · ':'')+b.setup,s:1,r:reps+(b.t.seconds?'s':''),rest:j<tests.length-1?9:5}
+  if(b.adaptiveSkill||s.c.adaptive&&['planche','lever'].includes(movementKind(x.n))){
+   x.adaptiveSkill=true
+   if(movementKind(x.n)==='balance')x.skillAttempts=5
+  }
+  add(x,b.id,b)
+ })
  d.list.forEach((x,j)=>{if(trackOpen(s,w,i,x,j))add(x,w+'-'+i+'-'+j)})
  d.practice.forEach(x=>add(x,null))
  if(typeof studio!=='undefined')studio.order(cards,c=>c.x,s.c,c=>c.b)
  return cards
 }
 function trackSignature(cards){
- // Keep signatures identical for pre-update drafts without an adjustment.
- return JSON.stringify(cards.map(({id,x,b,val,cap,next})=>[id,x.n,x.s,x.r,x.note,x.rir,x.modification,x.model?.key,x.testKey,x.handHeight,x.grip,x.boxSetup,b?.a,val,cap,next,...(x.adjustment?[x.adjustment.kind,x.minSets]:[])]))
+ // Append new fields only when present to preserve existing drafts.
+ return JSON.stringify(cards.map(({id,x,b,val,cap,next,splitRows})=>[id,x.n,x.s,x.r,x.note,x.rir,x.modification,x.model?.key,x.testKey,x.handHeight,x.grip,x.boxSetup,b?.a,val,cap,next,
+  ...(x.adjustment?[x.adjustment.kind,x.minSets]:[]),...(x.repsBySet?[x.repsBySet]:[]),...(x.skillAttempts?[x.skillAttempts]:[]),...(splitRows?[splitRows]:[])]))
 }
 function trackFeedback(c,date){
- const {x,f}=c,sets=c.rows.flatMap((r,i)=>r.done?[setData(c,r,i)]:[]),rows=sets,first=rows[0]
+ const {x,f}=c,sets=c.rows.flatMap((r,i)=>r.done?[{...setData(c,r,i),number:rowIndex(c,i)+1}]:[]),rows=sets,first=rows[0]
  if(f.pain&&(!f.location||!specified(f.painScore)))throw Error(x.n+' · Select a joint and discomfort score.')
  if(!first&&f.pain){
   // Undoing a set changes the work count. Keep the symptom report separate.
@@ -90,7 +129,8 @@ function trackFeedback(c,date){
  const changedUnit=rows.some(r=>r.unit!==first.unit)
  const mixed=changedUnit||rows.some(r=>r.value!==first.value)
  const loads=changedUnit?rows.map(r=>r.value+' '+r.unit).join(', '):rows.map(r=>r.value).join(', ')+' '+first.unit
- const complete=rows.length>=x.s&&rows.slice(0,x.s).every(r=>r.reps>=c.target)
+ const complete=rows.length>=x.s&&rows.slice(0,x.s).every((r,j)=>
+  (!x.repsBySet||r.number===j+1)&&r.reps>=targetAt(x,j))
  const a={workoutDate:date,actual:rows.map(r=>r.reps).join(', '),complete:complete?'yes':'no',joints:'',form:f.form?'no':'yes',speed:f.slow?'Slower':'Similar',slow:f.slow?'yes':'no',lastRir:f.last??'',location:f.pain?f.location:'',sticking:f.stick?f.point||'':'',notes:[f.changed&&f.note,mixed&&'Per set · '+loads].filter(Boolean).join(' · ')}
  a.sets=sets
  if(sets[0].rir!=='')a.firstRir=sets[0].rir
@@ -133,7 +173,9 @@ function trackBenchmark(s,c,date,w){
  if(f.form)r.form='no'
  if(f.slow)r.slow='yes'
  if(setup){r.setupValues={...setup};r.setupVerified=!!f.confirmed&&!measuredIssue(t.name,setup);if(specified(setup.bw))r.bw=+setup.bw}
- if(reps<(b.weighted?1:t.seconds?4:2)||reps>(b.weighted?999:t.seconds?600:100))throw Error(t.name+' · Check the test range or uncheck this set and skip the test in Plan.')
+ const issue=s.c.adaptive&&skillCheckIssue(t.name,setup)
+ if(issue)throw Error(t.name+' · '+issue)
+ if(reps<(b.weighted?1:adaptiveTestMin(s.c,t))||reps>adaptiveTestMax(s.c,t))throw Error(t.name+' · Check the test range or uncheck this set and skip the test in Plan.')
  if(t.name==='Weighted dip'){
   if(!dipAllowed(s,w,value,r.bw))throw Error('Check the dip station and the combined load.')
   r.dipSetup=s.c.dipSetup
@@ -149,7 +191,7 @@ function trackBenchmark(s,c,date,w){
  }
  if(a.wallSlot){r.wallSlot=a.wallSlot;r.wallDeficit=a.wallDeficit}
  if(t.name==='Wall HSPU partials'){
-  r.change=!!f.deeper&&c.next!=null;r.depth=r.change?c.next:a.depth??s.c.block
+  r.change=!s.c.adaptive&&!!f.deeper&&c.next!=null;r.depth=r.change?c.next:a.depth??s.c.block
   r.full=!!f.full&&r.depth<0
   if(r.depth<0)r.handHeight=s.c.handHeight
  }
@@ -303,6 +345,11 @@ function trackChips(c,key,title,options){
 function trackStepper(c,row,key,label,showLabel=false){
  if(key==='value')label=measuredUnit(label,row.setup)
  const caption=label==='kg'?(implementLoad(c.x)?'Weight (kg)':'Added kg'):label==='seconds'?'Seconds':label==='reps'?'Reps':label
+ // One-arm scores and best hold times come from the recorded attempts.
+ if(key==='reps'&&c.x.adaptiveSkill&&(c.x.skillAttempts&&c.timed||movementKind(c.x.n)==='unilateral')){
+  const score=measureValue(c.x.n,row.setup,'—')
+  return '<b>'+(showLabel?esc(caption)+' · ':'')+esc(score)+'</b>'
+ }
  return '<div class="stepper">'+(showLabel?'<span class="stepLabel">'+esc(caption)+'</span>':'')+trackBtn('minus:'+key,'−',false,'Decrease '+label)+'<input aria-label="'+label+'" inputmode="'+(key==='reps'?'numeric':'decimal')+'" type="number" min="0" step="any" data-field="'+key+'" value="'+esc(row[key])+'">'+trackBtn('plus:'+key,'+',false,'Increase '+label)+'</div>'
 }
 function previousSets(s,c,raw=false){
@@ -361,7 +408,7 @@ function remainingLoad(s,d,c){
  const bw=+(r.setup?.bw??x.model?.bw??bodyAt(s,d.w)),load=+r.value,step=+c.step
  if(!(bw>0&&step>0&&Number.isFinite(bw+load+step)))return
  // Low reserve is a cue to rest. Only missed reps warrant a weight change.
- const missing=c.target-r.reps
+ const missing=trackerSetTarget(c,from)-r.reps
  if(!(missing>0))return
  const estimate=load-.03*(bw+load)*missing
  const kg=box&&s.c.fixedVest?0:Math.max(0,+(Math.min(Math.round(estimate/step),Math.ceil(load/step)-1)*step).toFixed(2))
@@ -389,9 +436,10 @@ function trackCard(c,i){
  const fields=rows.map((r,j)=>{
   const busy=live.hold?.i===i&&live.hold.j===j
   const held=!r.done&&!busy&&(blocked||f.pain)
-  const label=held?'Held':busy?'Stop & log':r.done?'✓':c.timed?'Start':'✓'
+  const label=held?'Held':busy?'Stop & log':r.done?'✓':c.timed&&!x.skillAttempts?'Start':'✓'
   const val=wall?'<b>'+Math.abs(f.deeper?c.next:c.val)+' cm</b>':trackStepper(c,r,'value',c.unit,true)
-  return '<div class="trow'+(r.done?' checked':'')+'" data-row="'+j+'"><span>'+(j+1+(c.splitDone||0))+'</span><span>'+esc(b?'Test':x.r)+'</span>'+trackStepper(c,r,'reps',c.timed?'seconds':'reps',true)+val+trackBtn('done',label,r.done,held?'Paused for recovery':busy?'Stop & log':(r.done?'Undo':c.timed?'Start':'Complete')+' set '+(j+1),held)+'</div>'+(prior[j]?'<small class="lastSet">'+esc(prior[j])+'</small>':'')+(typeof measureUI!=='undefined'&&detail||typeof measureUI!=='undefined'&&b?measureUI.editButton(c,r,j):'')
+  const index=rowIndex(c,j)
+  return '<div class="trow'+(r.done?' checked':'')+'" data-row="'+j+'"><span>'+(index+1)+'</span><span>'+esc(b?'Test':rowGoal(c,j))+'</span>'+trackStepper(c,r,'reps',c.timed?'seconds':'reps',true)+val+trackBtn('done',label,r.done,held?'Paused for recovery':busy?'Stop & log':(r.done?'Undo':c.timed&&!x.skillAttempts?'Start':'Complete')+' set '+(index+1),held)+'</div>'+(prior[index]?'<small class="lastSet">'+esc(prior[index])+'</small>':'')+(typeof measureUI!=='undefined'&&(detail||b)?measureUI.editButton(c,r,j):'')
  }).join('')
  let feedback=''
  if(b){
@@ -399,20 +447,22 @@ function trackCard(c,i){
   if((f.deeper?c.next:b.a.depth)<0)feedback+=toggle('full','Shoulders at hand level · Strict lockout')
   if(c.cap!=null)feedback+='<small>Maximum test vest · '+c.cap+' kg</small>'
   if(completed&&modelSpec(state,b.t,b.a))feedback+=chips('test','Test RIR · optional',rir.slice(0,5))
-  feedback+='<small>Log one clean test only. Confirm recovery tomorrow in Plan. Uncheck and skip a failed test.</small>'
+  feedback+='<small>'+(b.adaptiveSkill?esc(b.target)+'.':'Log one clean test only.')+' Confirm recovery tomorrow in Plan. Uncheck and skip a failed test.</small>'
  }else{
-  if(c.id)feedback+='<div class="tflex">'+trackBtn('add','+ Add set')+(rows.length>1?trackBtn('remove','Remove last'):'')+(x.slot?'<details class="stepEdit"><summary>Step · '+c.step+' kg</summary><label>Step kg <input type="number" min=".25" max="10" step=".25" data-field="step" value="'+c.step+'"></label></details>':'')+'</div>'
+  if(x.skillAttempts)feedback+='<small>'+esc(dose(x))+' · Enter the full round in set details.</small>'
+  else if(c.id)feedback+='<div class="tflex">'+trackBtn('add','+ Add set')+(rows.length>1?trackBtn('remove','Remove last'):'')+(x.slot?'<details class="stepEdit"><summary>Step · '+c.step+' kg</summary><label>Step kg <input type="number" min=".25" max="10" step=".25" data-field="step" value="'+c.step+'"></label></details>':'')+'</div>'
   const single=x.model&&completed===1&&(rows.length===1||f.early||rows.at(-1).done)
   if(single||rows[0].done&&x.model){
    feedback+=chips('first',single?'One set · first & last RIR':'First-set RIR',rir)
-   if(f.first&&+f.first<+x.rir)feedback+='<p class="twarn">'+lowReserveLabel(rows.find(r=>r.done).reps,c.target)+'. Ease back on the next set.</p>'
+   const j=rows.findIndex(r=>r.done)
+   if(f.first&&+f.first<+x.rir)feedback+='<p class="twarn">'+lowReserveLabel(rows[j].reps,trackerSetTarget(c,j))+'. Ease back on the next set.</p>'
   }
   if(completed&&detail){
    const atMinimum=x.minSets&&completed===x.minSets
    if(!single&&(rows.at(-1).done||completed<rows.length&&f.early||atMinimum))feedback+=chips('last','Last-set RIR',rir)
    else if(!single||rows.length>1)feedback+=trackBtn('toggle:early',f.early?'Continue sets':'Ended early?',!!f.early)
    if(atMinimum){
-    const canFinish=!f.changed&&!f.form&&!f.slow&&!f.pain&&!f.shortRest&&['2','3','4','5+'].includes(f.last)&&rows.filter(r=>r.done).every(r=>r.reps>=c.target&&r.value===c.val)
+    const canFinish=canStopAtMinimum(c)
     if(canFinish)feedback+='<div class="rangeFinish">'+trackBtn('pick:stop:Planned',f.stop==='Planned'?'Planned stop selected · Undo':'Finish at '+x.minSets+' sets',f.stop==='Planned')+
      '<small>'+(f.stop==='Planned'?'Lower target met. Save with Finish workout.':'Keep the last set only if you can maintain 2 RIR after full rest.')+'</small></div>'
     else feedback+='<small>At the lower target, record your last-set RIR. Stop for pain, a form break or slowing.</small>'
@@ -699,8 +749,8 @@ function updatedWorkout(draft,old,s,cards,signature){
  if(!Array.isArray(signed)||signed.length!==draft.cards.length)return
  for(const [i,card] of draft.cards.entries()){
   if(!card.id||card.b||!Array.isArray(signed[i])||signed[i][0]!==card.id)return
-  const untouched=!Object.keys(card.f).length&&card.rows.length===card.x.s&&card.rows.every(r=>
-   !r.done&&r.rir==null&&r.reps===card.target&&r.value===(implementLoad(card.x)&&!card.val?'':card.val)&&
+  const untouched=!Object.keys(card.f).length&&card.rows.length===card.x.s&&card.rows.every((r,j)=>
+   !r.done&&r.rir==null&&r.reps===trackerSetTarget(card,j)&&r.value===(implementLoad(card.x)&&!card.val?'':card.val)&&
    JSON.stringify(r.setup||{})===JSON.stringify(card.x.reference||{}))
   if(card.x.rehab){
    if(!untouched||draft.hold?.i===i||draft.pair?.includes(i))return
@@ -825,6 +875,19 @@ function setReserve(c,j,value){
 function canLogRow(d,i,j,together=false){
  const c=d.cards[i],r=c?.rows[j]
  if(!r||r.done)return false
+ if(c.x.adaptiveSkill){
+  const problem=skillCheckIssue(c.x.n,r.setup,!!c.b)
+  if(problem){
+   if(typeof measureUI!=='undefined')measureUI.editSet(c,r,i,j)
+   else alert(problem)
+   return false
+  }
+  const score=measureValue(c.x.n,r.setup,r.reps)
+  if(c.b&&(!Number.isInteger(score)||score<1||score>adaptiveTestMax(state.c,c.b.t))){
+   alert(c.x.n+' · Check the clean result or skip this test in Plan if no attempt was successful.')
+   return false
+  }
+ }
  if(c.b?.weighted&&(!Number.isInteger(r.reps)||r.reps<1||r.reps>999)){
   alert('Enter the clean reps completed, or skip this test in Plan if you did not complete a rep.')
   return false
@@ -972,6 +1035,7 @@ function trackClick(e){
  if(act==='clean')for(const k of ['slow','form','changed','pain','stick','unusual','cleanFirst'])delete f[k]
  if(act==='add'&&c.rows.length<40){
   const next={...c.rows.at(-1),done:false}
+  if(c.x.repsBySet)next.reps=trackerSetTarget(c,c.rows.length)
   delete next.lab
   delete next.loadEdited
   for(const k of ['elapsed','stableConfirmed','interrupted','rir','stable','lineBreak'])delete next[k]
@@ -1000,12 +1064,13 @@ function trackClick(e){
    unlogSet(d,i,j)
    if(!c.rows.some(z=>z.done))c.f=f.pain?{pain:true,location:f.location,side:f.side,painScore:f.painScore,unusual:f.unusual}:{}
   }else{
-   if(c.timed&&!d.hold){d.hold={startedAt:Date.now(),i,j};d.rest=null}
+   if(c.timed&&!c.x.skillAttempts&&!d.hold){d.hold={startedAt:Date.now(),i,j};d.rest=null}
    else{
     if(d.hold){
     const n=holdSeconds(d.hold,Date.now())
      if(n<1)return
-     if(d.hold.interrupted||n>Math.max(c.target*2,c.target+15))return confirmStableHold(d,c,r,n,i,j)
+     const target=trackerSetTarget(c,j)
+     if(d.hold.interrupted||n>Math.max(target*2,target+15))return confirmStableHold(d,c,r,n,i,j)
      r.reps=n;r.elapsed=n;d.hold=null
     }
     logSet(d,i,j)
@@ -1067,17 +1132,17 @@ function recapSets(s,c,sets){
  const base=c.f.deeper?(c.next<0?'Deficit cm':'Target cm'):c.unit
  const mixed=sets.some(r=>r.value!==sets[0].value||measuredUnit(base,r.setup)!==measuredUnit(base,sets[0].setup))
  const previous=previousSets(s,c,true)
- const selected=mixed?sets:[sets.reduce((a,b)=>a.reps>=b.reps?a:b)]
+ const selected=mixed||c.x.repsBySet?sets:[sets.reduce((a,b)=>a.reps>=b.reps?a:b)]
  return selected.map(row=>{
   const unit=measuredUnit(base,row.setup)
-  const i=c.rows.indexOf(row),prior=previous[i],past=prior?.log.snapshot
+  const i=rowIndex(c,c.rows.indexOf(row)),prior=previous[i],past=prior?.log.snapshot
   const comparable=!mixed&&!c.f.changed&&!c.f.form&&!c.b&&!c.x.returning&&prior&&
    (!c.x.reference||prior.log.sets?.[i]?.setup&&compatibleSetup(c.x.n,c.x.reference,row.setup||{})&&compatibleSetup(c.x.n,row.setup||{},prior.log.sets[i].setup))&&
    prior.unit===unit&&prior.value!=null&&prior.value!==''&&+prior.value===row.value&&
    past.handHeight===c.x.handHeight&&past.step===c.x.step&&past.modification===c.x.modification&&
    prior.log.form==='yes'&&!prior.log.supportUsed&&
    (!(c.x.model||c.x.n==='Box HSPU')||standardWork(prior.log))
-  const label=comparable?'Best this session':mixed?'Set '+(i+1):'This session'
+  const label=c.x.repsBySet?'Set '+(i+1)+(i<c.x.s?' · Goal '+targetAt(c.x,i):' · Extra'):comparable?'Best this session':mixed?'Set '+(i+1):'This session'
   const result=row.reps+(c.timed?' sec':' reps')+' @ '+recapLoad(row.value,unit,c.x)
   const last=prior?'Last: '+prior.n+(c.timed?' sec':' reps')+' @ '+recapLoad(prior.value,prior.unit,c.x):''
   return '<p>'+label+' · '+esc(result)+'</p>'+(last?'<small>'+esc(last)+'</small>':'')
@@ -1086,9 +1151,9 @@ function recapSets(s,c,sets){
 function workoutSummary(d){
  const planned=d.cards.filter(c=>c.id)
  const count=fn=>planned.reduce((n,c)=>n+fn(c),0)
- const done=count(c=>c.f?.pain&&(c.b||!c.x.id&&!c.x.auxId)?0:Math.min(c.x.s,c.rows.filter(r=>r.done).length))
+ const done=count(c=>c.f?.pain&&(c.b||!c.x.id&&!c.x.auxId)?0:c.rows.slice(0,c.x.s-(c.splitDone||0)).filter(r=>r.done).length)
  const extra=count(c=>c.f?.pain&&(c.b||!c.x.id&&!c.x.auxId)?0:c.rows.filter(r=>r.done).length)-done
- const total=count(c=>targetSets(c.x,state.logs[c.id]))
+ const total=count(c=>targetSets(c.x,state.logs[c.id])-(c.splitDone||0))
  const rows=planned.map(c=>{
   const sets=c.rows.filter(r=>r.done)
   const a=state.logs[c.id]

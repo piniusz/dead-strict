@@ -1,5 +1,11 @@
 function feedbackRecord(x,fields,old={},resume=x.paused||old.resumed){
  const a={...fields,aux:!!x.auxId,loggedAt:old.loggedAt||new Date().toISOString(),updatedAt:new Date().toISOString(),easy:x.light||old.easy,resumed:resume,snapshot:old.snapshot||{focus:x.focus,testKey:x.testKey,boxSetup:x.boxSetup,returning:x.returning||resume,handHeight:x.handHeight,grip:x.grip,stage:x.stage,loadKg:x.loadKg,model:x.model,modification:x.modification,modified:!!(x.modification||x.light||resume),basis:x.basis||'',n:x.n,s:resume?1:x.s,r:resume?'easy set':x.r,rir:x.rir,note:resume?'Assisted return':x.note}}
+ if(!old.snapshot&&!resume){
+  if(x.repsBySet)a.snapshot.repsBySet=x.repsBySet.slice(0,x.s)
+  if(x.adaptive)for(const k of ['adaptive','adaptiveRole','adaptiveSkill','skillAttempts','range','reentry']){
+   if(x[k]!=null)a.snapshot[k]=x[k]
+  }
+ }
  if(x.reference&&!old.snapshot)a.snapshot.reference={...x.reference}
  if(old.sets&&!a.sets)a.sets=structuredClone(old.sets)
  if(old.importPending||old.needsReview||old.reviewedImport){
@@ -64,14 +70,21 @@ function exerciseIdentity(s,id,x){
  const [week,day]=id.split('-').map(Number),c=s.c
  const accessory=accessoryIndex.get(x.n)?.slot
  // Never stamp an unidentified historical exercise with today's goal.
- if(!accessory&&!x.testKey&&!x.key&&!supportDose(x.n)&&!testsFor(c).some(t=>t.name===x.n))return
+ if(!x.adaptive&&!accessory&&!x.testKey&&!x.key&&!supportDose(x.n)&&!testsFor(c).some(t=>t.name===x.n))return
  const pull=classify(x.n)[0]==='Pull'||(c.push==='none'&&accessory==='delts')
- const goal=pull?c.pull:c.push,stages=loggingStages[goal]
- const level=pull?c.q:c.p
+ const goal=pull?c.pull:c.push,general=x.adaptive&&goal==='general'
+ const stages=general?[pull?'general-pull':'general-push','general']:loggingStages[goal]
+ const level=general?1:pull?c.q:c.p
  if(!stages?.[level])return
  const group=recoveryGroup(x.n)
  if(group&&(returnStatus(s,group,week*10+day).mode||needsReentry(s,week,day,group)))return
  const slot=(slotId,slotPurpose)=>({goalId:stages[0],stageId:stages[level],slotId,slotPurpose})
+ if(x.adaptive&&x.adaptiveRole){
+  // Adaptive plans can put the heaviest pull on Monday or Friday.
+  const role=x.adaptiveRole
+  const purpose=role==='primary'?'primary':role==='isolation'?'accessory':role==='practice'?'secondary-strength':'secondary-volume'
+  return slot('adaptive-'+role+'-'+day+'-'+id.split('-')[2],purpose)
+ }
  if(accessory)return slot(accessory+'-'+day,'accessory')
  if(x.n==='Box HSPU'||x.n==='Deficit wall HSPU'){
   // A graduated wall slot retains its original Box day.
@@ -136,11 +149,11 @@ function logTest(id,history=false){
  const vest=boxDay(t)?boxVest(state.c,t,a):null
  const changed=Object.entries(state.benchmarks||{}).some(([k,r])=>k!==id&&parseInt(k)===w&&r.change)
  const nextDepth=wallNext(state,t,a),canChange=b.eligible&&!changed&&nextDepth!=null
- show('Week '+w+' · '+t.name,'<form id="benchform"><p>'+esc(b.setup)+'<br>Previous result · '+resultLabel(t,a)+'</p><div class="tip">'+testCue(t)+'</div><p>After warm-up, rest 3–5 minutes. Take one clean set. Stop before grinding, pain or loss of position. If you cannot repeat the setup comfortably, skip the test.</p>'+
+ show('Week '+w+' · '+t.name,'<form id="benchform"><p>'+esc(b.setup)+'<br>Previous result · '+resultLabel(t,a)+'</p><div class="tip">'+testCue(t)+'</div><p>After warm-up, rest 3–5 minutes. '+(b.adaptiveSkill?esc(b.target)+'.':'Take one clean set.')+' Stop before grinding, pain or loss of position. If you cannot repeat the setup comfortably, skip the test.</p>'+
  (vest!=null?boxField(state,t,w,a,v,b.eligible&&!changed):'')+
  (canChange?'<label class="field"><input type="checkbox" name="change" '+(v.change?'checked':'')+'>Test '+wallGuide(state,nextDepth)+' if ready</label>':'')+
  (depth!=null?romField(v,a):'')+
- '<div class="testfields"><label>Clean '+(t.seconds?'seconds':'reps')+(b.weighted?' (actual)':'')+'<input type="number" step="1" name="max" min="'+(b.weighted?1:t.seconds?4:2)+'" max="'+(b.weighted?999:t.seconds?600:100)+'" required value="'+esc(v.max||'')+'"></label>'+
+ '<div class="testfields"><label>Clean '+(t.seconds?'seconds':'reps')+(b.weighted?' (actual)':'')+'<input type="number" step="1" name="max" min="'+(b.weighted?1:adaptiveTestMin(state.c,t))+'" max="'+adaptiveTestMax(state.c,t)+'" required value="'+esc(v.max||'')+'"></label>'+
  gripField(t,v.grip||(v.needsReview?'':a?.grip))+(t.weighted?'<label>Added kg<input name="kg" type="number" required min=".25" step=".25" max="200" value="'+esc(v.kg||(v.needsReview?'':b.testKg)||'')+'"></label>':'')+
  '<label>Test date<input name="date" type="date" min="'+(a.date||'2000-01-01')+'" max="'+localDate()+'" required value="'+esc(v.date||localDate())+'"></label></div>'+
  (typeof measureUI!=='undefined'?measureUI.testFields(state,t,w,a,v,!!state.imported?.[id]):'')+

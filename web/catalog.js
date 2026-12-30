@@ -125,6 +125,8 @@ export const catalog = Object.freeze([
   exercise('pressdown', 'Cable pressdown', 'triceps', 'accessory', 'added-kg', 0, 0.75, 0.25),
   exercise('triceps-overhead-cable', 'Overhead cable triceps extension', 'triceps', 'accessory', 'added-kg', 0.5, 0.75, 0.25),
   exercise('triceps-overhead-dumbbell', 'Overhead dumbbell triceps extension', 'triceps', 'accessory', 'added-kg', 0.5, 0.75, 0.5),
+  exercise('reverse-fly', 'Reverse fly', 'horizontal-pull', 'accessory', 'added-kg', 0.5, 0, 0.25),
+  exercise('pulldown-neutral-grip', 'Neutral-grip pulldown', 'vertical-pull', 'accessory', 'added-kg', 0.5, 0.5, 0.25),
   exercise('raise-lateral', 'Lateral raise', 'delts', 'accessory', 'added-kg', 0.75, 0, 0.25),
   exercise('raise-lateral-cable', 'Cable lateral raise', 'delts', 'accessory', 'added-kg', 0.75, 0, 0.25),
   exercise('raise-lateral-seated', 'Seated dumbbell lateral raise', 'delts', 'accessory', 'added-kg', 0.75, 0, 0.25),

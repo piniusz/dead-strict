@@ -448,3 +448,22 @@ button:focus-visible,summary:focus-visible,[tabindex]:focus-visible,input:focus-
 #track.sessionUI .rateGroup .rateLabel{margin:0;gap:.35rem}
 #track.sessionUI .rateOptions button{min-height:44px}
 #track.sessionUI .rateGroup small{line-height:1.45}
+
+/* Goal choices use the same controls on first setup and in Plan settings. */
+.trainingStyle,.muscleOptions{min-width:0;margin:1rem 0;border:0;padding:0}
+.trainingStyle legend,.muscleOptions legend{font-weight:700;padding:0 0 .4rem;line-height:1.35}
+.trainingStyle .detail{margin-top:.55rem}
+.programOptions,.focusGrid{display:grid;gap:.45rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,7.3rem),1fr))}
+.programOptions{grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr))}
+.programOptions button,.focusGrid button,.focusPairs button{
+ border:1px solid var(--line);min-height:44px;background:var(--paper);color:var(--ink);
+ padding:.52rem .6rem;line-height:1.3;min-width:0;white-space:normal;overflow-wrap:anywhere
+}
+:is(#personalSetup,#setup) :is(.programOptions,.focusGrid) button[aria-pressed=true]{background:var(--brand);color:var(--active);border-color:var(--brand)}
+.focusGrid button:disabled{opacity:.65}
+.focusPairs{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;margin:.8rem 0}
+.focusPairs small{flex:1 0 100%;color:var(--muted);font-weight:700}
+.focusPairs button{background:var(--soft);color:var(--green);font-size:.87rem}
+.muscleOptions .focusResult{font-weight:700;font-size:.95rem;background:var(--mint);color:var(--green);padding:.6rem .75rem;border-radius:.65rem}
+.muscleOptions .field{font-size:.92rem;line-height:1.4;align-items:flex-start}
+.muscleOptions .field input{margin-top:.18rem;flex-shrink:0}

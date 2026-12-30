@@ -6,7 +6,7 @@ import {
   variationMetadata, sessionTags, matchesSeries
 } from '../web/learning-variations.js'
 
-assert.equal(catalog.length, 54)
+assert.equal(catalog.length, 56)
 assert.deepEqual(Object.values(wallPartialSlots).map(slot => slot.slotPurpose), slotPurposes)
 assert.throws(() => { wallPartialSlots.deep.slotPurpose = 'primary' }, TypeError)
 assert.throws(() => stageSlots('wall', 'partial', { day: 'other' }), TypeError)

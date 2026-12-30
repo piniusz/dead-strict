@@ -1,10 +1,10 @@
 // A superset is a view over the same workout rows. Never reorder the plan,
 // copy a prescription into a different slot, or count a round as one set.
 const quickLog=(()=>{
- const number=(c,j)=>j+1+(c.splitDone||0)
+ const number=(c,j)=>rowIndex(c,j)+1
  const open=c=>c.rows.findIndex(r=>!r.done)
  const stopped=(d,c)=>c.f.pain||c.f.stop==='Planned'||relatedStop(d,c)
- const pairable=c=>!!c?.id&&!c.b&&!c.timed
+ const pairable=c=>!!c?.id&&!c.b&&!c.timed&&!c.x.skillAttempts
  const eligible=d=>d.cards.flatMap((c,i)=>pairable(c)&&!stopped(d,c)&&open(c)>=0?[i]:[])
  function pair(d){
   const ids=d.pair
@@ -76,14 +76,15 @@ const quickLog=(()=>{
   const j=c.rows.findLastIndex(r=>r.done)
   if(j<0)return ''
   const r=c.rows[j],label=measuredUnit(c.unit,r.setup)
-  const result=r.reps+(c.timed?' s':' reps')+' · '+r.value+' '+(label==='kg'?'kg':label==='Target cm'?'cm target':'cm deficit')
+  const result=(c.timed?r.reps+' s':repText(r.reps))+' · '+r.value+' '+(label==='kg'?'kg':label==='Target cm'?'cm target':'cm deficit')
   const rir=specified(r.rir)?' · '+r.rir+' RIR':''
   return '<button type="button" data-do="measure:'+j+'" data-edit-set="'+j+'" class="quickEdit"><span>✓ Set '+number(c,j)+' · '+esc(result+rir)+'</span><strong>Edit</strong></button>'
  }
  function card(d,i,letter=''){
   const c=d.cards[i],{x,f,rows}=c,j=open(c),r=rows[j],done=rows.filter(z=>z.done).length
   const stop=stopped(d,c),closed=stop||!r,offset=c.splitDone||0
-  const target=c.b?'One clean test':esc(x.r)+(c.timed?'':' reps')+(x.rir!=null&&x.rir!=='–'?' · '+esc(x.rir)+' RIR':'')+' · '+esc(x.rest)+' min rest'
+  const goalValue=c.timed?x.r:repText(rowGoal(c,j))
+  const target=c.b?esc(c.b.adaptiveSkill?c.b.target:'One clean test'):x.skillAttempts?esc(dose(x)):esc(goalValue)+(x.rir!=null&&x.rir!=='–'?' · '+esc(x.rir)+' RIR':'')+' · '+esc(x.rest)+' min rest'
   const note=esc(f.deeper?wallGuide(state,c.next):x.note||'')
   const headline='<button type="button" class="quickTitle" data-do="jumpSet:'+i+':'+(j<0?rows.length-1:j)+'" aria-label="'+
    esc(x.n)+' · Open exercise details">'+(letter?'<span class="sideLetter">'+letter+'</span>':'')+'<strong>'+esc(x.n)+
@@ -98,18 +99,22 @@ const quickLog=(()=>{
    const cue=(note?'<p class="quickCue">'+note+'</p>':'')+(x.boxSetup?'<p class="quickCue">'+esc(x.boxSetup)+'</p>':'')+
     (x.adjustment||x.checkSetup?'<p class="effortNote">'+esc(x.adjustment?.reason||x.checkSetup)+'</p>':'')
    const busy=d.hold?.i===i&&d.hold.j===j
-   const fields=c.b?trackBtn('jumpSet:'+i+':'+j,'Open retest'):c.timed?
-    trackBtn('done',busy?'Timing…':'Start hold',false,'Start hold',!!d.hold):
+   const skill=x.adaptiveSkill&&typeof measureUI!=='undefined'
+   const summary=skill&&(x.skillAttempts||['unilateral','transition'].includes(movementKind(x.n)))
+   const fields=c.b?trackBtn('jumpSet:'+i+':'+j,'Open retest'):summary?
+    measureUI.editButton(c,r,j)+(skillCheckIssue(x.n,r.setup,false)?'':trackBtn('done',x.skillAttempts?'Log attempts':'Log set '+number(c,j),false,'',!!d.hold)):
+    c.timed?trackBtn('done',busy?'Timing…':'Start hold',false,'Start hold',!!d.hold):
     field(c,r,'reps','Reps')+field(c,r,'value',amount)+effort(r)+
     trackBtn('done','Log set '+number(c,j),false,'Log set '+number(c,j),!!d.hold)
-   body=goal+cue+'<div class="quickFields'+(c.b||c.timed?' single':'')+'" data-row="'+j+'">'+fields+'</div>'
+   body=goal+cue+'<div class="quickFields'+(c.b||c.timed||summary?' single':'')+'" data-row="'+j+'">'+fields+'</div>'
   }
   const last=latest(c)
-  const recent=rows.findLast(z=>z.done)
+  const lastIndex=rows.findLastIndex(z=>z.done),recent=rows[lastIndex]
   const low=specified(recent?.rir)&&parseInt(recent.rir)<+x.rir
   const lab=labCardAction(c,true),advice=closed?'':workoutUI.guidance(d,i)
   return '<section class="quickCard'+(closed?' finished':'')+'" data-card="'+i+'"><div class="quickHead">'+headline+lab+'</div>'+body+
-   (advice||(low&&!closed?'<p class="twarn">'+lowReserveLabel(recent.reps,c.target)+'. Rest fully and ease back if needed.</p>':''))+
+   (advice||(low&&!closed?'<p class="twarn">'+lowReserveLabel(recent.reps,trackerSetTarget(c,lastIndex))+'. Rest fully and ease back if needed.</p>':''))+
+   (x.adaptiveSkill&&recent&&['lever','planche'].includes(movementKind(x.n))&&!recent.setup?.line?'<p class="quickCue">Edit the logged set to record your line at the end of the hold.</p>':'')+
    last+
    (x.minSets&&done===x.minSets&&!stop?'<div class="rangeFinish">'+trackBtn('jumpSet:'+i+':'+Math.max(0,j),'Review lower target')+'</div>':'')+'</section>'
  }
