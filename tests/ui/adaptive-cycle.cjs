@@ -104,15 +104,39 @@ async function test(){
   // Reach 10 cm and +35 kg without logging the week 16 test cards.
   // Compare separate closing reviews of the same completed cycle.
   const offset=3
-  let s=fixture({...c,p:2,pull:'chin',q:3},()=>({date:dates(offset,0)}))
-  for(let w=1;w<=16;w++){
-   s=logweek(s,w,undefined,offset)
-   if(w%4===0&&w<16)s=review(s,w+1,'flat',offset).next
+  function trained(weigh={}){
+   let s=fixture({...c,p:2,pull:'chin',q:3},()=>({date:dates(offset,0)}))
+   for(let w=1;w<=16;w++){
+    if(weigh[w]){
+     ;(s.weighIns??={})[w]=weigh[w]
+     ;(s.weighDates??={})[w]=dates(w+offset,0)
+    }
+    s=logweek(s,w,undefined,offset)
+    if(w%4===0&&w<16){
+     // Keep the measured weight through each intermediate review.
+     const bw=api.bodyAt(s,w)
+     s=review(s,w+1,(a,t)=>{
+      if(t.weighted){a.bw=bw;a.setupValues={...a.setupValues,bw}}
+     },offset).next
+     s.weighIns[w+1]=bw
+    }
+   }
+   s.week=16
+   return s
   }
-  s.week=16
+  const s=trained()
   const targets=days=>{
    const [wall,volume,,heavy]=days.flatMap(d=>d.list).filter(x=>x.key)
    return [-wall.model.next,heavy.loadKg,volume.loadKg]
+  }
+  const opening=(t,expected,label)=>{
+   assert.deepEqual(targets(t.exec('sessionWeek(state,1)')),expected,label)
+   const stored={...t.store}
+   t.close()
+   const reopened=run(null,undefined,stored)
+   assert.deepEqual(targets(reopened.exec('sessionWeek(state,1)')),expected,'Reload · '+label)
+   reopened.close()
+   return stored
   }
   assert.deepEqual(targets(api.plan(s,14)),[10,35,25])
   for(const [bw,retest,expected] of [
@@ -145,7 +169,6 @@ async function test(){
    const next=data(),label=(retest?'Retest '+retest.wall+'/'+retest.chin:'Keep current test')+' at '+bw+' kg'
    assert.equal(next.week,1,$('#reviewError')?.textContent)
    assert.equal(next.c.kg,bw)
-   assert.deepEqual(targets(t.exec('sessionWeek(state,1)')),expected,label)
    if(rebuild){
     const [wall,,,heavy]=api.plan(next,1).flatMap(d=>d.list).filter(x=>x.key)
     assert.equal(wall.r,1)
@@ -154,13 +177,60 @@ async function test(){
     assert.equal(next.tests[1][heavy.key].nextTestKg,27.5)
     assert.equal(api.sessionWeek(next,4)[1].benchmarks[0].testKg,27.5)
    }
-   const stored={...t.store}
-   t.close()
-   const reopened=run(null,undefined,stored)
-   assert.deepEqual(targets(reopened.exec('sessionWeek(state,1)')),expected,'Reload · '+label)
-   reopened.close()
+   opening(t,expected,label)
   }
   console.log('Closing review and reload preserve earned targets, adjust for bodyweight and distinguish small from large retest declines')
+
+  // Start with a real tracked benchmark so speed and form flags appear
+  // in the closing form. Keep each checked flag through submission.
+  const cut=trained({6:88.5,10:87,14:86})
+  assert.deepEqual(targets(api.plan(cut,14)),[10,35,25])
+  for(const [label,options] of [
+   ['Weight lost during the cycle',{bw:86,cycle:cut}],
+   ['Weight lost before the test',{bw:85}],
+   ['Slower chin',{flag:'slow'}],
+   ['Heavier chin',{kg:32.5}],
+   ['Chin form break',{flag:'form'}],
+   ['Wall form break',{flag:'form',wall:true}],
+   ['Chin form break with two reps',{flag:'form',reps:2}]
+  ]){
+   const {cycle=s,wall=false,flag,bw=90,kg=30,reps=wall?5:6}=options
+   const i=wall?2:1,card=api.trackItems(cycle,16,i).find(c=>c.b)
+   Object.assign(card.rows[0],{done:true,reps})
+   if(!wall){
+    card.rows[0].value=kg
+    card.rows[0].setup.bw=bw
+   }
+   if(flag)card.f[flag]=true
+   const logged=api.trackResult(cycle,{w:16,i,date:dates(16+offset,i),cards:[card]})
+   const t=run(logged),{click,change,save,data,$}=t
+   click('[data-review="17"]')
+   const item='#review .testitem:has(#reviewOptions'+card.b.index+') '
+   assert.equal($(item+'[name=mode]').value,'test')
+   if(flag)assert($(item+'[data-flagged="'+flag+'"]').checked)
+   if(!wall)assert.equal(+$(item+'[data-setup=bw]').value,bw)
+   if(bw!==90)change('#review > label [name=bw]',bw)
+   click(item+'[name=confirmed]')
+   const headline=$(item+'.result strong').textContent
+   const held=flag||kg!==30
+   assert.match(headline,held?/^Hold/:/^Advance/,label+' · '+$(item+'.reviewReason').textContent)
+   save('#review')
+   const next=data(),baseline=next.tests[1][card.b.t.key]
+   assert.equal(next.week,1,$('#reviewError')?.textContent)
+   assert.equal(next.c.kg,bw)
+   if(held){
+    assert.equal(baseline.date,card.b.a.date,'Keep the verified benchmark · '+label)
+    if(!wall)assert.equal(baseline.kg,30)
+   }else assert.equal(baseline.bw,bw)
+   const stored=opening(t,reps===2?[10,20,12.5]:[10,35,25],label)
+   if(flag==='slow'){
+    today='2027-01-29' // Five weeks after the closing review.
+    const late=run(null,undefined,stored,clock)
+    assert.deepEqual(targets(late.exec('sessionWeek(state,1)')),[12,30,20])
+    late.close()
+   }
+  }
+  console.log('Tracked closing tests preserve work through a cut and flagged retests, with separate checks for a large decline and time away')
  }
  {
   let s=fixture({adaptive:true,push:'wall',p:2,pull:'chin',q:3,focus:['arms','shoulders']})

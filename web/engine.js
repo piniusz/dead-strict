@@ -2734,10 +2734,10 @@ function skillSignature(n,z={},model=false){
   return String(z[k]??'').trim().toLowerCase()
  })])
 }
-function compatibleSetup(n,ref,z){
+function compatibleSetup(n,ref,z,ignoreBodyweight=false){
  ref=setupForRead(n,ref)
  z=setupForRead(n,z)
- return !skillFields(n).some(([k,,type])=>typeof type[0]==='number'&&specified(ref[k])&&specified(z[k])?
+ return !skillFields(n,ignoreBodyweight).some(([k,,type])=>typeof type[0]==='number'&&specified(ref[k])&&specified(z[k])?
   +ref[k]!==+z[k]:setupDifference(k,ref[k],z[k]))
 }
 // Compare the prescribed depth after checking each actual set for difficulty.
@@ -2753,7 +2753,10 @@ function workSetup(x,z,mode){
 function sameWorkSetup(a,b,mode){
  const n=a?.snapshot?.n
  const setup=r=>workSetup(r.snapshot,r.sets?.[0]?.setup||{},mode)
- return !!n&&n===b?.snapshot?.n&&compatibleSetup(n,setup(a),setup(b))
+ // Each matched session already passed its own bodyweight and total-load
+ // checks. A weekly weigh-in alone is not a change of equipment or grip.
+ const weighed=mode==='progress'&&a?.snapshot?.adaptive&&b?.snapshot?.adaptive
+ return !!n&&n===b?.snapshot?.n&&compatibleSetup(n,setup(a),setup(b),weighed)
 }
 function matchingContext(actual,expected){
  if(!actual||!expected)return false

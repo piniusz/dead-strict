@@ -182,15 +182,50 @@ console.log('Two consecutive 48-week replays with and without a vest passed. Ref
  const key=Object.keys(declining.tests[9]).find(k=>k.includes('Weighted chin-up'))
  declining.tests[9][key].max=4
  assert.deepEqual(targets(review(declining,17,'flat',offset).next),[10,2,27.5,17.5])
- // Bodyweight at the retest changes the estimated max. Gaining mass
- // also costs added weight, once per slot, rounded to the station step.
- const retestAt=bw=>{
-  const s=restored(beforeRollover)
-  s.c.kg=bw
-  return restored(review(s,17,(a,t)=>{if(t.weighted)a.setupValues={...a.setupValues,bw}},offset).next)
+ // A flagged test cannot erase proven work or hide a real rep decline.
+ for(const flag of [{slow:'yes'},{form:'no'},{kg:32.5}]){
+  const flagged=restart((a,t)=>{if(t.weighted)Object.assign(a,flag)})
+  assert.deepEqual(targets(flagged),[10,2,35,25])
  }
- assert.deepEqual(targets(retestAt(85)).slice(2),[30,20],'Compare total mass including bodyweight at the retest')
- assert.deepEqual(targets(retestAt(88)).slice(2),[35,25],'A small drop in total mass stays inside 3% tolerance')
+ assert.deepEqual(targets(restart((a,t)=>{if(!t.weighted)a.form='no'})),[10,2,35,25])
+ const weakFlag=restart((a,t)=>{if(t.weighted)Object.assign(a,{form:'no',max:2})})
+ assert.deepEqual(targets(weakFlag),[10,2,20,12.5])
+ const otherGrip=review(entered,17,(a,t)=>{
+  if(t.weighted){a.grip='Rings';a.setupValues={...a.setupValues,grip:a.grip};a.max=2}
+ },offset)
+ assert.deepEqual(targets(otherGrip.next),[10,2,35,25],'A different grip cannot establish a decline')
+ assert.deepEqual(targets(restart(a=>{a.form='no'},5)),[12,2,30,20],'Flags cannot bypass the break check')
+
+ // Losing bodyweight without losing test reps does not reduce added load.
+ const reviewAt=(s,start,bw)=>review({...s,c:{...s.c,kg:bw}},start,(a,t)=>{
+  if(t.weighted)a.setupValues={...a.setupValues,bw}
+ },offset).next
+ const retestAt=bw=>restored(reviewAt(beforeRollover,17,bw))
+ for(const bw of [85,88])assert.deepEqual(targets(retestAt(bw)),[10,2,35,25])
+
+ // The working loads were earned at 86 kg after a gradual cut.
+ let cut=fixture(config,()=>({date:dates(offset,0)}))
+ cut.weighIns={1:90}
+ const weights={6:88.5,10:87,14:86}
+ for(let w=1;w<=16;w++){
+  if(weights[w])cut.weighIns[w]=weights[w]
+  cut=logweek(cut,w,clean,offset)
+  if(w===14){
+   const [wall,volume,,heavy]=list(cut,w).filter(x=>x.key)
+   assert.deepEqual([-wall.model.next,heavy.reference.bw,heavy.loadKg,volume.loadKg],[10,86,35,25])
+   const chin=api.movements(cut,w).find(t=>t.weighted)
+   assert(api.reviewEvidence(cut,chin,17).good,'A weekly weigh-in is not a new setup')
+   const changed=restored(cut),log=changed.logs[heavy.id]
+   log.sets[0].setup.bw=87
+   assert.match(api.measuredSetsIssue(log,true),/bodyweight/i)
+   log.sets[0].setup.bw=86
+   log.snapshot.reference.implement='Vest'
+   for(const set of log.sets)set.setup.implement='Vest'
+   assert.match(api.reviewEvidence(changed,chin,17).msg,/second matched session/)
+  }
+  if(w%4===0)cut=reviewAt(cut,w+1,api.bodyAt(cut,w))
+ }
+ assert.deepEqual(targets(restored(cut)),[10,2,35,25])
  for(const [bw,heavy,volume] of [[91.5,32.5,22.5],[93,32.5,22.5],[98,27.5,17.5]]){
   for(const test of [next,keep,retestAt(bw)]){
    assert.deepEqual(targets(restored(weighed(test,bw,1))),[10,2,heavy,volume],'First visit at '+bw+' kg')

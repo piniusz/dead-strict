@@ -428,14 +428,14 @@ function adaptiveWeighted(s,w,t,base,x,history,preview,blocked){
  const allowed=v=>pull?pullAllowed(s,w,v):dipAllowed(s,w,v)
  const carry=s.adaptiveCarry?.weighted?.[x.track]
  const last=history.at(-1),snap=last?.a.snapshot
- // Scale the proven system load, then account for weight gained once.
- // A lighter weigh-in or stronger retest cannot earn extra added weight.
+ // Convert the scaled total back to added weight at today's bodyweight.
+ // A cut must neither count twice nor earn an increase on its own.
  let kg=snap?plannedLoad(snap):rounded(Math.min(+base.kg,total*(volume?.76:.84)-bw))
  if(!snap&&carry?.n===x.n&&Number.isFinite(carry.kg)&&carry.kg>=0&&carry.kg<=200&&
     adaptiveCarryCurrent(s,w,carry.date??base.date)){
   const prior=+(carry.bw??base.bw??bw),scale=carry.scale??1
-  const adjusted=rounded((prior+carry.kg)*scale-Math.max(prior,bw))
-  if(prior>0&&scale>0&&scale<=1&&adjusted<=carry.kg&&allowed(adjusted))kg=adjusted
+  const adjusted=Math.min(carry.kg,rounded((prior+carry.kg)*scale-bw))
+  if(prior>0&&scale>0&&scale<=1&&allowed(adjusted))kg=adjusted
  }
  const clean=!!last?.good&&!blocked
  const paired=pull&&(s.c.push==='wall'&&s.c.p===2||s.c.push==='dip'&&s.c.p===3||s.c.push==='ninety'&&s.c.p===1)
@@ -615,22 +615,28 @@ function adaptiveLateReview(s){
  }
  return adaptiveBreak(latest,localDate())
 }
-// Review and rollover use the same Classic tolerance. Check both the
-// cycle opening and the latest prescribed test, applying a decline only once.
-function adaptiveClosingChange(s,t,fresh){
- if(!fresh||fresh.carried)return adaptiveLateReview(s)?null:{lower:false,scale:1}
+function adaptiveClosingDate(fresh){
+ if(fresh&&!fresh.carried&&!fresh.skip&&fresh.confirmed!==false)return fresh.date
+}
+// A rejected test cannot replace the benchmark. A comparable decline can
+// still limit the next dose. Unrelated or missing evidence earns no change.
+function adaptiveClosingChange(s,t,fresh,provenBw){
+ const unchanged=()=>adaptiveLateReview(s)?null:{lower:false,scale:1}
+ if(fresh?.skip)return null
+ if(!adaptiveClosingDate(fresh))return unchanged()
  const latest=prescribedTest(s,16,t)
- if(fresh.skip||fresh.confirmed===false||!fresh.date||
-    s.evidenceVersion===2&&retestIssue(t,latest,fresh,s,16))return
  const plan=a=>isWeightedPull({n:t.name})?pullForPlan(a):a
  const result=plan(fresh)
  let lower=false,scale=1
  for(const test of [latest,prescribedTest(s,1,t)]){
   if(!test||test.skip)continue
-  const base=plan(test),delta=compareTest(base,result,s.c)
-  if(delta==null)return
+  // Heavy and volume work may have been proven at different bodyweights.
+  const base=plan(provenBw&&t.weighted?{...test,bw:provenBw}:test)
+  const delta=compareTest(base,result,s.c)
+  if(delta==null)return unchanged()
   if(delta<0){
-   lower=true
+   // The review shouldn't announce a rebuild for bodyweight loss alone.
+   if(!t.weighted||result.max<base.max||result.kg<base.kg)lower=true
    if(t.weighted)scale=Math.min(scale,estimated(result,s.c.kg)/estimated(base,s.c.kg))
   }
  }
@@ -640,11 +646,11 @@ function adaptiveClosingChange(s,t,fresh){
 // dated visits, independently of the last successful working prescription.
 // Keeping the existing test must not date the last visit back to week 8.
 function adaptiveCarryDate(s,t,proven,fresh,end){
- const first=proven.a.workoutDate
- if(!first||fresh&&!fresh.carried&&fresh.date<=first)return
+ const first=proven.a.workoutDate,date=adaptiveClosingDate(fresh)
+ if(!first||date&&date<=first)return
  const dates=historyFor(s,t,proven.w,17).filter(({a})=>a.actual?.trim()&&trainingDayNumber(a)!=null)
   .map(({a})=>a.workoutDate).filter(d=>d>=first)
- if(fresh&&!fresh.carried)dates.push(fresh.date)
+ if(date)dates.push(date)
  dates.sort()
  if(dates.some((day,i)=>i&&adaptiveBreak(dates[i-1],day))||adaptiveBreak(dates.at(-1),end))return
  return dates.at(-1)
@@ -662,7 +668,8 @@ function adaptiveCycleCarry(s,tests){
   if(!snap)continue
   const wall=x.adaptiveRole==='primary'&&x.n==='Wall HSPU partials'
   if(wall||t?.weighted){
-   const fresh=tests[t.key],change=adaptiveClosingChange(s,t,fresh)
+   const bw=t.weighted?(snap.reference?.bw??bodyAt(s,proven.w)):undefined
+   const fresh=tests[t.key],change=adaptiveClosingChange(s,t,fresh,bw)
    const date=adaptiveCarryDate(s,t,proven,fresh,end)
    if(!change||!date)continue
    if(wall){
@@ -679,7 +686,6 @@ function adaptiveCycleCarry(s,tests){
     // a one-step rebuild, but never transfer the temporary 2×2 weight.
     const loss=retry?.rebuild||retry?.rebuildKg!=null?step:0
     const kg=+Math.max(0,plannedLoad(snap)-loss).toFixed(2)
-    const bw=snap.reference?.bw??bodyAt(s,proven.w)
     if(Number.isFinite(kg)&&kg<=200)carry.weighted[x.track]={n:x.n,kg,bw,scale:change.scale,date}
    }
   }else if(x.adaptiveRole==='box'){
