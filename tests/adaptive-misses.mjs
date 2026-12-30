@@ -163,6 +163,45 @@ const severe=logChin(afterMiss,6,c=>{elbow(c);c.f.painScore=6})
 assert(chin(severe,7).paused&&chin(severe,7).s===0)
 console.log('After a flag on the lighter visit, retry the working load across a test week. Severe symptoms still pause the movement.')
 
+// B1. Two completed, stable light visits permit a one-step rebuild, even
+// if the same mild report or one-rep reserve shortfall keeps recurring.
+const threeRir=c=>{for(const r of c.rows)r.rir=3}
+for(const edit of [elbow,threeRir]){
+ let s=logChin(afterMiss,6,edit)
+ assert.deepEqual(dose(chin(s,7)),[2,2,20])
+ s=review(logweek(logChin(s,7,edit),8),9).next
+ s=JSON.parse(JSON.stringify(s))
+ assert.deepEqual(dose(chin(s,9)),[3,3,27.5])
+ assert(chin(s,9).weightedRebuild)
+ for(const change of [
+  (a,b)=>{b.workoutDate=a.workoutDate},
+  a=>{delete a.morning},
+  a=>{a.morning.response=''},
+  (a,b)=>{b.morning.response='worse';b.joints='worse'},
+  a=>{a.supportUsed='extra assistance'},
+  a=>{a.sets[0].value-=2.5},
+  (a,b)=>{b.firstRir=b.sets[0].rir=1},
+  (a,b)=>{b.stopReason='Failed'},
+  (a,b)=>{b.stopReason='Pain';b.actual='2';b.complete='no';b.sets.pop()},
+  (a,b)=>{b.discomfort=b.during.discomfort=2},
+  (a,b)=>{for(const r of [a,b])r.discomfort=r.during.discomfort=2},
+  (a,b)=>{for(const r of [a,b])r.lastRir=r.sets[1].rir=2},
+  ...(edit===elbow?[(a,b)=>{b.location=b.during.location='Shoulder'}]:[])
+ ]){
+  const copy=structuredClone(s)
+  change(copy.logs['6-2-0'],copy.logs['7-2-0'])
+  const x=chin(copy,9)
+  assert(x.s<=2&&!x.weightedRebuild,String(change))
+ }
+ for(let w=9;w<=14;w++){
+  const x=chin(s,w)
+  assert(x.s===3&&x.loadKg>=27.5,'Stable return W'+w)
+  s=logChin(s,w,edit)
+  if(w===12)s=review(s,13).next
+ }
+}
+console.log('Stable 1/10 discomfort or 3 RIR on two complete visits restores full work after reload')
+
 // A safety visit in the middle of a rebuild must not replace the lower
 // load earned by the rep miss. Verify +17.5 before asking for full work.
 {
@@ -187,6 +226,9 @@ for(const config of configs){
  assert.deepEqual(work(flagged,6).map(dose),[[2,2,0],[2,2,0]])
  assert.deepEqual(work(logweek(flagged,6),7).map(dose),original.map((kg,i)=>expected(kg-2.5,i)))
  let s=logweek(initial,5,both(hardMiss))
+ const steady=logweek(logweek(s,6,both(elbow)),7,both(elbow))
+ const next=review(logweek(steady,8),9).next
+ assert.deepEqual(work(next,9).map(dose),original.map((kg,i)=>expected(kg-2.5,i)))
  const easy=original.map(reduced)
  for(const [w,cut] of [[6,0],[7,2.5],[9,5]]){
   assert.deepEqual(work(s,w).map(dose),easy.map(kg=>[2,2,kg-cut]),'W'+w)

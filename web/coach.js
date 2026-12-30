@@ -161,7 +161,7 @@ function adaptiveWeigh(w){
  const locked='Finish or cancel the open workout before updating your weight or phase.'
  show('Weekly bodyweight','<form id="mass"><div class="eyebrow">Week '+w+' · '+localDate()+'</div>'+
   '<label>Average bodyweight (kg)<input name="bw" type="number" step=".1" min="30" max="250" required value="'+bodyAt(state,w)+'"></label>'+
-  '<p class="detail">Bodyweight can affect the starting load. Once a lift has a working weight, a weigh-in alone keeps it steady. Total load and station checks use bodyweight plus added weight.</p>'+
+  '<p class="detail">Bodyweight can affect the starting load. If you gain weight between cycles, the added load drops in the increments you selected. Once you log a working load this cycle, a weigh-in alone keeps it steady. Total load and station checks use bodyweight plus added weight.</p>'+
   '<label>Nutrition phase<select name="mode">'+Object.entries(nutritionLabels).map(([k,label])=>opt(k,label,mode)).join('')+'</select></label>'+
   '<p class="detail">Applies from week '+w+' until you change it. Strength targets follow your training results.</p>'+
   '<div id="phaseAdvice" aria-live="polite"></div>'+
