@@ -243,7 +243,8 @@ function updateReviewVests(cards,items,tests){
   box.querySelector('.vestLock').hidden=!locked
  })
 }
-function reviewHeadline(t,{action,delta,reviewHold}){
+function reviewHeadline(t,{action,delta,reviewHold,fromRetest}){
+ if(fromRetest)return action+' · rebuild from the new test'
  if(action==='Repeat'&&reviewHold)return 'Repeat · keep the prescribed '+(t.weighted?'load':'target')
  if(action==='Repeat'&&t.weighted&&delta===0)return 'Repeat · no load change'
  return action+(delta!=null?' · '+(delta>0?'+':'')+delta+(t.weighted?' kg estimated total':t.seconds?'s':Math.abs(delta)===1?' rep':' reps'):'')
@@ -493,7 +494,7 @@ function prepareBlockReview(current,start,items,modes,result,weakChoices){
  })
  next={c:renewed,...carryLearningPreferences(s),...carryRecovery(s),singles:s.singles,boxSetup:s.boxSetup,...carryModels(s),accessories:carryAccessories(s),week:1,checks:{},logs:{},tests:{1:base},reviews:{1:reviews}}
  if(renewed.adaptive){
-  next.adaptiveCarry=adaptiveCycleCarry(s)
+  next.adaptiveCarry=adaptiveCycleCarry(s,tests)
   next.adaptiveNutrition={modes:{1:adaptiveMode(s,end)},bonuses:{}}
   if(s.evidenceVersion)next.evidenceVersion=s.evidenceVersion
  }

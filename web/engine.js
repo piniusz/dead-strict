@@ -8,6 +8,7 @@ function goalOptions(side,c){
  return c.adaptive?{...goals[side],general:goals[side].general}:goals[side]
 }
 function adaptiveTestMin(c,t){
+ if(c.adaptive&&t.name==='Wall HSPU partials')return 1
  return c.adaptive&&['transition','unilateral','balance'].includes(movementKind(t.name))?1:t.seconds?4:2
 }
 function adaptiveTestMax(c,t){

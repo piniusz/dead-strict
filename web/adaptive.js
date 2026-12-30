@@ -317,43 +317,89 @@ function adaptiveLadder(x,low,progress){
 function adaptiveUnits(x){
  return Array.from({length:x.s},(_,j)=>targetAt(x,j)).reduce((a,b)=>a+b,0)
 }
-// A 2×2 dose is a recovery visit, never a new working weight. Reconstruct
-// the retry from the original prescription so saved visits also count.
+// Replay each slot independently. The last proven working load, the next
+// retry and the temporary recovery load have different jobs. Never promote
+// a light visit to the working history, even when reading an older plan.
 function adaptiveWeightedReturn(s,t,history,step){
- if(!history.some(row=>row.v==='Reduce'))return
- let miss
+ if(!history.some(row=>row.v==='Reduce'||row.a.snapshot.modification==='reduced'))return
+ const down=kg=>+Math.max(0,kg-step).toFixed(2)
+ let miss,proven
  for(const row of history){
   const {a,v}=row,z=a.snapshot,kg=plannedLoad(z)
-  if(a.stopReason||a.form!=='yes'||+a.discomfort||highSymptoms(a)||a.joints==='worse'||a.resumed||z.returning||z.reentry){
-   miss=null
+  if(v==='Pause'||a.resumed||z.returning||z.reentry){
+   miss=proven=undefined
    continue
   }
-  // A new weigh-in can change the recovery load without changing the lift.
-  if(miss&&testSetupDifference({setupValues:miss.a.snapshot.reference},{setupValues:z.reference},false,z.n))miss=null
-  if(miss&&z.modification==='reduced'){
-   // Check the reduced prescription on its own merits, without granting
-   // it credit towards the two full sessions required for a load increase.
-   const check={...a,easy:false,snapshot:{...z,modification:null}}
-   miss.reduced=kg
-   miss.ready=v==='Progress'&&!(assessmentSignals(a).gap<0)&&trainingDayNumber(miss.a)!=null&&
-    trainingDayNumber(a)>trainingDayNumber(miss.a)&&!evidenceIssue(s,t,check,row.w)
+  if(miss&&testSetupDifference({setupValues:miss.a.snapshot.reference},{setupValues:z.reference},false,z.n))miss=undefined
+  const technique=a.stopReason==='Failed'||a.form==='no'
+  if(z.modification==='reduced'){
+   // A review can also prescribe a light visit for the other weekly slot.
+   miss??={a,kg:proven??kg}
+   const check={...a,easy:false,snapshot:{...z,modification:null,light:false}}
+   // A two-rep shortfall on 2×2 can be recorded as zero. Classic's
+   // positive-rep check excludes that row. Keep an explicit Failed stop
+   // on the separate safety path.
+   const zero=repOnly(a)&&!a.stopReason&&a.sets?.length===z.s&&
+    a.sets.some(r=>r.reps===0&&+r.value===kg)
+   const short=(zero||weightedMiss(check)==='regular')&&!easierSetIssue(check)
+   if(technique&&!miss.rebuild){
+    miss.kg=down(miss.kg)
+    miss.rebuild=true
+   }
+   miss.reduced=short?down(kg):v==='Reduce'?0:kg
+   if(short&&kg>0)miss.rebuildKg=miss.reduced
+   miss.ready=v==='Progress'&&!(assessmentSignals(a).gap<0)&&trainingDayNumber(a)!=null&&
+    (a===miss.a||trainingDayNumber(miss.a)!=null&&trainingDayNumber(a)>trainingDayNumber(miss.a))&&
+    !evidenceIssue(s,t,check,row.w)
+   // After failing even the easier work, prove a full dose at the newly
+   // manageable weight before resuming the ordinary ladder.
+   if(miss.ready&&miss.rebuildKg!=null){
+    if(kg===miss.rebuildKg){
+     miss.kg=kg
+     miss.rebuild=true
+    }else{
+     // A safety visit at bodyweight cannot substitute for the step down.
+     miss.ready=false
+     miss.reduced=miss.rebuildKg
+    }
+   }
    continue
   }
   if(a.easy||z.modification)continue
   const plain=(v==='Repeat'||v==='Reduce')&&weightedMiss(a)==='regular'&&a.joints==='ok'&&
     !a.importPending&&!a.limitReview&&!a.setupChanged&&!a.supportUsed&&!a.split
   if(miss?.ready&&!miss.rebuild&&kg===miss.kg&&plain){
-   miss.kg=+Math.max(0,kg-step).toFixed(2)
+   miss.kg=down(kg)
    miss.rebuild=true
+  }else if(v==='Reduce'){
+   // A failed trial cannot establish a higher baseline. A plain rep miss
+   // at the planned load gets one retry there, as in Classic.
+   const target=plain?kg:Math.min(proven??kg,kg)
+   miss={a,kg:technique?down(target):target,rebuild:technique}
   }else if(miss&&kg<miss.kg&&miss.reduced!=null){
    // Older versions sometimes prescribed the temporary weight for the
    // next ordinary session too. Require a clean visit before restoring it.
    miss.ready=row.good
    miss.reduced=kg
-  }else if(v==='Reduce')miss=plain?{a,kg}:null
-  else if(row.good||kg!==miss?.kg)miss=null
+  }else{
+   if(row.good)proven=kg
+   miss=undefined
+  }
  }
- if(miss?.reduced!=null)return miss
+ return miss
+}
+// The app already treats 21 days as a training interruption. Measure from
+// dated work to the retest, and from rollover to opening the new slot.
+// Replaying a historical cycle today must still use its training dates.
+function adaptiveBreak(from,to){
+ const start=trainingDayNumber({workoutDate:from}),end=trainingDayNumber({workoutDate:to})
+ return start!=null&&end!=null&&end-start>=21
+}
+function adaptiveCarryCurrent(s,w,base){
+ const today=typeof localDate==='function'&&localDate()
+ if(adaptiveBreak(s.adaptiveCarry?.started,today))return false
+ for(let n=1;n<=w;n++)if(adaptiveBreak(base.date,s.weighDates?.[n]))return false
+ return true
 }
 function adaptiveWeighted(s,w,t,base,x,history,preview,blocked){
  const volume=x.adaptiveRole==='volume'
@@ -363,10 +409,12 @@ function adaptiveWeighted(s,w,t,base,x,history,preview,blocked){
  const total=((+anchor.bw||bw)+(+anchor.kg||0))*(1+anchor.max/30)
  const allowed=v=>pull?pullAllowed(s,w,v):dipAllowed(s,w,v)
  const carry=s.adaptiveCarry?.weighted?.[x.track]
- const start=carry?.n===x.n&&Number.isFinite(carry.kg)&&carry.kg>=0&&carry.kg<=200&&allowed(carry.kg)?
-  carry.kg:rounded(Math.min(+base.kg,total*(volume?.76:.84)-bw))
  const last=history.at(-1),snap=last?.a.snapshot
- let kg=snap?plannedLoad(snap):start
+ // Ignore fluctuations smaller than half a load step. A material increase
+ // in system mass before the first visit requires a fresh calculation.
+ const useCarry=!snap&&carry?.n===x.n&&Number.isFinite(carry.kg)&&carry.kg>=0&&carry.kg<=200&&
+  allowed(carry.kg)&&rounded(bw-(carry.bw??base.bw??bw))===0&&adaptiveCarryCurrent(s,w,base)
+ let kg=snap?plannedLoad(snap):useCarry?carry.kg:rounded(Math.min(+base.kg,total*(volume?.76:.84)-bw))
  const clean=!!last?.good&&!blocked
  const paired=pull&&(s.c.push==='wall'&&s.c.p===2||s.c.push==='dip'&&s.c.p===3||s.c.push==='ninety'&&s.c.p===1)
  const scheduled=[1,2,3,5,6,7,9,10,11,12,13,14].filter(n=>n<w&&!(paired&&!volume&&n===7)).length
@@ -392,17 +440,19 @@ function adaptiveWeighted(s,w,t,base,x,history,preview,blocked){
  else x.dipSetup=s.c.dipSetup
  const retry=w!==15&&!adaptiveRecovery(s,w)&&s.readiness?.[w+'-'+x.track.split('-')[0]]!=='light'&&
    adaptiveWeightedReturn(s,t,history,step)
- if(retry){
+ if(retry?.reduced!=null){
   x.weightedRecovery=true
   kg=retry.ready?retry.kg:retry.reduced
   delete x.repsBySet
   if(retry.ready){
    x.s=3;x.r=volume?6:3
    if(retry.rebuild)x.weightedRebuild=true
-   x.basis=retry.rebuild?'Retry missed · Rebuild one load step lighter':'Recovery complete · Retry the missed load'
+   x.basis=retry.rebuildKg!=null?'Recovery complete · Rebuild full sets at the manageable load':
+    retry.rebuild?'Rebuild one step below the working load':'Recovery complete · Return to the working load'
   }else{
    x.s=2;x.r=2;x.rir=4;x.light=true;x.modification='reduced'
-   x.basis='Repeat the reduced dose until effort and recovery are confirmed'
+   x.basis=retry.rebuildKg===kg?'Rebuild gradually · Leave four reps in reserve':
+    'Repeat the reduced dose until effort and recovery are confirmed'
   }
  }else if(last?.v==='Reduce'){
   const reduced=reducedLoad(s,last.a,last.w,w,{note:'+'+kg+' kg'})
@@ -412,21 +462,37 @@ function adaptiveWeighted(s,w,t,base,x,history,preview,blocked){
  x.note='+'+x.loadKg+' kg · '+(pull?x.grip:x.dipSetup||'Check dip equipment')
  if(pull)x.model={...modelSpec(s,t,base),kind:'pull',next:x.loadKg,bw}
 }
+// Failed trials revert immediately. At an established height, two actual
+// misses on separate visits retire that height until it is earned again.
+function adaptiveWallBackoff(history,reference){
+ const [first,last]=history.slice(-2)
+ const missed=row=>row?.a.snapshot.model?.kind==='depth'&&
+  (row.v==='Reduce'||row.v==='Repeat'&&missedWork(row.a)==='Repeat')
+ if(!missed(first)||!missed(last)||trainingDayNumber(first.a)==null||
+    !(trainingDayNumber(last.a)>trainingDayNumber(first.a)))return
+ const target=last.a.snapshot.model.next
+ if(first.a.snapshot.model.next===target&&-target<reference)return Math.min(reference,1-target)
+}
 function adaptiveWall(s,w,t,base,x,history,preview,blocked){
  const last=history.at(-1),snap=last?.a.snapshot,practice=x.adaptiveRole==='practice'
  let depth=base.depth??s.c.block
  if(!practice){
   const carry=s.adaptiveCarry?.wall
-  if(carry?.reference===depth&&Number.isFinite(carry.depth)&&carry.depth<=depth)depth=carry.depth
+  if(!snap&&carry?.reference===depth&&Number.isFinite(carry.depth)&&carry.depth<=depth&&adaptiveCarryCurrent(s,w,base))depth=carry.depth
   if(snap?.model?.kind==='depth')depth=-snap.model.next
   // A missed trial has no claim on the next working height. A return to
   // triples here still needs two new successful exposures before retrying.
   const prior=history.at(-2)?.a.snapshot
   const revert=last&&!last.good&&snap.model?.kind==='depth'&&prior?.model?.next<snap.model.next
   if(revert)depth=-prior.model.next
+  const backoff=adaptiveWallBackoff(history,base.depth??s.c.block)
+  if(backoff!=null){
+   depth=backoff
+   x.wallBackoff=true
+  }
   const next=wallNext(s,t,{...base,depth})
   const earned=!blocked&&adaptivePair(history,z=>z.model?.next===-depth&&z.s===3&&z.r===3&&!z.repsBySet)
-  let progress=revert?adaptiveUnits(prior)-6:snap?adaptiveUnits(snap)-6+Number(last.good&&!blocked):0
+  let progress=backoff!=null?0:revert?adaptiveUnits(prior)-6:snap?adaptiveUnits(snap)-6+Number(last.good&&!blocked):0
   if(earned&&next!=null){depth=next;progress=0}
   if(preview&&!last){
    const count=[1,2,3,5,6,7,9,10,11,12,13,14].filter(n=>n<w).length
@@ -508,26 +574,45 @@ function adaptiveBox(s,w,x,history,blocked,preview){
 }
 // Reset the main rep ladders while retaining proven working setups.
 // Fixed comparison tests and archived logs stay independent of these values.
-function adaptiveCycleCarry(s){
+function adaptiveCarrySupported(s,t,fresh,work){
+ if(!fresh||fresh.skip||fresh.carried||fresh.confirmed===false||!fresh.date||
+    !work.workoutDate||work.workoutDate>=fresh.date||adaptiveBreak(work.workoutDate,fresh.date))return false
+ if(isWeightedPull({n:t.name})&&fresh.max<4)return false
+ const check=reviewComparison(s,t,17,fresh)
+ if(check.delta==null||check.lower)return false
+ // A lower result accepted at an earlier review can make the final test
+ // look flat. Check the original cycle benchmark as well.
+ const plan=a=>isWeightedPull({n:t.name})?pullForPlan(a):a
+ const delta=compareTest(plan(prescribedTest(s,1,t)),plan(fresh),s.c,false)
+ return delta!=null&&delta>=0
+}
+function adaptiveCycleCarry(s,tests){
  const items=movements(s,16),carry={weighted:{},isolation:{}}
+ if(typeof localDate==='function')carry.started=localDate()
  for(const d of adaptiveBundle(s,14))for(const x of d.list){
   const t=x.key&&items.find(t=>t.key===x.key)
   const history=adaptiveHistory(s,17,x,t)
-  const rows=history.filter(r=>r.good)
-  const snap=rows.at(-1)?.a.snapshot
+  const proven=history.findLast(r=>r.good)
+  const snap=proven?.a.snapshot
   if(!snap)continue
   if(x.adaptiveRole==='primary'&&x.n==='Wall HSPU partials'){
+   if(!adaptiveCarrySupported(s,t,tests[t.key],proven.a))continue
    const reference=prescribedTest(s,16,t)?.depth??s.c.block
-   const depths=rows.map(({a})=>a.snapshot.model).filter(m=>m?.kind==='depth'&&Number.isFinite(m.next)).map(m=>-m.next)
-   if(depths.length)carry.wall={reference,depth:Math.min(reference,...depths)}
+   // The most recent proven height supersedes an earlier, deeper one.
+   // Also retire a depth that failed twice just before the taper.
+   if(snap.model?.kind!=='depth'||!Number.isFinite(snap.model.next))continue
+   const depth=adaptiveWallBackoff(history,reference)??-snap.model.next
+   carry.wall={reference,depth:Math.min(reference,depth)}
   }else if(t?.weighted){
-   const kg=plannedLoad(snap)
-   if(Number.isFinite(kg)&&kg>=0)carry.weighted[x.track]={n:x.n,kg}
+   if(!adaptiveCarrySupported(s,t,tests[t.key],proven.a)||
+      adaptiveWeightedReturn(s,t,history,+s.c.increment||2.5))continue
+   const kg=plannedLoad(snap),bw=snap.reference?.bw??bodyAt(s,proven.w)
+   if(Number.isFinite(kg)&&kg>=0)carry.weighted[x.track]={n:x.n,kg,bw}
   }else if(x.adaptiveRole==='box'){
    const box=adaptiveBoxState(s,snap)
    if(adaptiveBoxMatch(s,box))carry.box={...box,sets:snap.s,units:adaptiveUnits(snap),earned:adaptiveBoxEarned(history,x,box)}
   }else if(x.adaptiveRole==='isolation'){
-   const load=+rows.at(-1).a.actualLoad
+   const load=+proven.a.actualLoad
    if(load>0&&load<=300)carry.isolation[x.auxId.split('-').slice(1).join('-')]={n:x.n,kg:load}
   }
  }
@@ -830,13 +915,14 @@ function adaptivePlan(s,w,forecast=false){
    }
    if(deload||taper||readiness==='light')adaptiveLight(s,w,i,x,deload||readiness==='light',taper)
    if(!x.s)continue
-   if(!deload&&!taper&&!x.weightedRebuild&&!x.cutMiss&&(last?.v==='Reduce'||rule?.action==='Reduce'&&reviewHold)){
+   if(!deload&&!taper&&!x.weightedRecovery&&!x.cutMiss&&(last?.v==='Reduce'||rule?.action==='Reduce'&&reviewHold)){
     delete x.repsBySet
     x.s=Math.min(2,x.s)
     if(!String(x.r).endsWith('s'))x.r=Math.min(parseInt(x.r),x.main?2:parseInt(x.r))
     x.rir=x.rir==='–'?'–':4;x.light=true;x.modification='reduced'
     x.basis='Reduced after missed work · Leave ample reserve'
    }
+   if(x.wallBackoff&&!deload&&!taper&&readiness!=='light')x.basis='Two missed visits · Rebuild at an easier height before going deeper.'
    if(x.light){delete x.finalRir;delete x.repAim}
    if(x.cutSets)x.basis='Cut · Keep the load and trim volume after consecutive rep declines.'
    if(x.model){x.model.applied=true;x.model.summary=x.basis}
@@ -892,7 +978,20 @@ function adaptiveDecision(s,t,start,fresh,mode){
  if(!base||base.skip)return fresh?result('Build','Begin from the verified baseline.'):result('Skip','Set a fresh baseline first.')
  const issue=fresh&&s.evidenceVersion===2&&retestIssue(t,base,fresh,s,start-1)
  if(issue)return result('Hold',issue,true)
- if(isWeightedPull({n:t.name})&&fresh?.max>0&&fresh.max<4){
+ // At rollover a valid lower test is the safer starting prescription,
+ // even when an ordinary block review would keep the previous benchmark.
+ const lowPull=isWeightedPull({n:t.name})&&fresh?.max>0&&fresh.max<4
+ if(start===17&&fresh&&(t.weighted||t.name==='Wall HSPU partials')&&
+    (lowPull||reviewComparison(s,t,start,fresh).lower)){
+  const doseTest={...fresh}
+  let reason='Start the next cycle from this retest and rebuild with clean reps.'
+  if(lowPull){
+   doseTest.nextTestKg=pullRetestKg(s,start,fresh)
+   reason+=' Fewer than four reps. Try a lighter test at +'+doseTest.nextTestKg+' kg.'
+  }
+  return {...result(e.failed?'Reduce':'Repeat',reason),reviewHold:true,fromRetest:true,doseTest}
+ }
+ if(lowPull){
   const kg=pullRetestKg(s,start,fresh),r=result('Repeat','Fewer than four reps. Try a lighter test at +'+kg+' kg.',true)
   r.doseTest.nextTestKg=kg
   return r

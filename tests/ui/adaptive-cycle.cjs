@@ -100,5 +100,79 @@ async function test(){
   t.close()
   console.log('Two specific goals reviewed independently at week 12')
  }
+ {
+  // Reach 10 cm and +35 kg before entering weaker retests on the actual
+  // closing review form. Keep the final test week close to the test clock.
+  const offset=3
+  let s=fixture({...c,p:2,pull:'chin',q:3},()=>({date:dates(offset,0)}))
+  for(let w=1;w<=16;w++){
+   s=logweek(s,w,undefined,offset)
+   if(w%4===0&&w<16)s=review(s,w+1,'flat',offset).next
+  }
+  s.week=16
+  const prior=api.plan(s,14)
+  assert.deepEqual([-prior[0].list[0].model.next,prior[2].list[0].loadKg],[10,35])
+  const t=run(s),{click,change,save,data,$}=t
+  click('[data-review="17"]')
+  for(const [index,lift] of api.movements(s,16).entries()){
+   const card='#review .testitem:has(#reviewOptions'+index+') '
+   const max=lift.weighted?2:1,day=lift.weighted?1:2
+   click(card+'.reviewToggle')
+   change(card+'[name=mode]','test')
+   change(card+'[name=date]',dates(16+offset,day))
+   change(card+'[name=max]',max)
+   assert($(card+'[name=max]').checkValidity(),$(card+'h3').textContent+' must accept '+max+' reps')
+   click(card+'[name=confirmed]')
+   assert.match($(card+'.result strong').textContent,/rebuild/i,$(card+'.reviewReason').textContent)
+  }
+  save('#review')
+  const next=data()
+  assert.equal(next.week,1,$('#reviewError')?.textContent)
+  const [wall,volume,,heavy]=api.plan(next,1).flatMap(d=>d.list).filter(x=>x.key)
+  assert.deepEqual([wall.r,-wall.model.next,heavy.loadKg,volume.loadKg],[1,12,17.5,7.5])
+  assert.equal(next.tests[1][wall.key].max,1)
+  assert.equal(next.tests[1][heavy.key].max,2)
+  assert.equal(next.tests[1][heavy.key].nextTestKg,27.5)
+  assert.equal(api.sessionWeek(next,4)[1].benchmarks[0].testKg,27.5)
+  t.close()
+  console.log('Weaker wall and chin retests rebuild week 1 and prefill a lighter next test')
+ }
+ {
+  let s=fixture({adaptive:true,push:'wall',p:2,pull:'chin',q:3,focus:['arms','shoulders']})
+  for(let w=1;w<=4;w++)s=logweek(s,w)
+  s=review(s,5).next
+  for(const a of Object.values(s.logs))if(a.morning)a.morning.date=new Date(Date.parse(a.workoutDate)+86400000).toISOString().slice(0,10)
+  // Reopen each week in a new browser session, using the real workout
+  // dates for morning checks before the simulated local clock advances.
+  const q='.quickCard[data-card="0"] '
+  for(const [w,kg,count,reps] of [[5,30,3,4],[6,0,2,2],[7,27.5,3,3]]){
+   today=dates(w,2)
+   const t=run({...s,week:w},undefined,{},clock)
+   t.click('[data-session="2"]')
+   t.click('[data-track="2"]')
+   const c=t.draft().cards[0]
+   assert.equal(c.x.n,'Weighted chin-up')
+   assert.equal(c.rows.length,count)
+   assert(c.rows.every(r=>r.reps===reps&&+r.value===kg))
+   if(w===7){t.close();break}
+   if(w===5){
+    t.click(q+'.quickTitle')
+    t.click('#track [data-do="toggle:form"]')
+    t.click('#track [data-do=quick]')
+    assert(t.draft().cards[0].f.form)
+   }
+   for(let j=0;j<count;j++)t.click(q+'[data-do=done]')
+   t.click('#track [data-do=finish]')
+   t.click('#summaryDone')
+   today=new Date(Date.parse(today)+86400000).toISOString().slice(0,10)
+   t.exec('render()')
+   t.click('[data-ok="'+dates(w,2)+'"]')
+   s=t.data()
+   assert.equal(s.logs[w+'-2-0'].form,w===5?'no':'yes')
+   assert.equal(s.logs[w+'-2-0'].morning.response,'ok')
+   t.close()
+  }
+  console.log('Quick log form break, bodyweight visit and recovered return after reload passed')
+ }
 }
 test().catch(error=>{console.error(error);process.exit(1)})

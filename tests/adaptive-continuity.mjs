@@ -15,6 +15,7 @@ const budgets=[[4,4,4,2],[5,5,6,3],[6,6,8,4],[7,7,10,5]]
 const slots=['biceps','triceps','delts','rearDelts']
 const total=xs=>slots.map(k=>xs.reduce((n,x)=>n+(x.slot===k?x.s:0),0))
 const restored=s=>JSON.parse(JSON.stringify(s))
+let beforeDecline,beforeRollover
 for(const vestLimit of [15,0]){
  let s=fixture({...config,vestLimit},()=>({date:dates(-32,0)})),cutoff='',beforeTrial
  for(let cycle=1;cycle<=3;cycle++){
@@ -68,6 +69,8 @@ for(const vestLimit of [15,0]){
    assert(dates(w+offset,0)>cutoff)
    cutoff=dates(w+offset,2)
    s=logweek(s,w,clean,offset)
+   if(vestLimit&&cycle===1&&w===9)beforeDecline=restored(s)
+   if(vestLimit&&cycle===1&&w===16)beforeRollover=restored(s)
    if(w%4===0){
     const original=JSON.stringify(s.logs)
     const result=review(s,w+1,'flat',offset)
@@ -100,6 +103,82 @@ for(const vestLimit of [15,0]){
  }
 }
 console.log('Two consecutive 48-week replays with and without a vest passed. References, recovery, caps, saved history and failed box trials checked.')
+
+// The same one-rep wall result must save from the workout tracker too.
+{
+ const card=api.trackItems(beforeRollover,16,2).find(c=>c.b?.t.name==='Wall HSPU partials')
+ assert(card)
+ Object.assign(card.rows[0],{done:true,reps:1})
+ const saved=api.trackResult(beforeRollover,{w:16,i:2,date:dates(16-32,2),cards:[card]})
+ assert.equal(saved.benchmarks[card.id].max,1)
+ assert.equal(saved.benchmarks[card.id].depth,12)
+ assert(!beforeRollover.benchmarks[card.id])
+}
+
+// Replay the first rollover using the same logged work and the actual
+// review transaction. A weaker result only limits the affected movement.
+{
+ const offset=-32
+ const restart=(variant='flat',gap=0)=>restored(review(beforeRollover,17,variant,offset+gap).next)
+ const targets=s=>{
+  const [wall,volume,,heavy]=list(s,1).filter(x=>x.key)
+  return [-wall.model.next,wall.r,heavy.loadKg,volume.loadKg]
+ }
+ const next=restart()
+ assert.deepEqual(targets(next),[10,2,35,25])
+ assert.deepEqual(targets({...next,weighIns:{1:90.1}}),[10,2,35,25],'Sub-step mass changes alone should not erase a proven load')
+ const delayed=restored(next)
+ delayed.adaptiveCarry.started='2026-11-19' // Five weeks before the fixture clock
+ assert.deepEqual(targets(delayed),[12,2,30,20],'Unopened slots expire even without a new weigh-in')
+ const weakWall=restart((a,t)=>{if(!t.weighted)a.max=1})
+ assert.deepEqual(targets(weakWall),[12,1,35,25],'One wall rep supports singles at the reference height')
+ for(const [max,heavy,volume] of [[5,27.5,17.5],[2,17.5,7.5]]){
+  const weakChin=restart((a,t)=>{if(t.weighted)a.max=max})
+  assert.deepEqual(targets(weakChin),[10,2,heavy,volume],'Training must reflect +30 × '+max)
+  const test=api.sessionWeek(weakChin,4)[1].benchmarks[0]
+  assert.equal(test.a.max,max)
+  assert.equal(test.testKg,max<4?27.5:30)
+ }
+ // The week-9 test may already be lower, making a weak final retest
+ // look unchanged if the original cycle benchmark is ignored.
+ const declining=restored(beforeRollover)
+ const key=Object.keys(declining.tests[9]).find(k=>k.includes('Weighted chin-up'))
+ declining.tests[9][key].max=5
+ assert.deepEqual(targets(review(declining,17,'flat',offset).next),[10,2,27.5,17.5])
+ // Six reps at +30 kg and 85 kg bodyweight move 115 kg, down from 120.
+ const lighter=restored(beforeRollover)
+ lighter.c.kg=85
+ const at85=review(lighter,17,(a,t)=>{if(t.weighted)a.setupValues={...a.setupValues,bw:85}},offset).next
+ assert.deepEqual(targets(at85).slice(2),[30,20],'Compare total mass including bodyweight at the retest')
+ assert.deepEqual(targets({...next,weighIns:{1:98}}).slice(2),[22.5,12.5],'Recalculate both unlogged loads at 98 kg')
+ // A break can precede the retests or happen between testing and training.
+ assert.deepEqual(targets(restart('flat',5)),[12,2,30,20],'Five weeks away before the tests')
+ const weighAfter=weeks=>({...next,weighIns:{1:90},weighDates:{1:dates(offset+16+weeks,2)}})
+ assert.deepEqual(targets(weighAfter(1)),[10,2,35,25])
+ assert.deepEqual(targets(weighAfter(5)),[12,2,30,20],'Five weeks away after the tests')
+}
+console.log('Weaker wall and chin retests, changed weight and five-week breaks override old working targets')
+
+// Two failed visits after establishing 11 cm must invalidate that depth
+// both during the current block and on rollover, even with a flat retest.
+{
+ let s=beforeDecline
+ const depth=w=>-list(s,w)[0].model.next
+ assert.equal(depth(7),11)
+ assert.equal(depth(9),11)
+ for(let w=10;w<=16;w++){
+  if(w<=14)assert.equal(depth(w),w<=11?11:12,'Wall target W'+w)
+  s=logweek(s,w,card=>{
+   clean(card)
+   if(card.x.adaptiveRole==='primary'&&card.x.model?.kind==='depth'&&card.x.model.next===-11){
+    for(const row of card.rows)row.reps--
+   }
+  },-32)
+  if(w%4===0)s=restored(review(s,w+1,'flat',-32).next)
+ }
+ assert.equal(depth(1),12,'Do not resurrect a failed depth in the next cycle')
+}
+console.log('Two misses on an established wall target step back one centimeter and survive rollover')
 
 // The actual review case combines these goals. Isolate a single hard miss
 // and follow it beyond the next review, independent of the volume slot.
@@ -181,3 +260,38 @@ console.log('Actual eights earn a single box step, including an increase due acr
  }
 }
 console.log('Three-set box work also progressed through three consecutive cycles')
+
+// A mixed 48-week run. Follow a form break across rollover, miss a
+// previously earned height twice, retest both goals lower and rebuild.
+{
+ let s=fixture(config,()=>({date:dates(-32,0)}))
+ for(let cycle=1;cycle<=3;cycle++){
+  const shift=(cycle-3)*16
+  for(let w=1;w<=16;w++){
+   const [wall,volume,,chin]=list(s,w).filter(x=>x.key)
+   const values=[-wall.model.next,wall.r,chin.loadKg,volume.loadKg]
+   if(cycle===1&&w===6)assert.equal(chin.loadKg,0)
+   if(cycle===1&&w===7)assert.equal(chin.loadKg,27.5)
+   if(cycle===2&&w===1)assert.deepEqual(values,[10,2,30,25])
+   if(cycle===2&&w===12)assert.equal(wall.model.next,-10)
+   if(cycle===3&&w===1)assert.deepEqual(values,[12,1,17.5,7.5])
+   if(cycle===3&&w===14)assert.deepEqual(values,[11,3,22.5,12.5])
+   s=logweek(s,w,c=>{
+    clean(c)
+    if(cycle===1&&w===5&&c.id===chin.id)c.f.form=true
+    if(cycle===2&&[10,11].includes(w)&&c.id===wall.id)for(const r of c.rows)r.reps--
+   },shift)
+   if(w%4===0){
+    const variant=(a,t)=>{
+     if(cycle===2&&w===16)a.max=t.weighted?2:1
+     if(cycle===3&&t.weighted)Object.assign(a,{kg:27.5,max:6})
+     if(cycle===3&&!t.weighted)a.max=4
+    }
+    const result=review(s,w+1,variant,shift)
+    if(w===16)assert(Object.values(result.reviews).every(r=>r.action===(cycle===2?'Repeat':'Advance')))
+    s=restored(result.next)
+   }
+  }
+ }
+}
+console.log('Three cycles with a form break, repeated depth misses, weaker retests and a clean rebuild passed')
