@@ -447,7 +447,10 @@ function adaptiveWeighted(s,w,t,base,x,history,preview,blocked){
  // Convert the scaled total back to added weight at today's bodyweight.
  // A cut must neither count twice nor earn an increase on its own.
  let kg=snap?plannedLoad(snap):rounded(Math.min(+base.kg,total*(volume?.76:.84)-bw))
- const restore=w===5&&carry?.n===x.n&&carry.scale<1&&adaptiveRetestRecovered(s,t,carry,history)
+ // Each slot keeps the week 4 return until its first visit in this block.
+ // History is chronological and omits test weeks.
+ const restore=blockStart(w)===5&&last?.w<5&&carry?.n===x.n&&carry.scale<1&&
+  adaptiveRetestRecovered(s,t,carry,history)
  if(carry?.n===x.n&&Number.isFinite(carry.kg)&&carry.kg>=0&&carry.kg<=200&&
     (restore||!snap&&adaptiveCarryCurrent(s,w,carry.date??base.date))){
   const prior=+(carry.bw??base.bw??bw),scale=restore?1:carry.scale??1

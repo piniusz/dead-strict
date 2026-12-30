@@ -213,6 +213,7 @@ console.log('Two consecutive 48-week replays with and without a vest passed. Ref
   }
   const recovered=again(6)
   assert.deepEqual(loads(recovered,5),earned,'A matching retest restores both proven loads')
+  for(const w of [6,7])assert.deepEqual(loads(recovered,w),earned,'Keep unlogged chin-up loads in week '+w)
   const [,volume,,heavy]=list(recovered,5).filter(x=>x.key)
   assert.deepEqual([heavy.s,heavy.r,volume.s,volume.r],[3,3,3,6])
   assert.deepEqual(recovered.logs,opening.logs,'Restoring work cannot rewrite weeks 1–4')
@@ -299,6 +300,38 @@ console.log('Two consecutive 48-week replays with and without a vest passed. Ref
  assert.deepEqual(targets(weighed(next,90,5)),[12,2,30,20],'Five weeks away after the tests')
 }
 console.log('Kept tests, retest tolerance, scaled declines, two weight changes and five-week interruptions passed')
+
+// A confirmed return belongs to each weekly slot. Skipping one lift must
+// neither lose its load nor restart the rep ladder on the other visits.
+{
+ let s=fixture({...config,push:'dip',p:3,pull:'pullup'},()=>({date:dates(-16,0)}))
+ for(let w=1;w<=16;w++){
+  s=logweek(s,w,clean,-16)
+  if(w%4===0&&w<16)s=review(s,w+1,'flat',-16).next
+ }
+ s=review(s,17,a=>{a.max=2;a.form='no'},-16).next
+ const doses=(plan,w)=>api.sessionWeek(plan,w).flatMap(d=>d.list).filter(x=>x.key)
+  .map(x=>[x.n,x.loadKg,x.repsBySet??x.r])
+ assert.deepEqual(doses(s,1).map(x=>x[1]),[17.5,12.5,7.5,20])
+ for(let w=1;w<=4;w++)s=logweek(s,w,clean)
+ s=restored(review(s,5,a=>{a.max=6}).next)
+ const dip='Weighted dip',pull='Weighted pull-up'
+ const opening=[[dip,30,3],[pull,25,6],[dip,20,6],[pull,35,3]]
+ const trained=[[dip,30,[4,3,3]],[pull,25,7],[dip,20,7],[pull,35,[4,3,3]]]
+ for(const w of [5,6,7])assert.deepEqual(doses(s,w),opening,'Untrained preview in week '+w)
+ for(const w of [5,6])assert.deepEqual(doses(restored(logweek(s,w,clean)),w+1),trained,'First visit in week '+w)
+ for(const [missed,heavySlot,volumeSlot] of [[dip,0,2],[pull,3,1]]){
+  let partial=s
+  for(let i=0;i<3;i++){
+   const cards=api.trackItems(partial,5,i).filter(c=>c.x.n!==missed||c.x.adaptiveRole!=='primary')
+   partial=logday(partial,5,i,cards,{edit:clean})
+  }
+  const week6=doses(restored(partial),6)
+  assert.deepEqual(week6[heavySlot],opening[heavySlot],'Skipped heavy '+missed)
+  assert.deepEqual(week6[volumeSlot],trained[volumeSlot],'Completed volume '+missed)
+ }
+}
+console.log('Weighted pull-ups and dips keep the return until each first visit, then progress normally')
 
 // Miss only the last rep of one slot in week 14. The trial on the heavy
 // day was unproven, whereas the volume load was already earned in week 11.
