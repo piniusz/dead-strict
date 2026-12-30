@@ -1,5 +1,17 @@
 # Dead Strict training guide
 
+## Choose your programming
+
+**Classic** keeps existing plans and the two-, three- and four-day schedules. **Adaptive · 3 days** starts a separate 16-week plan. Choose it in **Set goals & restrictions**. An existing cycle keeps its programming until you start a new one.
+
+In Adaptive, choose each direction independently. A **specific goal** gets priority practice and a benchmark. **General development** uses rep ranges for strength and size. **Off** omits that direction and its associated accessories. Keep at least one direction active. Choose up to two optional muscle priorities. Suggested pairs account for overlap with the main work.
+
+- Train on three separated days. With two specific goals, push leads Day 1 and pull leads Day 3. With one specific goal it leads Day 1. Log each set against its own target. For example, 3/2/2 means three reps in the first set and two in each remaining set.
+- Record normal recovery on a later morning. Repeated clean work earns a small increase. General work builds to the top of its range twice. Hold the setup steady when comparing attempts. Record new assistance or leverage with a fresh baseline.
+- Review every four weeks. Check specific goals in weeks 4, 8 and 16. Week 12 can be a regular or lighter week according to recovery. Week 15 tapers. General-only plans have no maximum tests.
+- Lateral raises start at four weekly sets when selected. For eligible goals, six is an opt-in after week 4. Keep four while building tolerance. Adjust the choice in **More → Goal settings**.
+- See the [Adaptive review guide](docs/adaptive-goals-review.md) for worked cycles, equipment limits and verification steps. The schedule comparison, single preparation and classic progression tables below describe Classic.
+
 ## Start or continue a plan
 
 On a new device, choose **Set goals & restrictions**. Choose your actual push and pull goals, their levels, available days, bodyweight, equipment and any restrictions. Try **Sample workout** for a fictional example that you can discard. You can also open **Form Lab** before testing.
@@ -159,6 +171,9 @@ node tests/evidence.mjs
 node tests/guardrails.mjs
 node tests/measurement.mjs
 node tests/offline.mjs
+node tests/per-set-targets.mjs
+node tests/adaptive-skills.mjs
+node tests/adaptive-goals.mjs --all-cycles
 ```
 
 Run the isolated interaction suites with the pinned test dependencies. Only the test folder uses jsdom. The production app has no new runtime packages.
