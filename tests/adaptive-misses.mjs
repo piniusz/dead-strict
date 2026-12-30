@@ -95,6 +95,25 @@ for(const edit of [form,fail,painfulMiss]){
 // Use the wall/chin review fixture. An isolated flag, a joint report
 // or an unanswered check can warrant bodyweight work for one visit.
 const wallChin={push:'wall',p:2,pull:'chin',q:3,focus:['arms','shoulders']}
+// Preserve the two-visit progression in both weekly roles through normal
+// fluctuations, a cut and a 0.25 kg/week gain at the form's 0.1 kg precision.
+for(const weigh of [w=>[90,90.4,89.7][(w-1)%3],w=>90-.3*(w-1),w=>90+.25*(w-1)]){
+ let s=start(wallChin)
+ for(let w=1;w<=14;w++){
+  const bw=+weigh(w).toFixed(1)
+  s.weighIns={...s.weighIns,[w]:bw}
+  if(w===9||w===14){
+   const chins=work(s,w).filter(x=>x.n==='Weighted chin-up')
+   assert.deepEqual(chins.map(x=>x.reference.bw),[bw,bw])
+   assert.deepEqual(chins.map(x=>x.loadKg),w===9?[22.5,32.5]:[25,35],'Weekly weigh-ins W'+w)
+  }
+  s=logweek(s,w)
+  if(w%4===0)s=review(s,w+1,(a,t)=>{
+   if(t.weighted){a.bw=bw;a.setupValues={...a.setupValues,bw}}
+  }).next
+ }
+}
+console.log('Weekly fluctuations, loss and gain preserve both weighted chin-up progressions')
 function weekFive(config){
  let s=start(config)
  for(let w=1;w<=4;w++)s=logweek(s,w)
@@ -167,7 +186,8 @@ console.log('After a flag on the lighter visit, retry the working load across a 
 // if the same mild report or one-rep reserve shortfall keeps recurring.
 const threeRir=c=>{for(const r of c.rows)r.rir=3}
 for(const edit of [elbow,threeRir]){
- let s=logChin(afterMiss,6,edit)
+ const weighted={...afterMiss,weighIns:{...afterMiss.weighIns,6:90.4,7:89.7,8:90}}
+ let s=logChin(weighted,6,edit)
  assert.deepEqual(dose(chin(s,7)),[2,2,20])
  s=review(logweek(logChin(s,7,edit),8),9).next
  s=JSON.parse(JSON.stringify(s))
@@ -180,6 +200,8 @@ for(const edit of [elbow,threeRir]){
   (a,b)=>{b.morning.response='worse';b.joints='worse'},
   a=>{a.supportUsed='extra assistance'},
   a=>{a.sets[0].value-=2.5},
+  a=>{a.sets[0].setup.bw=90},
+  a=>{a.snapshot.reference.implement='Vest';for(const r of a.sets)r.setup.implement='Vest'},
   (a,b)=>{b.firstRir=b.sets[0].rir=1},
   (a,b)=>{b.stopReason='Failed'},
   (a,b)=>{b.stopReason='Pain';b.actual='2';b.complete='no';b.sets.pop()},

@@ -1,6 +1,31 @@
 import fs from 'node:fs'
 import vm from 'node:vm'
 import assert from 'node:assert/strict'
+import {api,fixture,logweek} from './helpers/training.mjs'
+
+// Classic step-ups compare recovered sessions at the prescribed added load.
+// The optional effort check must also honor each day's measured bodyweight.
+for(const effortAdjustments of [true,false]){
+ let s=fixture({push:'wall',p:2,pull:'pullup',q:3})
+ s.effortAdjustments=effortAdjustments
+ s.weighIns={1:90,2:90.3}
+ for(const w of [1,2])s=logweek(s,w,c=>{
+  if(c.x.n==='Weighted pull-up')c.f.first=c.f.last='4'
+ })
+ const offer=plan=>api.plan(plan,3)[0].list.find(x=>x.n==='Weighted pull-up').stepUp
+ assert.equal(offer(s)?.load,27.5)
+ const changed=structuredClone(s),log=changed.logs['2-0-1']
+ log.sets[0].setup.bw=90
+ assert.match(api.measuredSetsIssue(log,true),/bodyweight/i)
+ assert.equal(offer(changed),undefined)
+ log.sets[0].setup.bw=90.3
+ log.snapshot.reference.implement='Vest'
+ for(const r of log.sets)r.setup.implement='Vest'
+ assert.equal(api.measuredSetsIssue(log,true),'')
+ assert.equal(offer(changed),undefined)
+}
+console.log('Classic step-up survives a weigh-in with both effort settings. Equipment changes and invalid sets block it.')
+
 const scope=vm.createContext({console,assert,structuredClone,document:{addEventListener(){}},window:{addEventListener(){}}})
 for(const file of ['engine','coach','workouts','integrations','track']){
  vm.runInContext(fs.readFileSync('web/'+file+'.js','utf8'),scope,{filename:file})

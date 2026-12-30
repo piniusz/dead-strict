@@ -817,18 +817,21 @@ function measuredAsPlanned(a){
  const value=m.kind==='depth'?a.modelValue:a.actualLoad??a.modelValue
  return !prescriptionIssue(a,value)&&+value===Math.abs(m.next)
 }
-function matchesSlot(x,z){
+function matchesSlot(x,z,bw=x.model?.bw){
  return z&&z.testKey===x.testKey&&z.n===x.n&&z.grip===x.grip&&z.handHeight===x.handHeight&&
   z.boxSetup===x.boxSetup&&z.model?.key===x.model?.key&&z.model?.partial===x.model?.partial&&
-  z.model?.next===x.model?.next&&z.model?.bw===x.model?.bw
+  z.model?.next===x.model?.next&&z.model?.bw===bw
 }
-function matchedExposures(s,w,x,logs){
+function matchedExposures(s,w,x,logs,mode){
  const [first,second]=logs.map(trainingDayNumber)
  if(first==null||second==null||second-first<7||!x.model||x.model.bw!==bodyAt(s,w))return false
  if(s.evidenceVersion===2&&(!sameWorkSetup(...logs)||logs.some(a=>!recoveryConfirmed(a)||!a.snapshot?.reference)))return false
  return logs.every(a=>{
   const z=a?.snapshot
-  return matchesSlot(x,z)&&z.rir===x.rir&&z.note===x.note&&!z.modified&&!z.modification&&!z.returning&&!z.rehab&&
+  // A step-up compares added load. Verify each model against the weight
+  // recorded on that day. Effort-based dose adjustments still match totals.
+  const bw=mode==='stepUp'&&s.evidenceVersion===2&&isWeightedPull(x)?z?.reference?.bw:x.model.bw
+  return matchesSlot(x,z,bw)&&z.rir===x.rir&&z.note===x.note&&!z.modified&&!z.modification&&!z.returning&&!z.rehab&&
    !z.adjustment&&!z.originalTarget&&!z.model?.applied&&!a.shortRest&&!a.aux&&!a.easy&&!a.resumed&&
    a.joints==='ok'&&!+a.discomfort&&!highSymptoms(a)&&a.form==='yes'&&a.slow==='no'&&a.speed!=='Slower'&&
    a.complete==='yes'&&verdict(a)==='Progress'&&fullWork(a)&&measuredAsPlanned(a)
@@ -997,7 +1000,7 @@ function offerStepUps(s,w,days){
      s.checks?.[x.id]||s.imported?.[x.id]||s.reviews?.[start]?.[x.testKey]?.action==='Reduce')continue
   const logs=[s.logs[start+'-'+x.track],s.logs[(start+1)+'-'+x.track]]
   if(s.evidenceVersion===2&&(logs.some((a,i)=>evidenceIssue(s,null,a,start+i)||!standardWork(a,true))||!twoTrainingWeeks(logs.map((a,n)=>({a,n})))||!sameWorkSetup(...logs)))continue
-  if(s.effortAdjustments===true&&effortLift(s,x)&&!matchedExposures(s,w,x,logs))continue
+  if(s.effortAdjustments===true&&effortLift(s,x)&&!matchedExposures(s,w,x,logs,'stepUp'))continue
   if(!logs.every(a=>{
    const z=a?.snapshot
    if(!z||a.speed==='New setup'||a.supportUsed||a.slow==='yes'||!/^([0-5]|5\+)$/.test(a.lastRir))return false
@@ -2753,10 +2756,9 @@ function workSetup(x,z,mode){
 function sameWorkSetup(a,b,mode){
  const n=a?.snapshot?.n
  const setup=r=>workSetup(r.snapshot,r.sets?.[0]?.setup||{},mode)
- // Each matched session already passed its own bodyweight and total-load
- // checks. A weekly weigh-in alone is not a change of equipment or grip.
- const weighed=mode==='progress'&&a?.snapshot?.adaptive&&b?.snapshot?.adaptive
- return !!n&&n===b?.snapshot?.n&&compatibleSetup(n,setup(a),setup(b),weighed)
+ // Compare setup across visits. Each visit's bodyweight and total load
+ // are checked against that visit's prescription in measuredSetsIssue.
+ return !!n&&n===b?.snapshot?.n&&compatibleSetup(n,setup(a),setup(b),true)
 }
 function matchingContext(actual,expected){
  if(!actual||!expected)return false
