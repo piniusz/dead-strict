@@ -101,6 +101,41 @@ async function test(){
   console.log('Two specific goals reviewed independently at week 12')
  }
  {
+  let s=fixture({...c,p:2,pull:'chin',q:3})
+  for(let w=1;w<=4;w++)s=logweek(s,w)
+  s=logweek(review(s,5).next,5,card=>{
+   if(card.x.n!=='Weighted chin-up')card.f.slow=true
+  })
+  const t=run({...s,week:6})
+  t.click('#insights')
+  assert.equal(t.$('.suggestion strong').textContent,'Take a lighter training week')
+  t.click('.suggestion [data-choice=apply]')
+  s=t.data()
+  t.close()
+  const [offer]=s.interventions
+  assert.deepEqual([offer.from,offer.until],[6,7])
+  const chins=w=>api.sessionWeek(s,w).flatMap(d=>d.list).filter(x=>x.n==='Weighted chin-up')
+  const loads=w=>chins(w).map(x=>x.loadKg)
+  assert.deepEqual(loads(5),[20,30])
+  for(const w of [6,7]){
+   assert.deepEqual(loads(w),[7.5,17.5],'Taper both slots from their working loads in W'+w)
+   s=logweek(s,w)
+   assert(chins(w).every(x=>x.modification==='recovery'&&x.status==='Progress'))
+  }
+  s=review(logweek(s,8),9).next
+  const reopened=run(s)
+  assert.doesNotMatch(reopened.$('body').textContent,/W7 unlogged|W7 is missing/)
+  s=reopened.data()
+  reopened.close()
+  assert.deepEqual(loads(9),[20,30])
+  assert(chins(9).every(x=>x.s===3&&!x.missingWeek))
+  assert.deepEqual(loads(7),[7.5,17.5],'Saved lighter work remains visible')
+  const heavy=chins(7)[1]
+  delete s.logs[heavy.id]
+  assert.deepEqual(chins(9).map(x=>x.missingWeek),[undefined,7],'A genuinely skipped visit still shows')
+  console.log('Insights lighter weeks preserve both working loads and attendance across the review and reload')
+ }
+ {
   // Reach 10 cm and +35 kg without logging the week 16 test cards.
   // Compare separate closing reviews of the same completed cycle.
   const offset=3

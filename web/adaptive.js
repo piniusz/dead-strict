@@ -280,16 +280,23 @@ function adaptiveBundle(s,w){
 
 // Keep a weekly role separate from the benchmark (for example Friday's
 // standard-height doubles must never move Monday's working depth).
+function adaptiveSlotMatches(x,snap){
+ return !!snap&&snap.n===x.n&&snap.testKey===x.testKey&&snap.adaptiveRole===x.adaptiveRole
+}
+function adaptiveLightVisit(snap){
+ return snap.modification==='deload'||snap.modification==='recovery'
+}
 function adaptiveHistory(s,w,x,t){
  const out=[]
  const suffix='-'+(x.id||x.auxId).split('-').slice(1).join('-')
  for(let week=1;week<w;week++){
   if([4,8,15,16].includes(week))continue
   const id=week+suffix,a=s.logs?.[id],snap=a?.snapshot
-  if(!a||!snap||snap.n!==x.n||snap.testKey!==x.testKey||snap.adaptiveRole!==x.adaptiveRole)continue
-  // Readiness and deload work cannot replace a proven prescription.
-  // The missing-visit guard also prevents an immediate harder trial.
-  if(snap.modification==='deload'&&a.form!=='no'&&!a.stopReason&&!highSymptoms(a))continue
+  if(!adaptiveSlotMatches(x,snap))continue
+  // Both readiness and Insights can prescribe lighter work. Keep safety
+  // events, but a clean visit cannot replace the last working prescription.
+  if(adaptiveLightVisit(snap)&&a.form!=='no'&&!a.stopReason&&
+     !(+a.discomfort>0)&&a.joints!=='worse'&&!highSymptoms(a))continue
   const v=verdict(a,s,id)
   const issue=t?evidenceIssue(s,t,a,week):measuredSetsIssue(a,s.evidenceVersion===2)
   const earlierHard=snap.finalRir&&snap.s>1&&(parseInt(a.firstRir)<snap.rir||
@@ -443,7 +450,9 @@ function adaptiveWeighted(s,w,t,base,x,history,preview,blocked){
  const total=((+anchor.bw||bw)+(+anchor.kg||0))*(1+anchor.max/30)
  const allowed=v=>pull?pullAllowed(s,w,v):dipAllowed(s,w,v)
  const carry=s.adaptiveCarry?.weighted?.[x.track]
- const last=history.at(-1),snap=last?.a.snapshot
+ const last=history.at(-1)
+ // A stop on a lighter week still sets the verdict, never the working load.
+ const snap=history.findLast(row=>!adaptiveLightVisit(row.a.snapshot))?.a.snapshot
  // Convert the scaled total back to added weight at today's bodyweight.
  // A cut must neither count twice nor earn an increase on its own.
  let kg=snap?plannedLoad(snap):rounded(Math.min(+base.kg,total*(volume?.76:.84)-bw))
@@ -1004,19 +1013,22 @@ function adaptivePlan(s,w,forecast=false){
     continue
    }
    const history=adaptiveHistory(s,w,x,t),last=history.at(-1)
-   const missing=prior&&!preview&&(!last||last.w!==prior)
+   // A lighter visit counts as attendance, but cannot earn an increase.
+   const gap=prior&&!preview&&last?.w!==prior
+   const missing=gap&&t&&!adaptiveSlotMatches(x,s.logs[prior+'-'+x.track]?.snapshot)
+   const lighter=!recovery(w)&&s.interventions?.some(r=>r.kind==='easy'&&actionMatches(x,r,w,i))
    const path=returnStatus(s,recoveryGroup(x.n),w*10+i+1)
    const reviewHold=rule&&rule.action!=='Advance'&&(!last||last.w<blockStart(w))
-   const blocked=!!(reviewHold||missing||path.pending||readiness==='light'||deload||taper||
+   const blocked=!!(reviewHold||gap||path.pending||readiness==='light'||deload||taper||lighter||
     w===13&&easyTwelve||changed&&x.adaptiveRole==='primary')
    if(x.adaptiveRole==='isolation'&&!deload&&!taper&&readiness!=='light'){
     const visits=slots.filter(z=>z.slot===x.slot).length
-    adaptiveIsolation(s,w,x,history,preview,missing,visits,declines)
+    adaptiveIsolation(s,w,x,history,preview,gap,visits,declines)
    }
    adaptiveDose(s,w,x,t,base,history,preview,blocked)
    if(!x.s)continue
    if(adaptiveHarder(x,last?.a.snapshot))changed=true
-   if(missing&&t&&!s.readiness?.[prior+'-'+i]&&!deload&&!taper){
+   if(missing&&!s.readiness?.[prior+'-'+i]&&!deload&&!taper){
     x.missingWeek=prior;x.status='Held · W'+prior+' unlogged'
    }else if(last&&!last.good&&!deload&&!x.weightedRecovery){
     x.status=last.v==='Progress'?'Hold':last.v

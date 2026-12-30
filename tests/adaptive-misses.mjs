@@ -124,6 +124,24 @@ const chin=(s,w)=>work(s,w).find(x=>x.n==='Weighted chin-up'&&x.adaptiveRole==='
 const hardMiss=c=>{c.rows[0].rir=0;for(const row of c.rows.slice(1))row.reps-=2}
 const logChin=(s,w,edit)=>logweek(s,w,c=>{if(c.x.n==='Weighted chin-up'&&c.x.adaptiveRole==='primary')edit(c)})
 assert.deepEqual(dose(chin(ready,5)),[3,4,30])
+// The lighter-week offer is temporary, but a safety event on it still
+// determines the next visit. A clean taper alone never earns a trial.
+{
+ const light={...logweek(ready,5),interventions:[{kind:'easy',from:6,until:6,after:52}]}
+ const after=edit=>chin(logChin(light,6,edit),7)
+ assert.deepEqual(dose(after(()=>{})),[3,4,30])
+ for(const edit of [form,fail])assert.deepEqual(dose(after(edit)),[2,2,0])
+ const mild=after(elbow)
+ assert.equal(mild.status,'Hold')
+ assert.equal(mild.loadKg,30)
+ // Manual feedback can report discomfort without stopping the exercise.
+ const manual=logChin(light,6,elbow)
+ delete manual.logs[chin(manual,6).id].stopReason
+ assert.equal(chin(manual,7).status,'Repeat')
+ assert.equal(chin(manual,7).loadKg,30)
+ const pain=after(c=>{elbow(c);c.f.painScore=6})
+ assert(pain.paused&&!pain.s)
+}
 for(const [event,edit,kg] of [
  ['form',form,27.5],['failed',fail,27.5],['elbow',painfulMiss,30],['pending',hardMiss,30]
 ]){

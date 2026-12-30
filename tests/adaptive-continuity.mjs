@@ -320,6 +320,11 @@ console.log('Kept tests, retest tolerance, scaled declines, two weight changes a
  const trained=[[dip,30,[4,3,3]],[pull,25,7],[dip,20,7],[pull,35,[4,3,3]]]
  for(const w of [5,6,7])assert.deepEqual(doses(s,w),opening,'Untrained preview in week '+w)
  for(const w of [5,6])assert.deepEqual(doses(restored(logweek(s,w,clean)),w+1),trained,'First visit in week '+w)
+ const lighter={...s,interventions:[{kind:'easy',from:5,until:5,after:42}]}
+ assert.deepEqual(doses(lighter,5).map(x=>x[1]),[17.5,12.5,7.5,22.5])
+ const afterLight=restored(logweek(lighter,5,clean))
+ assert.deepEqual(doses(afterLight,6),opening,'A lighter first visit cannot use up a confirmed return')
+ assert.deepEqual(doses(logweek(afterLight,6,clean),7),trained,'Resume progression after the first full visit')
  for(const [missed,heavySlot,volumeSlot] of [[dip,0,2],[pull,3,1]]){
   let partial=s
   for(let i=0;i<3;i++){

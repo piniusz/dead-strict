@@ -1478,7 +1478,8 @@ function wallDose(t,a,stage){
  return {steps,note:a.wallDeficit+' cm deficit · Back to wall · '+a.wallSlot+(easier?' · Reduce depth as needed':''),basis:'Wall test · '+a.max+' reps',rir:easier?4:2}
 }
 function supportsLog(x){return !x.key&&x.s>0&&(x.adaptive||accessoryIndex.has(x.n)||/Ring row|Box pike shrug|Hollow body hold|Protracted plank|Scapular push-up/i.test(x.n))}
-function actionMatches(x,r){
+function actionMatches(x,r,w,i){
+ if(!(r.from<=w&&w<=r.until&&w*10+i>r.after))return false
  if(!x.s||x.untested||x.paused||x.light||x.modification==='peak'||x.support&&r.kind==='volume')return false
  if(r.target&&x.key!==r.target||r.name&&x.n!==r.name&&(!x.slot||x.slot!==accessoryIndex.get(r.name)?.slot)||r.pattern&&classify(x.n)[0]!==r.pattern||r.joint&&!classify(x.n)[2].includes(r.joint))return false
  return !!x.key||supportsLog(x)
@@ -1533,7 +1534,7 @@ function applyActions(s,w,days){
    if(recovery(w)||log)continue
    if(!x.adaptive&&slot&&x.s&&!x.paused)accessoryDose(s,x,w,i)
    if(!x.adaptive&&slot&&x.s&&!x.paused)accessoryProgress(s,x,w,i)
-   const rules=(s.interventions||[]).filter(r=>r.from<=w&&w<=r.until&&w*10+i>r.after&&actionMatches(x,r))
+   const rules=(s.interventions||[]).filter(r=>actionMatches(x,r,w,i))
    if(!rules.length)continue
    if(x.adaptive){
     if(rules.some(r=>r.kind==='easy'))adaptiveLight(s,w,i,x,false,true)
@@ -1948,7 +1949,7 @@ function recommendModel(s,t,a,x,w,i,reservation={}){
  const insufficient=s.evidenceVersion===2&&direction>0&&!proofFor(s,t,previous.filter(r=>r.n>=blockStart(w)&&!recovery(r.n))).eligible
  const blocked=insufficient||repeatDose||x.modification||conflicts||x.missingWeek&&direction>0||missing&&direction>0||previous.some(r=>!r.a.joints)||previous.slice(-1).some(r=>r.v!=='Progress'||r.a.easy||r.a.resumed)||
   Object.keys(s.imported||{}).some(k=>parseInt(k)<=w&&t.tracks.includes(k.split('-').slice(1).join('-')))||s.checks?.[x.id]||s.imported?.[x.id]||
-  (s.interventions||[]).some(r=>r.from<=w&&w<=r.until&&before>r.after&&actionMatches(x,r))
+  (s.interventions||[]).some(r=>actionMatches(x,r,w,i))
  const ok=!blocked&&next<=cap&&next>=floor&&predicted>=low+rir&&(!pull||!!a.grip)
  const applied=!!settings.enabled&&ok&&(s.evidenceVersion!==2||!!spec.context)&&w>=(settings.from||1)
  if(applied&&policy&&next>origin)reservation.used=true
