@@ -419,6 +419,22 @@ function adaptiveCarryCurrent(s,w,date){
  for(let n=1;n<=w;n++)if(adaptiveBreak(date,s.weighDates?.[n]))return false
  return true
 }
+// A weak closing test can cut both weighted days for the opening block.
+// Only the next fresh, recovered check can undo that cut. Four weeks of
+// uninterrupted training are not a four-week absence.
+function adaptiveRetestRecovered(s,t,carry,history){
+ const fresh=s.tests?.[5]?.[t.key],old=carry.benchmark
+ if(!old||s.reviews?.[5]?.[t.key]?.action!=='Advance'||!adaptiveClosingDate(fresh)||
+    retestIssue(t,prescribedTest(s,4,t),fresh,s,4)||!history.at(-1)?.good)return false
+ const dates=[carry.date,...history.map(r=>r.a.workoutDate),fresh.date]
+ if(dates.some((day,i)=>!day||i&&(day<=dates[i-1]||adaptiveBreak(dates[i-1],day)))||
+    adaptiveBreak(fresh.date,s.weighDates?.[5]))return false
+ // Use the ordinary review tolerance, without mistaking a cut for lost
+ // reps. Added weight is capped separately at the proven working load.
+ const reference={...old,bw:Math.min(old.bw,fresh.bw||bodyAt(s,5))}
+ const delta=compareTest(reference,isWeightedPull({n:t.name})?pullForPlan(fresh):fresh,s.c)
+ return delta!=null&&delta>=0
+}
 function adaptiveWeighted(s,w,t,base,x,history,preview,blocked){
  const volume=x.adaptiveRole==='volume'
  const step=+s.c.increment||2.5,bw=bodyAt(s,w),pull=isWeightedPull(x)
@@ -431,13 +447,17 @@ function adaptiveWeighted(s,w,t,base,x,history,preview,blocked){
  // Convert the scaled total back to added weight at today's bodyweight.
  // A cut must neither count twice nor earn an increase on its own.
  let kg=snap?plannedLoad(snap):rounded(Math.min(+base.kg,total*(volume?.76:.84)-bw))
- if(!snap&&carry?.n===x.n&&Number.isFinite(carry.kg)&&carry.kg>=0&&carry.kg<=200&&
-    adaptiveCarryCurrent(s,w,carry.date??base.date)){
-  const prior=+(carry.bw??base.bw??bw),scale=carry.scale??1
+ const restore=w===5&&carry?.n===x.n&&carry.scale<1&&adaptiveRetestRecovered(s,t,carry,history)
+ if(carry?.n===x.n&&Number.isFinite(carry.kg)&&carry.kg>=0&&carry.kg<=200&&
+    (restore||!snap&&adaptiveCarryCurrent(s,w,carry.date??base.date))){
+  const prior=+(carry.bw??base.bw??bw),scale=restore?1:carry.scale??1
   const adjusted=Math.min(carry.kg,rounded((prior+carry.kg)*scale-bw))
-  if(prior>0&&scale>0&&scale<=1&&allowed(adjusted))kg=adjusted
+  if(prior>0&&scale>0&&scale<=1&&allowed(adjusted)){
+   if(restore&&adjusted!==kg)x.restoredLoad=true
+   kg=adjusted
+  }
  }
- const clean=!!last?.good&&!blocked
+ const clean=!!last?.good&&!blocked&&!x.restoredLoad
  const paired=pull&&(s.c.push==='wall'&&s.c.p===2||s.c.push==='dip'&&s.c.p===3||s.c.push==='ninety'&&s.c.p===1)
  const scheduled=[1,2,3,5,6,7,9,10,11,12,13,14].filter(n=>n<w&&!(paired&&!volume&&n===7)).length
  const ceiling=volume?8:4
@@ -457,6 +477,11 @@ function adaptiveWeighted(s,w,t,base,x,history,preview,blocked){
   if(preview&&!last)for(let k=0;k<Math.floor(scheduled/5)&&allowed(kg+step)&&kg+step<=200;k++)kg+=step
  }
  x.basis=trial?'Two recovered top sessions · Try one load step':(volume?'Build lighter sets to 3×8':'Build to 3×4')+' twice with two clean reps left'
+ if(x.restoredLoad){
+  delete x.repsBySet
+  x.s=3;x.r=volume?6:3
+  x.basis='Week 4 confirmed the previous benchmark. Resume the last proven load.'
+ }
  if(earned&&!trial)x.basis='Repeat within the verified equipment limit'
  if(pull)x.grip=safeGrip(base.grip)
  else x.dipSetup=s.c.dipSetup
@@ -627,7 +652,7 @@ function adaptiveClosingChange(s,t,fresh,provenBw){
  const latest=prescribedTest(s,16,t)
  const plan=a=>isWeightedPull({n:t.name})?pullForPlan(a):a
  const result=plan(fresh)
- let lower=false,scale=1
+ let lower=false,scale=1,benchmark
  for(const test of [latest,prescribedTest(s,1,t)]){
   if(!test||test.skip)continue
   // Heavy and volume work may have been proven at different bodyweights.
@@ -637,10 +662,13 @@ function adaptiveClosingChange(s,t,fresh,provenBw){
   if(delta<0){
    // The review shouldn't announce a rebuild for bodyweight loss alone.
    if(!t.weighted||result.max<base.max||result.kg<base.kg)lower=true
-   if(t.weighted)scale=Math.min(scale,estimated(result,s.c.kg)/estimated(base,s.c.kg))
+   if(t.weighted){
+    const ratio=estimated(result,s.c.kg)/estimated(base,s.c.kg)
+    if(ratio<scale){scale=ratio;benchmark=base}
+   }
   }
  }
- return {lower,scale}
+ return {lower,scale,benchmark}
 }
 // A missed set or taper still records training. Detect time away from
 // dated visits, independently of the last successful working prescription.
@@ -686,7 +714,10 @@ function adaptiveCycleCarry(s,tests){
     // a one-step rebuild, but never transfer the temporary 2×2 weight.
     const loss=retry?.rebuild||retry?.rebuildKg!=null?step:0
     const kg=+Math.max(0,plannedLoad(snap)-loss).toFixed(2)
-    if(Number.isFinite(kg)&&kg<=200)carry.weighted[x.track]={n:x.n,kg,bw,scale:change.scale,date}
+    if(Number.isFinite(kg)&&kg<=200){
+     const slot=carry.weighted[x.track]={n:x.n,kg,bw,scale:change.scale,date}
+     if(change.lower&&change.benchmark)slot.benchmark=change.benchmark
+    }
    }
   }else if(x.adaptiveRole==='box'){
    const box=adaptiveBoxState(s,snap)

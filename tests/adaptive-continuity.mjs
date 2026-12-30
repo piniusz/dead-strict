@@ -190,6 +190,51 @@ console.log('Two consecutive 48-week replays with and without a vest passed. Ref
  assert.deepEqual(targets(restart((a,t)=>{if(!t.weighted)a.form='no'})),[10,2,35,25])
  const weakFlag=restart((a,t)=>{if(t.weighted)Object.assign(a,{form:'no',max:2})})
  assert.deepEqual(targets(weakFlag),[10,2,20,12.5])
+
+ // One weak closing result can lower both slots. A fresh week-4 retest
+ // must compare against the pre-drop benchmark, even after a reload.
+ const loads=(s,w)=>{
+  const [,volume,,heavy]=list(s,w).filter(x=>x.key)
+  return [heavy.loadKg,volume.loadKg]
+ }
+ const earned=loads(beforeRollover,14),lower=[20,12.5]
+ assert.deepEqual(earned,[35,25])
+ for(let opening of [weakFlag,restart((a,t)=>{if(t.weighted)a.max=2})]){
+  assert.deepEqual(loads(opening,1),lower)
+  for(let w=1;w<=4;w++)opening=restored(logweek(opening,w,clean,offset+16))
+  const again=(max,bw=90,flags={},gap=0)=>{
+   const result=review({...opening,c:{...opening.c,kg:bw}},5,(a,t)=>{
+    if(!t.weighted)return
+    if(!max)return false
+    delete a.nextTestKg
+    Object.assign(a,{kg:30,max,setupValues:{...a.setupValues,bw},...flags})
+   },offset+16+gap)
+   return restored(result.next)
+  }
+  const recovered=again(6)
+  assert.deepEqual(loads(recovered,5),earned,'A matching retest restores both proven loads')
+  const [,volume,,heavy]=list(recovered,5).filter(x=>x.key)
+  assert.deepEqual([heavy.s,heavy.r,volume.s,volume.r],[3,3,3,6])
+  assert.deepEqual(recovered.logs,opening.logs,'Restoring work cannot rewrite weeks 1–4')
+  assert.deepEqual(loads(logweek(recovered,5,clean,offset+16),6),earned)
+  assert.deepEqual(loads(again(5),5),earned,'Within one rep of the original six')
+  assert.deepEqual(loads(again(8),5),earned,'A higher retest cannot earn additional weight')
+  assert.deepEqual(loads(again(6,93),5),[32.5,22.5],'Account for mass gained since the proven work')
+  assert.deepEqual(loads(again(6,85),5),earned,'Weight loss alone cannot earn added weight')
+  assert.deepEqual(loads(again(6,105),5),[20,10],'Even the lighter slot must respect the prior total after a weight correction')
+  const limited=again(6)
+  limited.c.stationKg=120
+  assert.deepEqual(loads(limited,5),[20,25],'Restore only the day that fits the current station limit')
+  assert.deepEqual(loads(again(6,90,{},5),5),lower,'A five-week break prevents automatic restoration')
+  for(const test of [again(2),again(4),again(6,90,{form:'no'}),again(6,90,{slow:'yes'}),again(null)]){
+   assert.deepEqual(loads(test,5),lower,'Weak, flagged or missing retests cannot restore the old loads')
+  }
+  const pending=opening.logs['3-2-0']
+  pending.joints=''
+  delete pending.morning
+  assert.deepEqual(loads(again(6),5),lower,'A fresh test cannot override a missing morning check')
+ }
+
  const otherGrip=review(entered,17,(a,t)=>{
   if(t.weighted){a.grip='Rings';a.setupValues={...a.setupValues,grip:a.grip};a.max=2}
  },offset)
@@ -401,7 +446,10 @@ console.log('Three-set box work also progressed through three consecutive cycles
    if(cycle===2&&w===1)assert.deepEqual(values,[10,2,30,25])
    if(cycle===2&&w===12)assert.equal(wall.model.next,-10)
    if(cycle===3&&w===1)assert.deepEqual(values,[11,1,20,17.5])
-   if(cycle===3&&w===14)assert.deepEqual(values,[10,3,25,22.5])
+   if(cycle===3&&w===4)assert.equal(api.sessionWeek(s,w)[1].benchmarks[0].testKg,27.5)
+   // +27.5 × 6 at the suggested test weight is within 3% of +30 × 6.
+   if(cycle===3&&w===5)assert.deepEqual([chin.loadKg,volume.loadKg],[35,30])
+   if(cycle===3&&w===14)assert.deepEqual(values,[10,3,37.5,35])
    s=logweek(s,w,c=>{
     clean(c)
     if(cycle===1&&w===5&&c.id===chin.id)c.f.form=true

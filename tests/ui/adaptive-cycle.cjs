@@ -1,7 +1,7 @@
 // Real tracker and reviews with a fictional, advancing local clock.
 const {run,assert}=require('./dom.cjs')
 async function test(){
- const {fixture,dates,api,logweek,review}=await import('../helpers/training.mjs')
+ const {fixture,dates,api,logweek,review,fill}=await import('../helpers/training.mjs')
  let today='2026-08-03'
  const clock=win=>{
   const Clock=win.Date
@@ -138,6 +138,13 @@ async function test(){
    reopened.close()
    return stored
   }
+  const preview=($,item,heavy,volume)=>{
+   const panel=$(item+'.closingLoads')
+   assert(panel&&!panel.closest('[hidden]'),'Show both weighted targets before closing the cycle')
+   const text=panel.textContent.replace(/\s+/g,'')
+   assert(text.includes('Heavy+35kg→+'+heavy+'kg'),text)
+   assert(text.includes('Volume+25kg→+'+volume+'kg'),text)
+  }
   assert.deepEqual(targets(api.plan(s,14)),[10,35,25])
   for(const [bw,retest,expected] of [
    [90,null,[10,35,25]],
@@ -164,7 +171,10 @@ async function test(){
     }
     assert.match($(card+'.result strong').textContent,rebuild?/rebuild/i:/^Advance/,$(card+'.reviewReason').textContent)
    }
-   if(bw!==90)change('#review > label [name=bw]',bw)
+   if(bw!==90){
+    change('#review > label [name=bw]',bw)
+    preview($,'#review .testitem:has([name=kg]) ',32.5,22.5)
+   }
    save('#review')
    const next=data(),label=(retest?'Retest '+retest.wall+'/'+retest.chin:'Keep current test')+' at '+bw+' kg'
    assert.equal(next.week,1,$('#reviewError')?.textContent)
@@ -214,6 +224,16 @@ async function test(){
    const headline=$(item+'.result strong').textContent
    const held=flag||kg!==30
    assert.match(headline,held?/^Hold/:/^Advance/,label+' · '+$(item+'.reviewReason').textContent)
+   if(reps===2){
+    preview($,item,20,12.5)
+    assert.match($(item+'.result').textContent,/drop/i)
+    assert.match($(item+'.result').textContent,/Keep current test/i)
+    change(item+'[name=mode]','keep')
+    preview($,item,35,25)
+    change(item+'[name=mode]','test')
+    if(!$(item+'[name=confirmed]').checked)click(item+'[name=confirmed]')
+    preview($,item,20,12.5)
+   }
    save('#review')
    const next=data(),baseline=next.tests[1][card.b.t.key]
    assert.equal(next.week,1,$('#reviewError')?.textContent)
@@ -223,6 +243,7 @@ async function test(){
     if(!wall)assert.equal(baseline.kg,30)
    }else assert.equal(baseline.bw,bw)
    const stored=opening(t,reps===2?[10,20,12.5]:[10,35,25],label)
+   if(reps===2)checkNextReview(stored,item)
    if(flag==='slow'){
     today='2027-01-29' // Five weeks after the closing review.
     const late=run(null,undefined,stored,clock)
@@ -231,6 +252,50 @@ async function test(){
    }
   }
   console.log('Tracked closing tests preserve work through a cut and flagged retests, with separate checks for a large decline and time away')
+
+  function checkNextReview(stored,item){
+   // The next cycle follows the December 25 closing review. Advance the
+   // app clock for every workout and morning instead of backdating tests.
+   const shift=offset+17
+   today=dates(shift+1,0)
+   const training=run(null,undefined,stored,clock)
+   const {trackItems,trackResult,morningResult}=training.exec('({trackItems,trackResult,morningResult})')
+   let next=training.data()
+   for(let w=1;w<=4;w++)for(let i=0;i<3;i++){
+    const date=dates(shift+w,i)
+    today=date
+    const cards=trackItems(next,w,i).filter(c=>c.id&&!c.b).map(fill)
+    if(!cards.length)continue
+    next=trackResult(next,{w,i,date,cards})
+    today=new Date(Date.parse(date)+86400000).toISOString().slice(0,10)
+    next=morningResult(next,date)
+   }
+   training.close()
+   next.week=4
+   for(const [reps,expected] of [[6,[35,25]],[2,[20,12.5]]]){
+    const t=run(next,undefined,{},clock)
+    t.click('[data-review="5"]')
+    t.click(item+'.reviewToggle')
+    t.change(item+'[name=mode]','test')
+    t.change(item+'[name=date]',dates(shift+4,1))
+    t.change(item+'[name=kg]',30)
+    t.change(item+'[name=max]',reps)
+    t.click(item+'[name=confirmed]')
+    // The preview lists volume on Day 1 and heavy work on Day 3.
+    const shown=t.all(item+'.reviewTarget').map(el=>el.textContent.match(/\+[\d.]+ kg/)?.[0])
+    assert.deepEqual(shown,[...expected].reverse().map(kg=>'+'+kg+' kg'),'Week 5 preview after +30 kg × '+reps)
+    t.save('#review')
+    assert.equal(t.data().week,5,t.$('#reviewError')?.textContent)
+    const loads=app=>targets(app.exec('sessionWeek(state,5)')).slice(1)
+    assert.deepEqual(loads(t),expected,'Week 5 after +30 kg × '+reps)
+    const saved={...t.store}
+    t.close()
+    const reopened=run(null,undefined,saved,clock)
+    assert.deepEqual(loads(reopened),expected,'Reload after +30 kg × '+reps)
+    reopened.close()
+   }
+   console.log('Closing load preview updates with Keep current test. Only a recovered retest restores both loads after reload.')
+  }
  }
  {
   let s=fixture({adaptive:true,push:'wall',p:2,pull:'chin',q:3,focus:['arms','shoulders']})

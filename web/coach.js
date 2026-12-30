@@ -249,6 +249,35 @@ function reviewHeadline(t,{action,delta,reviewHold,fromRetest}){
  if(action==='Repeat'&&t.weighted&&delta===0)return 'Repeat · no load change'
  return action+(delta!=null?' · '+(delta>0?'+':'')+delta+(t.weighted?' kg estimated total':t.seconds?'s':Math.abs(delta)===1?' rep':' reps'):'')
 }
+// Preview the same rollover and first-week prescriptions that Save uses.
+// The comparison starts at earned work, excluding taper and recovery days.
+function closingLoadPreview(s,items,cards,result){
+ const modes=cards.map(card=>card.querySelector('[name=mode]').value)
+ const {next}=prepareBlockReview(s,17,items,modes,result,new Map())
+ const opening=adaptivePlan(next,1).flatMap(d=>d.list)
+ const slots=adaptiveBundle(s,14).flatMap(d=>d.list)
+ const weight=kg=>'+'+kg+' kg'
+ items.forEach((t,i)=>{
+  const reason=cards[i].querySelector('.reviewReason')
+  if(!t.weighted||!reason||['Pause','Skip'].includes(result.reviews[t.key].action))return
+  let dropped=false
+  const rows=slots.filter(x=>x.key===t.key).sort((a,b)=>a.adaptiveRole.localeCompare(b.adaptiveRole)).map(x=>{
+   const previous=adaptiveHistory(s,17,x,t).findLast(row=>row.good)
+   const from=previous&&plannedLoad(previous.a.snapshot)
+   const first=opening.find(y=>y.track===x.track&&y.n===x.n)
+   const to=first?.s?first.loadKg:null
+   const drop=Number.isFinite(from)&&Number.isFinite(to)?+(from-to).toFixed(2):0
+   if(drop>0)dropped=true
+   const label=x.adaptiveRole==='volume'?'Volume':'Heavy'
+   return '<div class="closingLoad"><b>'+label+'</b> <span>'+
+    (Number.isFinite(from)?weight(from):'—')+' → '+(Number.isFinite(to)?weight(to):'On hold')+'</span>'+
+    (drop>0?' <b class="loadDrop">'+drop+' kg drop</b>':'')+'</div>'
+  })
+  const hint=dropped&&modes[i]==='test'?
+   '<div>If this test was unusual, choose <b>Keep current test</b> under Next step.</div>':''
+  reason.insertAdjacentHTML('afterend','<div class="closingLoads"><div>Last working load → Week 1</div>'+rows.join('')+hint+'</div>')
+ })
+}
 function reviewBlock(start){
  const s=state,c=s.c,items=movements(s,start-1),finish=start===17,condition=start===13
  const end=start-1,weakChoices=new Map()
@@ -361,8 +390,8 @@ function reviewBlock(start){
  card.querySelector('.reviewEvidence').textContent=decisionFor.formHold||decisionFor.reason.includes(message)?'':message
  if(switching&&!get('wallMax').validity.valid){out.textContent='Meet the wall benchmark or keep the current box test.';return}
  if(fresh&&(!get('max').validity.valid||t.weighted&&!get('kg').validity.valid)){out.textContent='Enter a clean result to calculate the next prescription.';return}
- const {action,reason,delta,stage}=decisionFor
- let sample=''
+ const {action,stage}=decisionFor
+ let sample='',reason=decisionFor.reason
  if(c.adaptive&&!finish&&test&&!test.skip&&action!=='Pause'){
  const draft={...reviewState,tests:{...s.tests,[start]:tests},reviews:{...s.reviews,[start]:reviews}}
  const upcoming=adaptivePlan(draft,start)
@@ -370,6 +399,9 @@ function reviewBlock(start){
   const [i,j]=tr.split('-').map(Number),x=upcoming[i].list[j]
   return '<div class="reviewTarget"><span>'+upcoming[i].day+'</span><b>'+esc(x.s?dose(x):x.r)+'</b><span>'+esc(x.note)+'</span></div>'
  }).join('')
+ if(t.weighted&&upcoming.some(d=>d.list.some(x=>x.key===t.key&&x.restoredLoad))){
+  reason='Your week 4 test confirmed the earlier benchmark. Resume the earned loads shown above.'
+ }
  }else if(!c.adaptive&&test&&!test.skip&&action!=='Pause'){
  sample=t.tracks.map(tr=>{
  const i=+tr.split('-')[0],p=reviewWork(reviewState,t,start,i,decisionFor.doseTest||test,decisionFor,stage),x=p.steps[0]
@@ -382,6 +414,9 @@ function reviewBlock(start){
  updateReviewVests(cards,items,tests)
  write(storage,store)
  const preview=weakReview(s,start-4,reviews,confirmed)
+ if(finish&&c.adaptive&&form.elements.bw.validity.valid&&items.some(t=>t.weighted)){
+  closingLoadPreview(s,items,cards,{bw,tests,reviews,preview})
+ }
  if(!submitting)bindWeakPanel($('#weakReview'),s,start-4,preview,weakChoices)
  return {bw,tests,reviews,changes,preview}
  }

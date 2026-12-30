@@ -424,6 +424,13 @@ body[data-screen=baseline] main.wrap .hero h1{font-size:20px;margin:2px 0}
 #review .reviewTarget{display:grid;grid-template-columns:41px minmax(42px,max-content) 1fr;gap:9px;align-items:baseline;margin-top:8px;font-size:.87rem;font-variant-numeric:tabular-nums}
 #review .reviewTarget b{font-size:.96rem;white-space:nowrap}
 #review .reviewReason{margin-top:10px;font-size:.87rem}
+#review .closingLoads{container:closing / inline-size;display:grid;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:.87rem;font-variant-numeric:tabular-nums}
+#review .closingLoad{display:grid;grid-template-columns:4.2em minmax(0,1fr) auto;gap:1px 8px;max-width:24rem}
+#review .loadDrop{color:var(--amber,#8c420b)}
+@container closing (max-width:19rem){
+ #review .closingLoad{grid-template-columns:4.2em minmax(0,1fr)}
+ #review .loadDrop{grid-column:2}
+}
 #review .reviewOptions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;margin:12px 0}
 #review .reviewOptions label{margin:0;min-width:0}
 #review .reviewOptions select{margin-top:5px;width:100%;min-height:44px}
