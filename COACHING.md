@@ -9,8 +9,32 @@ In Adaptive, choose each direction independently. A **specific goal** gets prior
 - Train on three separated days. With two specific goals, push leads Day 1 and pull leads Day 3. With one specific goal it leads Day 1. Log each set against its own target. For example, 3/2/2 means three reps in the first set and two in each remaining set.
 - Record normal recovery on a later morning. Repeated clean work earns a small increase. General work builds to the top of its range twice. Hold the setup steady when comparing attempts. Record new assistance or leverage with a fresh baseline.
 - Review every four weeks. Check specific goals in weeks 4, 8 and 16. Week 12 can be a regular or lighter week according to recovery. Week 15 tapers. General-only plans have no maximum tests.
-- Lateral raises start at four weekly sets when selected. For eligible goals, six is an opt-in after week 4. Keep four while building tolerance. Adjust the choice in **More → Goal settings**.
-- See the [Adaptive review guide](docs/adaptive-goals-review.md) for worked cycles, equipment limits and verification steps. The schedule comparison, single preparation and classic progression tables below describe Classic.
+- After a hard rep miss on a weighted pull, chin or dip, complete the temporary reduced session and the next morning’s check. Retry the original load at the bottom of the rep range. Missing again on the retry reduces the working load by one increment. Technical breakdown, symptoms and failed attempts use separate safety rules.
+- Retest wall HSPU at the original reference height. Each new cycle carries the deepest proven working prescription. A clean pair of top-range box sessions earns one vest step within your verified equipment limit. If a vest step is unavailable, the exercise uses a short active pause above the target, up to three seconds. Keep weight off your head and neck.
+- At rollover, weighted strength and volume days carry their own proven loads. Isolation work builds from the weight you actually lifted. An optional rep suggestion stays inside the prescribed range. Complete the top twice at the same weight with good technique and recovery to earn one increase.
+
+### Arms and shoulders with wall HSPU and weighted chin-ups
+
+For this combination, choose **Arms + Shoulders**. The seven existing isolation exercises start with two sets each. Under good recovery the following direct set totals are available. The strength exercises retain their own targets.
+
+| Normal training week | Curls | Triceps | Side delts | Rear delts |
+| --- | --- | --- | --- | --- |
+| 1 | 4 | 4 | 4 | 2 |
+| 2 | 5 | 5 | 6 | 3 |
+| 3 | 6 | 6 | 8 | 4 |
+| 5 onward | 7 | 7 | 10 | 5 |
+
+Keep about two clean reps in reserve on earlier isolation sets. The last set can finish with zero or one clean rep left. Stop before technique breaks down. There is no need to attempt a failed rep. The ramp pauses or eases when recovery or performance declines. Other eligible goal pairings retain the four or six weekly lateral raise option in **Goal settings**.
+
+### Weekly bodyweight and nutrition
+
+Open **Plan → Bodyweight** for the selected week. Bodyweight affects initial prescriptions, combined load and equipment checks. Updating bodyweight alone keeps an established added load steady.
+
+- **Maintain** is the default. Follow the planned training ramp without extra sets.
+- **Bulk** can offer two extra weekly isolation sets for one stalled priority muscle from week 9. Choose the offer explicitly. The maximum is four additional weekly sets across the entire cycle, with at most one acceptance per block. They apply during Bulk and reset at rollover.
+- **Cut** keeps isolation weights steady. Two consecutive drops in reps across three comparable visits remove one set from that exercise, down to a minimum of two. A changed load or setup breaks the comparison.
+
+Phase changes carry forward until changed again. They leave primary strength targets, test dates and completed sessions intact. See the [follow-up review](docs/adaptive-goals-followup.md) for worked cycles and verification. The schedule comparison, single preparation and classic progression tables below describe Classic.
 
 ## Start or continue a plan
 
@@ -174,7 +198,12 @@ node tests/offline.mjs
 node tests/per-set-targets.mjs
 node tests/adaptive-skills.mjs
 node tests/adaptive-goals.mjs --all-cycles
+node tests/adaptive-misses.mjs
+node tests/adaptive-continuity.mjs
+node tests/adaptive-nutrition.mjs
 ```
+
+With the published baseline commit `17a384f` available locally, run `node tests/classic-parity.mjs` to compare all 723 Classic configurations across 16 weeks.
 
 Run the isolated interaction suites with the pinned test dependencies. Only the test folder uses jsdom. The production app has no new runtime packages.
 

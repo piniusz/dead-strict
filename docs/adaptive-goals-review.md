@@ -1,5 +1,7 @@
 # Dead Strict · Adaptive programming review
 
+**Historical review for `98189fa`.** See the [follow-up review](adaptive-goals-followup.md) for revised load recovery, cycle rollover, the wall and weighted chin specialization, and nutrition phases.
+
 **Review only. Leave main and production untouched.** Please return a verdict and severity-ranked findings with reproduction steps, expected and actual results, and file references. Give priority to training credit, safety, and whether saved workouts still open correctly.
 
 - [Branch `feat/adaptive-goals`](https://github.com/piniusz/dead-strict/tree/feat/adaptive-goals)
