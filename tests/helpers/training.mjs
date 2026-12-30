@@ -8,7 +8,7 @@ export const api = new Function('window','document',code+`
 let state
 const localDate=()=>'2026-12-24', read=(k,fallback)=>fallback, esc=String
 return {
- adaptivePlan,adaptiveBundle,adaptiveFocus,adaptiveValidFocus,adaptiveRecovery,adaptiveSkillReview,adaptiveSkillSetIssue,adaptiveSkill,targetAt,dose,accessorySlots,normalizeTraining,trackOpen,liftScript,feedbackRecord,
+ adaptiveMode,adaptiveOffers,adaptiveBonus,adaptiveSaveMode,adaptiveSpecialization,adaptivePlan,adaptiveBundle,adaptiveFocus,adaptiveValidFocus,adaptiveRecovery,adaptiveSkillReview,adaptiveSkillSetIssue,adaptiveSkill,targetAt,dose,accessorySlots,normalizeTraining,trackOpen,liftScript,feedbackRecord,
  trainingDayNumber,verdictLabel,blockStats,highSymptoms,sessionMinutes,loadOn,boxDescription,
  syncRows,datedExport,changedPrescriptions,carryRecovery,benchmarkRecord,testPoint,testVisit,
  reviewComparison,measureValue,measuredIssue,testEvidenceIssue,referenceSetup,equipmentIssue,recoveryGroup,
@@ -97,11 +97,11 @@ export function logday(s,w,i,cards=null,{edit,check=true,date=dates(w,i,s.c.days
  const done=trackResult(s,{w,i,date,cards:active})
  return check?morningResult(done,date,check===true?{}:check):done
 }
-export function logweek(s,w,edit){
- for(let i=0;i<s.c.days;i++)s=logday(s,w,i,null,{edit})
+export function logweek(s,w,edit,weekOffset=0){
+ for(let i=0;i<s.c.days;i++)s=logday(s,w,i,null,{edit,date:dates(w+weekOffset,i,s.c.days)})
  return s
 }
-export function review(s,start,variant='flat'){
+export function review(s,start,variant='flat',weekOffset=0){
  const items=movements(s,start-1),reviews={},tests={},modes=[]
  const bw=s.c.kg
  const testsByDay=sessionWeek(s,start-1).flatMap(d=>d.benchmarks)
@@ -111,7 +111,7 @@ export function review(s,start,variant='flat'){
    let fresh= start!==13 && variant!=='carry' && !a.skip
    if(fresh){
      const slot=testsByDay.find(b=>b.t.key===t.key)
-     a.date=dates(start-1,slot?.day??+t.tracks.at(-1).split('-')[0],s.c.days)
+     a.date=dates(start-1+weekOffset,slot?.day??+t.tracks.at(-1).split('-')[0],s.c.days)
      if(slot?.separate)a.date=new Date(Date.parse(a.date)+86400000).toISOString().slice(0,10)
      a.bw=bw
      if(variant==='gain')a.max+=1

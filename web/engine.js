@@ -111,11 +111,20 @@ const setCount=x=>x.minSets?x.minSets+'–'+x.s:x.s
 function targetAt(x,j){return x.repsBySet?.[j]??(parseInt(x.r)||1)}
 const dose=x=>x.s&&x.skillAttempts?x.skillAttempts+' attempts':x.repsBySet?.length===x.s&&x.s?x.repsBySet.join('/')+' reps':setCount(x)+' × '+x.r
 function assessmentSignals(a){
- const range=String(a.snapshot?.rir??'').match(/^(\d+)(?:[–-](\d+))?$/)
+ const x=a.snapshot
+ // A closer-to-failure finish applies only to the last prescribed isolation
+ // set. A stopped visit, omitted row or extra set cannot inherit that cue.
+ const final=x?.adaptive&&x.adaptiveRole==='isolation'&&x.finalRir&&x.s>0&&
+  !x.light&&!x.modified&&!x.modification&&!x.returning&&!a.easy&&!a.resumed&&!a.split&&!a.stopReason&&
+  a.complete==='yes'&&(!a.actual?.trim()||a.actual.trim().split(/[, ]+/).length===x.s)&&
+  (!a.sets?.length||a.sets.length===x.s&&a.sets.every((r,i)=>r.number==null||+r.number===i+1))
+ const range=String(final?x.finalRir:x?.rir??'').match(/^(\d+)(?:[–-](\d+))?$/)
  const known=a.lastRir!=null&&a.lastRir!==''&&Number.isFinite(parseInt(a.lastRir))
  const actual=known?parseInt(a.lastRir):null
  const gap=range&&known?actual-Math.max(+range[1],Math.min(actual,+(range[2]||range[1]))):null
- const effort=a.slow==='yes'||a.speed==='Slower'||actual===0||gap<=-2?'hard':gap>=2?'easy':'steady'
+ const earlyHard=final&&x.s>1&&(parseInt(a.firstRir)===0||a.sets?.slice(0,-1).some(r=>parseInt(r.rir)===0))
+ const hard=a.slow==='yes'||a.speed==='Slower'||earlyHard||actual===0&&!(final&&range?.[1]==='0')||gap<=-2
+ const effort=hard?'hard':gap>=2?'easy':'steady'
  const recovery=highSymptoms(a)||a.joints==='worse'?'pause':!a.joints?'pending':+a.discomfort>0?'monitor':'ok'
  return {performance:a.complete,technique:a.form,effort,recovery,gap}
 }
@@ -1693,6 +1702,9 @@ function setAccessoryLoad(x,kg){
  x.loadKg=kg??null
  x.note=(x.note.startsWith('Optional')?'Optional · ':'')+accessoryIndex.get(x.n).note+(kg?' · +'+kg+' kg':implementLoad(x)?' · Set weight':kg==null?'':' · Bodyweight')
 }
+function recordedAccessoryLoad(a){
+ return !a.easy&&!a.resumed&&a.actualLoad!=null&&a.actualLoad!==''&&Number.isFinite(+a.actualLoad)&&+a.actualLoad>=0
+}
 function accessoryProgress(s,x,w,i){
  const [min,max]=String(x.r).split('–').map(Number)
  if(!max)return
@@ -1704,7 +1716,7 @@ function accessoryProgress(s,x,w,i){
  const a=history.at(-1)?.[1]
  x.basis='Log reps per set, weight and RIR to progress.'
  if(!a){if(implementLoad(x))x.note+=' · Set weight';return}
- const prior=history.slice().reverse().find(([,z])=>!z.easy&&!z.resumed&&z.actualLoad!=null&&z.actualLoad!==''&&Number.isFinite(+z.actualLoad)&&+z.actualLoad>=0)
+ const prior=history.slice().reverse().find(([,z])=>recordedAccessoryLoad(z))
  x.previousKg=prior?+prior[1].actualLoad:null
  setAccessoryLoad(x,x.previousKg)
  if(s.evidenceVersion===2&&(measuredSetsIssue(a,true)||!trainingDayNumber(a)||a.shortRest))return

@@ -37,6 +37,13 @@ function rowIndex(c,j){
 function trackerSetTarget(c,j){
  return targetAt(c.x,rowIndex(c,j))
 }
+function trackerFinishRir(c,j){
+ return !c.splitDone&&!c.f.stop&&!c.f.pain&&rowIndex(c,j)===c.x.s-1&&isolationFinishRir(c.x)
+}
+function trackerLowRir(c,j,value){
+ const last=trackerFinishRir(c,j)
+ return specified(value)&&parseInt(value)<(last?parseInt(last):+c.x.rir)
+}
 function rowGoal(c,j){
  return c.x.repsBySet?trackerSetTarget(c,j):c.x.r
 }
@@ -64,7 +71,8 @@ function trackItems(s,w,i){
   const cap=b&&box?boxTrial(s,t,w,a,b.eligible).cap:null
   const unit=depth?(wall?(a.depth??s.c.block)>=0:x.model?.partial)?'Target cm':'Deficit cm':'kg'
   const previous=b?resultLabel(t,a):last?'W'+parseInt(prior[0])+' · '+(last.actual||dose(last.snapshot))+(depth&&last.modelValue!=null?' at '+last.modelValue+' cm':last.actualLoad?' at '+last.actualLoad+' kg':''):''
-  cards.push({x,id,b,unit,step,depth:!!depth,previous,target,val,next,cap,timed:String(x.r).endsWith('s'),rows:Array.from({length:x.s},(_,j)=>({reps:targetAt(x,j),value:implementLoad(x)&&!val?'':val,done:false})),f:{}})
+  // The next rep is optional. Grade against the minimum of the prescribed range.
+  cards.push({x,id,b,unit,step,depth:!!depth,previous,target,val,next,cap,timed:String(x.r).endsWith('s'),rows:Array.from({length:x.s},(_,j)=>({reps:x.repAim??targetAt(x,j),value:implementLoad(x)&&!val?'':val,done:false})),f:{}})
   if(s.evidenceVersion===2){
    const card=cards.at(-1)
    if(b){
@@ -110,7 +118,8 @@ function trackItems(s,w,i){
 function trackSignature(cards){
  // Append new fields only when present to preserve existing drafts.
  return JSON.stringify(cards.map(({id,x,b,val,cap,next,splitRows})=>[id,x.n,x.s,x.r,x.note,x.rir,x.modification,x.model?.key,x.testKey,x.handHeight,x.grip,x.boxSetup,b?.a,val,cap,next,
-  ...(x.adjustment?[x.adjustment.kind,x.minSets]:[]),...(x.repsBySet?[x.repsBySet]:[]),...(x.skillAttempts?[x.skillAttempts]:[]),...(splitRows?[splitRows]:[])]))
+  ...(x.adjustment?[x.adjustment.kind,x.minSets]:[]),...(x.repsBySet?[x.repsBySet]:[]),...(x.skillAttempts?[x.skillAttempts]:[]),
+  ...(splitRows?[splitRows]:[]),...(x.finalRir?[x.finalRir]:[])]))
 }
 function trackFeedback(c,date){
  const {x,f}=c,sets=c.rows.flatMap((r,i)=>r.done?[{...setData(c,r,i),number:rowIndex(c,i)+1}]:[]),rows=sets,first=rows[0]
@@ -455,11 +464,14 @@ function trackCard(c,i){
   if(single||rows[0].done&&x.model){
    feedback+=chips('first',single?'One set · first & last RIR':'First-set RIR',rir)
    const j=rows.findIndex(r=>r.done)
-   if(f.first&&+f.first<+x.rir)feedback+='<p class="twarn">'+lowReserveLabel(rows[j].reps,trackerSetTarget(c,j))+'. Ease back on the next set.</p>'
+   if(f.first&&trackerLowRir(c,j,f.first))feedback+='<p class="twarn">'+lowReserveLabel(rows[j].reps,trackerSetTarget(c,j))+'. Ease back on the next set.</p>'
   }
   if(completed&&detail){
    const atMinimum=x.minSets&&completed===x.minSets
-   if(!single&&(rows.at(-1).done||completed<rows.length&&f.early||atMinimum))feedback+=chips('last','Last-set RIR',rir)
+   if(!single&&(rows.at(-1).done||completed<rows.length&&f.early||atMinimum)){
+    const last=trackerFinishRir(c,rows.findLastIndex(r=>r.done))
+    feedback+=chips('last','Last-set RIR'+(last?' · Aim for '+esc(last):''),rir)
+   }
    else if(!single||rows.length>1)feedback+=trackBtn('toggle:early',f.early?'Continue sets':'Ended early?',!!f.early)
    if(atMinimum){
     const canFinish=canStopAtMinimum(c)
@@ -483,7 +495,8 @@ function trackCard(c,i){
   }
  if(typeof measureUI!=='undefined'&&(detail||b))feedback=measureUI.reviewCard(c)+feedback
  const change=x.adjustment||x.checkSetup?'<p class="effortNote"><b>'+esc(dose(x))+'</b> · '+esc(x.adjustment?.reason||x.checkSetup)+'</p>':''
- return '<section class="trackCard" data-card="'+i+'"><div class="tflex"><b>'+(b?'Retest · ':'')+esc(x.n)+'</b>'+labCardAction(c)+'<small>'+completed+'/'+rows.length+'</small></div><p>'+esc(f.deeper?wallGuide(state,c.next):x.note)+(x.rir!=null?' · '+esc(x.rir)+' RIR':'')+' · '+x.rest+' min rest</p>'+change+(x.boxSetup?'<p>'+esc(x.boxSetup)+'</p>':'')+(c.previous&&!prior.length?'<small>Last · '+esc(c.previous)+'</small>':'')+(!detail&&!b?'<small>'+(c.id?'Completion only':'Easy practice · Timer only')+'</small>':'')+status+(typeof workoutUI!=='undefined'?workoutUI.guidance(live,i):'')+'<div class="trow thead"><span>#</span><span>Goal</span><span>'+(c.timed?'Sec':'Reps')+'</span><span>'+(f.deeper?(c.next<0?'Deficit cm':'Target cm'):c.unit)+'</span><span>Done</span></div>'+fields+labStrip(globalThis.trackLab?.completedLabs(c),c)+feedback+'</section>'
+ const reserve=c.splitDone||f.stop||f.pain?x.rir+' RIR':prescribedRirText(x)
+ return '<section class="trackCard" data-card="'+i+'"><div class="tflex"><b>'+(b?'Retest · ':'')+esc(x.n)+'</b>'+labCardAction(c)+'<small>'+completed+'/'+rows.length+'</small></div><p>'+esc(f.deeper?wallGuide(state,c.next):x.note)+(x.rir!=null?' · '+esc(reserve):'')+' · '+x.rest+' min rest</p>'+change+(x.boxSetup?'<p>'+esc(x.boxSetup)+'</p>':'')+(c.previous&&!prior.length?'<small>Last · '+esc(c.previous)+'</small>':'')+(!detail&&!b?'<small>'+(c.id?'Completion only':'Easy practice · Timer only')+'</small>':'')+status+(typeof workoutUI!=='undefined'?workoutUI.guidance(live,i):'')+'<div class="trow thead"><span>#</span><span>Goal</span><span>'+(c.timed?'Sec':'Reps')+'</span><span>'+(f.deeper?(c.next<0?'Deficit cm':'Target cm'):c.unit)+'</span><span>Done</span></div>'+fields+labStrip(globalThis.trackLab?.completedLabs(c),c)+feedback+'</section>'
 }
 function screenToggle(on){
  const unavailable=on&&wakeUnavailable
@@ -750,7 +763,7 @@ function updatedWorkout(draft,old,s,cards,signature){
  for(const [i,card] of draft.cards.entries()){
   if(!card.id||card.b||!Array.isArray(signed[i])||signed[i][0]!==card.id)return
   const untouched=!Object.keys(card.f).length&&card.rows.length===card.x.s&&card.rows.every((r,j)=>
-   !r.done&&r.rir==null&&r.reps===trackerSetTarget(card,j)&&r.value===(implementLoad(card.x)&&!card.val?'':card.val)&&
+   !r.done&&r.rir==null&&r.reps===(card.x.repAim??trackerSetTarget(card,j))&&r.value===(implementLoad(card.x)&&!card.val?'':card.val)&&
    JSON.stringify(r.setup||{})===JSON.stringify(card.x.reference||{}))
   if(card.x.rehab){
    if(!untouched||draft.hold?.i===i||draft.pair?.includes(i))return

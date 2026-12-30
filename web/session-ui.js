@@ -236,8 +236,9 @@ const workoutUI=(()=>{
   const {rows,x,f}=c,row=rows[j]
   const selected=row.rir??(j===0?f.first:rows.length===j+1?f.last:'')
   const title=(row.done?'Logged':'Current')+' · '+esc(x.n)+' · Set '+(rowIndex(c,j)+1)
-  const low=specified(selected)&&parseInt(selected)<+x.rir
+  const low=trackerLowRir(c,j,selected),finish=trackerFinishRir(c,j)
   const tip=low?lowReserveLabel(row.reps,trackerSetTarget(c,j))+'. Rest fully and ease back if the next set feels too hard.':
+   finish?'Final set · '+esc(finish)+' RIR. Stop before your form changes.':
    'First set checks load. The last checks fatigue. Zero means no clean reps left.'
   return '<section class="rateGroup'+(row.done?' ratedSet':'')+'" data-card="'+i+'" data-row="'+j+'">'+
     '<small>'+title+'</small><div class="rateLabel"><b>How many reps were left?</b><small>Optional</small></div>'+
@@ -278,8 +279,10 @@ const workoutUI=(()=>{
   const badge=String(rowIndex(c,j)+1)+' of '+Math.max(c.splitDone?x.s:0,rows.length+(c.splitDone||0))
   const unit=measuredUnit(c.unit,row.setup)
   const value=unit==='kg'?'Added weight (kg)':unit==='Target cm'?'Head target (cm)':'Deficit (cm)'
-  const goal=c.timed?'Hold '+trackerSetTarget(c,j)+' s':'Aim for '+repText(trackerSetTarget(c,j))
-  const target=b?esc(b.adaptiveSkill?b.target:'One clean test'):x.skillAttempts?esc(dose(x)):esc(goal)+(x.rir&&x.rir!=='–'?' · '+esc(x.rir)+' in reserve':'')
+  const goal=c.timed?'Hold '+trackerSetTarget(c,j)+' s':x.repAim?repText(x.r)+' · Try '+x.repAim:'Aim for '+repText(trackerSetTarget(c,j))
+  const finish=trackerFinishRir(c,j)
+  const reserve=finish?' · Final set · '+esc(finish)+' RIR':x.rir&&x.rir!=='–'?' · '+esc(x.rir)+' in reserve':''
+  const target=b?esc(b.adaptiveSkill?b.target:'One clean test'):x.skillAttempts?esc(dose(x)):esc(goal)+reserve
   const amount=implementLoad(x)?'Weight (kg)':value
   const last=live.lastSet,undo=live.cards[last?.i]?.rows[last?.j]?.done
   const pending=f.pain?'<p class="twarn">Stopped for pain. '+(f.location?'Review your report or save this session.':'Complete the report before saving.')+'</p>':relatedStop(live,c)?'<p class="twarn">Related work is paused. Save the session and review Recovery.</p>':''

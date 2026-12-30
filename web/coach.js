@@ -33,11 +33,12 @@ function nextAction(w){
  if(state.c.adaptive&&latest){
   if(!movements(state).length)text='Review week '+(next-1)+' · Check your rep ranges and recovery. No max tests.'
   else if(next===13)text='Week 12 · Check recovery. Reduce volume only when needed. No retest.'
+  if(!pending.length&&adaptiveOffers(state,w).length)text+=' Bulk · Open Bodyweight to review an optional two extra weekly sets.'
  }
  if(pending.length)text+=' '+pending.length+' morning check'+(pending.length===1?'':'s')+' outstanding.'
  const action=latest||future?'<button class="btn" data-review="'+next+'">'+(next===17?'Cycle review':'Review block')+'</button>':'<button class="btn" data-w="'+active+'">Active block</button>'
  return '<div class="testbar"><div>'+text+'</div>'+action+'</div>'+decisions+
- '<div class="smallactions"><button data-history="true">Test history</button><button data-weight="'+w+'">Bodyweight · '+bodyAt(state,w)+' kg</button>'+(active===1&&!hasWork()&&!future?'<button data-assess="1">Edit baseline</button>':'')+'</div>'
+ '<div class="smallactions"><button data-history="true">Test history</button><button data-weight="'+w+'">Bodyweight · '+bodyAt(state,w)+' kg'+(state.c.adaptive?' · '+nutritionLabels[adaptiveMode(state,w)]:'')+'</button>'+(active===1&&!hasWork()&&!future?'<button data-assess="1">Edit baseline</button>':'')+'</div>'
 }
 function mapView(){
  const active=activeStart(state)
@@ -123,7 +124,7 @@ function resultLabel(t,a){
  return (a.wallSlot?'Wall · '+a.wallDeficit+' cm · ':boxDay(t)||t.wallSlot?'Box · ':'')+(a.kg?'+'+a.kg+' kg × ':'')+a.max+(t.seconds?'s':a.max===1?' rep':' reps')+(a.depth!=null?' · '+signedWall(a.depth)+(a.full?' · Full ROM':''):'')+(a.vest!=null?' · '+a.vest+' kg vest':'')
 }
 function guide(){
- if(state.c.adaptive)return show('Adaptive training','<div class="reading"><h3>Specific goals</h3><p>Practice first with full rest. Compare clean reps at a fixed standard. Retest specific goals in weeks 4, 8 and 16 when recovered.</p><h3>General development</h3><p>Keep two or three reps in reserve. Reach the top of the range twice before adding resistance or reducing support.</p><h3>Muscle priorities</h3><p>Pair arm exercises after the main lifts. Compare photos and measurements under similar conditions at weeks 1, 8 and 16. Keep productive sets stable.</p><h3>Recovery</h3><p>Record the next morning’s response. Week 12 can be a lighter week if performance is declining. Taper in week 15. Stop for pain or loss of control.</p></div>')
+ if(state.c.adaptive)return show('Adaptive training','<div class="reading"><h3>Specific goals</h3><p>Practice first with full rest. Compare clean reps at a fixed standard. Retest specific goals in weeks 4, 8 and 16 when recovered.</p><h3>General development</h3><p>Keep two or three reps in reserve. Reach the top of the range twice before adding resistance or reducing support.</p><h3>Muscle priorities</h3><p>Pair arm exercises after the main lifts. Compare photos and measurements under similar conditions at weeks 1, 8 and 16. Follow the weekly doses in your plan.</p><h3>Weekly bodyweight</h3><p>Open Plan → Bodyweight to choose Maintain, Bulk or Cut. Bodyweight changes affect total load and station checks. Added weight follows your training results.</p><p>From week 9 in Bulk, you can accept two extra weekly isolation sets for one stalled priority at a time, up to four extra sets per cycle. Cut can reduce sets after repeated losses in reps.</p><h3>Recovery</h3><p>Record the next morning’s response. Week 12 can be a lighter week if performance is declining. Taper in week 15. Stop for pain or loss of control.</p></div>')
  show('Training guide',`<div class="reading"><h3>Start with the exact skill</h3>
  <p>Choose one push and one pull at most. Only main movements need testing. Planks, rows, shrugs and other supporting work use easy ranges. Use a familiar variation that gives repeatable clean reps. If you only have one rep, make it easier before testing. Match range, grip, support and equipment. A slow or shortened rep ends the test.</p>
  <h3>Train with a buffer</h3><p>Warm up, then practice two easy sets. Leave the listed number of clean reps in reserve (RIR). Lower under control, then try to move up quickly. For holds, end before your position changes. A faster rep at identical depth is progress. Record that in your log.</p>
@@ -153,7 +154,55 @@ function guide(){
 ['https://www.alessandromainente.it/trazioni-alla-sbarra/','Mainente’s pull-up guide · Italian']
 ].map(([u,n])=>'<a href="'+u+'" target="_blank" rel="noopener noreferrer">'+n+'</a>').join('')+'</div>')
 }
+const nutritionLabels={maintain:'Maintain',bulk:'Bulk',cut:'Cut'}
+function adaptiveWeigh(w){
+ const original=state,mode=adaptiveMode(state,w)
+ const busy=()=>!!read(liveKey,null)
+ const locked='Finish or cancel the open workout before updating your weight or phase.'
+ show('Weekly bodyweight','<form id="mass"><div class="eyebrow">Week '+w+' · '+localDate()+'</div>'+
+  '<label>Average bodyweight (kg)<input name="bw" type="number" step=".1" min="30" max="250" required value="'+bodyAt(state,w)+'"></label>'+
+  '<p class="detail">Bodyweight can affect the starting load. Once a lift has a working weight, a weigh-in alone keeps it steady. Total load and station checks use bodyweight plus added weight.</p>'+
+  '<label>Nutrition phase<select name="mode">'+Object.entries(nutritionLabels).map(([k,label])=>opt(k,label,mode)).join('')+'</select></label>'+
+  '<p class="detail">Applies from week '+w+' until you change it. Strength targets follow your training results.</p>'+
+  '<div id="phaseAdvice" aria-live="polite"></div>'+
+  (busy()?'<p class="caution" role="status">'+locked+'</p>':'')+
+  '<button class="primary wide" '+(busy()?'disabled':'')+'>Save weight and phase</button></form>')
+ const form=$('#mass'),fields=form.elements
+ function explain(){
+  const phase=fields.mode.value,bonus=adaptiveBonus(state,w)
+  let html=phase==='cut'?'<p>After two consecutive drops in reps across three comparable sessions, your plan keeps the weight and removes one set from that exercise, down to two sets.</p>':
+   phase==='maintain'?'<p>Follow your planned sets and reps. Increase difficulty as you earn it.</p>':''
+  if(bonus){
+   const selected=Object.entries(adaptiveAreas).filter(([slot])=>adaptiveBonus(state,w,slot)).map(([slot,name])=>name+' +'+adaptiveBonus(state,w,slot))
+   html+='<p><b>Accepted weekly sets · '+selected.join(' · ')+'</b><br>'+(phase==='bulk'?'Active during Bulk.':'Paused until you return to Bulk.')+'</p>'
+  }
+  if(phase==='bulk'){
+   const offers=adaptiveOffers(state,w,phase)
+   if(offers.length)html+='<section class="brief"><b>Optional · 2 extra sets per week</b><p>If you’re recovering well, choose one stalled priority muscle. Your current sets stay in place unless you opt in.</p>'+
+    '<label>Weekly isolation work<select name="slot">'+opt('','Keep current sets','')+
+    offers.map(({slot,label})=>opt(slot,label+' · +2 sets per week','')).join('')+'</select></label></section>'
+   else if(bonus>=4)html+='<p>You’ve reached this cycle’s limit of four extra weekly sets.</p>'
+   else html+='<p>From week 9, a stalled priority muscle can qualify for two extra isolation sets per week. You choose whether to add them.</p>'
+  }
+  $('#phaseAdvice').innerHTML=html
+ }
+ fields.mode.onchange=explain
+ explain()
+ form.onsubmit=e=>{
+  e.preventDefault()
+  if(busy())return saveProblem(locked)
+  if(state!==original)return saveProblem('Your plan changed. Reopen Weekly bodyweight.')
+  const next=structuredClone(state),slot=fields.slot?.value||''
+  if(!adaptiveSaveMode(next,w,fields.mode.value,slot))return saveProblem('This option is no longer available. Reopen Weekly bodyweight to check your choices.')
+  ;(next.weighIns??={})[w]=+fields.bw.value
+  ;(next.weighDates??={})[w]=localDate()
+  if(!persist(next))return
+  $('#dialog').close();render()
+  toast(slot?'Saved · 2 extra weekly sets accepted':'Weight and phase saved')
+ }
+}
 function weigh(w){
+ if(state.c.adaptive)return adaptiveWeigh(w)
  show('Weekly bodyweight','<form id="mass"><p>Effective '+localDate()+' · Week '+w+'. This weekly average updates unlogged weighted targets from this week until the next weigh-in. Completed doses and original tests stay fixed. Measurements in Progress are for history only.</p><label>Bodyweight in kg<input name="bw" type="number" step=".1" min="30" max="250" required value="'+bodyAt(state,w)+'"></label><button class="primary wide">Save weight</button></form>')
  $('#mass').onsubmit=e=>{
   e.preventDefault()
@@ -443,6 +492,11 @@ function prepareBlockReview(current,start,items,modes,result,weakChoices){
  }
  })
  next={c:renewed,...carryLearningPreferences(s),...carryRecovery(s),singles:s.singles,boxSetup:s.boxSetup,...carryModels(s),accessories:carryAccessories(s),week:1,checks:{},logs:{},tests:{1:base},reviews:{1:reviews}}
+ if(renewed.adaptive){
+  next.adaptiveCarry=adaptiveCycleCarry(s)
+  next.adaptiveNutrition={modes:{1:adaptiveMode(s,end)},bonuses:{}}
+  if(s.evidenceVersion)next.evidenceVersion=s.evidenceVersion
+ }
  if(effortGoals(renewed))next.effortAdjustments=s.effortAdjustments!==false
  if(s.recoveredWorkouts?.length)next.recoveredWorkouts=[...s.recoveredWorkouts]
  s.athleteMemory=structuredClone(next.athleteMemory)

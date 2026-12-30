@@ -61,7 +61,8 @@ const studio=(()=>{
   const chosen=c.focus=adaptiveFocus(c).filter(k=>available.includes(k))
   const lateral=push&&chosen.some(k=>k==='sideDelts'||k==='shoulders')
   const limited=['hand','planche','ninety'].includes(c.push)||['one','lever'].includes(c.pull)
-  if(!lateral||limited||c.raiseSets!==6)c.raiseSets=4
+  const specialized=adaptiveSpecialization(c)
+  if(!lateral||limited||specialized||c.raiseSets!==6)c.raiseSets=4
   const choices=[['arms','shoulders'],pairings[c.push],pairings[c.pull]].filter((pair,i,all)=>
    pair&&pair.every(k=>available.includes(k))&&all.findIndex(v=>String(v)===String(pair))===i)
   const summary=focusNames(c)
@@ -75,7 +76,7 @@ const studio=(()=>{
    }).join('')+'</div>'+
    (choices.length?'<div class="focusPairs"><small>Suggested pairs</small>'+choices.map((pair,i)=>'<button type="button" data-pair="'+i+'">'+pair.map(k=>focuses[k]).join(' + ')+'</button>').join('')+'</div>':'')+
    '<p class="focusResult" role="status">'+(summary?'Focus · '+summary:'No extra emphasis')+'</p>'+
-   (lateral?(limited?'<p class="detail">Four weekly sets of lateral raises leave room for skill practice.</p>':
+   (specialized?adaptiveRaiseSetting(c):lateral?(limited?'<p class="detail">Four weekly sets of lateral raises leave room for skill practice.</p>':
     '<label class="field"><input type="checkbox" name="sixRaises" '+(c.raiseSets===6?'checked':'')+'>Build from 4 to 6 weekly sets of lateral raises after week 4</label><p class="detail">Choose six only if you already recover well at that volume.</p>'):'')+
    '</fieldset>'
   host.onclick=e=>{
@@ -165,7 +166,10 @@ const studio=(()=>{
     const goal=c[side],k=side==='push'?'p':'q'
     return goals[side][goal].length===1?'':'<label>'+side[0].toUpperCase()+side.slice(1)+' level<select name="'+k+'">'+goals[side][goal].slice(1).map((v,i)=>opt(i+1,v,c[k])).join('')+'</select></label>'
    }).join('')
-   for(const k of ['p','q'])if(fields[k])fields[k].onchange=()=>c[k]=+fields[k].value
+   for(const k of ['p','q'])if(fields[k])fields[k].onchange=()=>{
+    c[k]=+fields[k].value
+    if(c.adaptive)focus()
+   }
    const single=c.push==='none'||c.pull==='none'
    fields.days.querySelector('[value="4"]').disabled=single
    if(single&&+fields.days.value===4)fields.days.value='3'

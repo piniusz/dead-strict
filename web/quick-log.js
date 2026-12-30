@@ -84,7 +84,9 @@ const quickLog=(()=>{
   const c=d.cards[i],{x,f,rows}=c,j=open(c),r=rows[j],done=rows.filter(z=>z.done).length
   const stop=stopped(d,c),closed=stop||!r,offset=c.splitDone||0
   const goalValue=c.timed?x.r:repText(rowGoal(c,j))
-  const target=c.b?esc(c.b.adaptiveSkill?c.b.target:'One clean test'):x.skillAttempts?esc(dose(x)):esc(goalValue)+(x.rir!=null&&x.rir!=='–'?' · '+esc(x.rir)+' RIR':'')+' · '+esc(x.rest)+' min rest'
+  const finish=trackerFinishRir(c,j)
+  const reserve=finish?' · Final set · '+esc(finish)+' RIR':x.rir!=null&&x.rir!=='–'?' · '+esc(x.rir)+' RIR':''
+  const target=c.b?esc(c.b.adaptiveSkill?c.b.target:'One clean test'):x.skillAttempts?esc(dose(x)):esc(goalValue)+reserve+' · '+esc(x.rest)+' min rest'
   const note=esc(f.deeper?wallGuide(state,c.next):x.note||'')
   const headline='<button type="button" class="quickTitle" data-do="jumpSet:'+i+':'+(j<0?rows.length-1:j)+'" aria-label="'+
    esc(x.n)+' · Open exercise details">'+(letter?'<span class="sideLetter">'+letter+'</span>':'')+'<strong>'+esc(x.n)+
@@ -110,7 +112,7 @@ const quickLog=(()=>{
   }
   const last=latest(c)
   const lastIndex=rows.findLastIndex(z=>z.done),recent=rows[lastIndex]
-  const low=specified(recent?.rir)&&parseInt(recent.rir)<+x.rir
+  const low=trackerLowRir(c,lastIndex,recent?.rir)
   const lab=labCardAction(c,true),advice=closed?'':workoutUI.guidance(d,i)
   return '<section class="quickCard'+(closed?' finished':'')+'" data-card="'+i+'"><div class="quickHead">'+headline+lab+'</div>'+body+
    (advice||(low&&!closed?'<p class="twarn">'+lowReserveLabel(recent.reps,trackerSetTarget(c,lastIndex))+'. Rest fully and ease back if needed.</p>':''))+

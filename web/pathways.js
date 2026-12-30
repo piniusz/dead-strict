@@ -224,6 +224,8 @@ function singleDialog(){
  }
 }
 function adaptiveRaiseSetting(c){
+ if(adaptiveSpecialization(c))return '<p class="detail"><b>Week 1</b> · Start with 4 sets each for biceps, triceps and side delts, plus 2 for rear delts.</p>'+
+  '<p class="detail"><b>By week 5</b> · Build to 7 weekly sets each for biceps and triceps, 10 for side delts and 5 for rear delts. On loading weeks, leave 0–1 clean reps in reserve on the final isolation set.</p>'
  if(!adaptiveFocus(c).some(k=>['shoulders','sideDelts'].includes(k))||!['wall','dip','general'].includes(c.push)||['lever','one'].includes(c.pull))return ''
  return '<label>Side raises per loading week<select name="raiseSets">'+
   opt(4,'Four sets',c.raiseSets||4)+opt(6,'Up to six after week 4',c.raiseSets)+'</select></label>'+

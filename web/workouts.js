@@ -1,5 +1,12 @@
 // Display, print and Liftoscript share this session view. Original exercise
 // indices stay stable, including in deload weeks that already contain logs.
+function isolationFinishRir(x){
+ return x.adaptive&&x.adaptiveRole==='isolation'&&!x.light&&!x.modified&&!x.modification&&!x.returning&&x.finalRir
+}
+function prescribedRirText(x){
+ const last=isolationFinishRir(x)
+ return last?(x.s>1?x.rir+' RIR earlier · ':'')+'Final set '+last+' RIR':x.rir+' RIR'
+}
 function skillCheckIssue(n,z={},test=true){
  const kind=movementKind(n)
  if(kind==='unilateral'){
@@ -128,7 +135,7 @@ function liftLine(x,tag,rest){
  const pause=(rest||Math.round(x.rest*60))+'s'
  const timer=time?r.split('-')[0]+'s'+(x.test?'+':'')+'|'+pause:pause
  const reps=x.test?(time?'1':x.weighted?'5-8':'1+'):time?'1':r
- const detail=[n,x.note,isWeightedPull(x)&&x.grip&&!x.note.includes(x.grip)?x.grip:'',x.missingWeek?'Earlier work unlogged. Check Dead Strict before training.':'',x.test?(x.testCue||'One clean test.')+' Stop before a grind or form loss. Enter result in Dead Strict.':x.skillAttempts?dose(x):x.rir!=='–'?x.rir+' RIR':'',time?(x.test?'Stop the count-up at your clean limit.':'Hold '+r+' seconds.'):''].filter(Boolean).join(' · ')
+ const detail=[n,x.note,isWeightedPull(x)&&x.grip&&!x.note.includes(x.grip)?x.grip:'',x.missingWeek?'Earlier work unlogged. Check Dead Strict before training.':'',x.test?(x.testCue||'One clean test.')+' Stop before a grind or form loss. Enter result in Dead Strict.':x.skillAttempts?dose(x):x.rir!=='–'?prescribedRirText(x):'',time?(x.test?'Stop the count-up at your clean limit.':'Hold '+r+' seconds.'):''].filter(Boolean).join(' · ')
  const adjustment=x.adjustment?' · '+dose(x)+' · '+x.adjustment.reason:x.checkSetup?' · '+x.checkSetup:''
  // Liftosaur has no conditional last set. Export the earned minimum and
  // keep the optional set and stop rule in the exercise instructions.

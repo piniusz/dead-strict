@@ -215,7 +215,10 @@ function dayHTML(d,i,w,print=false){
   const id=[w,i,j].join('-'),done=!!state.checks[id],entry=state.logs?.[id]
   const reps=x.s&&!String(x.r).includes('/')?dose(x):x.r,rest=x.rest?x.rest+' min':'–'
   const setup=x.n==='Box HSPU'&&x.boxSetup?'<span class="detail">'+esc(x.boxSetup)+'</span>':''
-  if(print)return '<div class="row"><div><b class="exname">'+esc(x.n)+'</b><span class="detail">'+esc(x.note)+'</span>'+setup+sessionBasis(x,true)+'</div><div class="dose">'+esc(reps)+'</div><div>'+x.rir+'</div><div>'+rest+'</div></div>'
+  // Keep the longer final-set instruction beside the prescription, clear
+  // of the narrow Rest column on phones and in the printed table.
+  const effort=x.adaptive&&x.s&&isolationFinishRir(x)?'<span class="detail">'+esc(prescribedRirText(x))+'</span>':''
+  if(print)return '<div class="row"><div><b class="exname">'+esc(x.n)+'</b><span class="detail">'+esc(x.note)+'</span>'+setup+effort+sessionBasis(x,true)+'</div><div class="dose">'+esc(reps)+'</div><div>'+esc(effort?x.rir+'→'+x.finalRir:x.rir)+'</div><div>'+rest+'</div></div>'
   const locked=j>=d.list.length||previewing(state,w)||x.untested||state.readiness?.[w+'-'+i]==='rest'
   const canLog=!locked&&!!(x.id||x.auxId||entry)
   const explainable=state.tests&&x.id&&x.steps&&x.s
@@ -233,9 +236,9 @@ function dayHTML(d,i,w,print=false){
   return '<div class="row liftRow'+(done?' done':'')+'">'+circle+
    '<div class="liftBody"><b class="exname">'+esc(x.n)+'</b>'+
    '<div class="prescription"><span class="dose">'+esc(reps)+'</span>'+target.labels.map(v=>'<span class="loadTarget">'+esc(v)+'</span>').join('')+'</div>'+
-   (detail?'<span class="detail">'+esc(detail)+'</span>':'')+setup+(x.adjustment||x.checkSetup?'<span class="effortNote">'+esc(x.adjustment?.reason||x.checkSetup)+'</span>':explainable?'':sessionBasis(x,false))+
+   effort+(detail?'<span class="detail">'+esc(detail)+'</span>':'')+setup+(x.adjustment||x.checkSetup?'<span class="effortNote">'+esc(x.adjustment?.reason||x.checkSetup)+'</span>':explainable?'':sessionBasis(x,false))+
    (actions?'<div class="liftActions">'+actions+'</div>':'')+'</div>'+
-   '<div class="setInfo"><span><small>RIR</small>'+esc(x.rir)+'</span><span><small>Rest</small>'+esc(rest)+'</span></div></div>'
+   '<div class="setInfo">'+(effort?'':'<span><small>RIR</small>'+esc(x.rir)+'</span>')+'<span><small>Rest</small>'+esc(rest)+'</span></div></div>'
  }).join('')
  return '<details class="day" '+(openDays.includes(i)||print?'open':'')+'><summary><div class="date">'+d.day.toUpperCase()+'</div><div><h3>'+d.title+'</h3><div class="meta">'+(d.count??d.list.length)+' '+((d.count??d.list.length)===1?'exercise':'exercises')+'<b></b>'+ic('clock',14)+' ~'+sessionDuration(d)+' min</div></div>'+ic('down')+'</summary>'+(!print&&state.tests&&!previewing(state,w)?trackButton(d,w,i)+readinessBar(w,i,d):'')+(d.budget?'<p role="status" class="budgetNote '+(d.budget.over?'caution':'effortNote')+'">'+esc(budgetNote(d))+'</p>':'')+(d.benchmarks||[]).map(b=>benchmarkCard(b,w,print)).join('')+(print&&rows?'<div class="row heading"><div>Exercise</div><div>Sets × reps</div><div>RIR</div><div>Rest</div></div>':'')+rows+sessionCue(d,print)+'</details>'
 }
@@ -347,6 +350,7 @@ function feedback(id){
  const resume=!pulling&&(x.paused||old.resumed)
  const base=old.snapshot?.originalTarget||x.originalTarget
  show(x.n,'<form id="feedback"><p>Week '+w+' · '+day.day+' · '+(resume?'Return with one easy assisted set only if cleared.':dose(x)+' · '+esc(x.note))+'</p>'+
+ (x.adaptive&&x.s&&!resume&&isolationFinishRir(x)?'<p class="detail">'+esc(prescribedRirText(x))+'</p>':'')+
  (resume?'<label class="field"><input type="checkbox" required checked id="ready">Comfortable and cleared to resume</label>':'')+
  (base?'<p>Optional step-up · Review uses '+esc(dose(base))+(base.kg?' at +'+esc(base.kg)+' kg':'')+'. Log the reps you completed.</p>':'')+
  (x.adjustment||x.checkSetup?'<p class="effortNote">'+esc(x.adjustment?.reason||x.checkSetup)+'</p>':'')+
