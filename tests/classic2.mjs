@@ -1,6 +1,7 @@
 // All training histories in this test are fictional. Use Node 24.
 import assert from 'node:assert/strict'
 import {api,fixture,levels,logday,logweek,review,dates} from './helpers/training.mjs'
+import './classic2-isolation.mjs'
 const cfg={classic2:true,focus:['arms','shoulders'],days:3,vestStep:1,increment:1,kg:90}
 const profile={...cfg,push:'wall',p:2,pull:'general',q:1,block:12,shallow:12,deep:22}
 const baseline=t=>t.name==='Wall HSPU partials'?2:api.boxDay(t)==='volume'?8:5
@@ -9,6 +10,10 @@ const rows=(s,w)=>api.plan(s,w).flatMap(d=>d.list)
 const mains=(s,w)=>rows(s,w).filter(x=>x.key)
 const reps=x=>Array.from({length:x.s},(_,j)=>api.targetAt(x,j))
 const shape=x=>[reps(x),x.model?.next,x.rir]
+const confirmWall=c=>{
+ if(c.x.n==='Wall HSPU partials'&&c.x.s===4&&c.x.r===1&&!c.x.repsBySet&&c.x.model.next>-12)
+  c.f.first=c.f.last='2'
+}
 const options=side=>levels.filter(z=>z.side===side).concat({id:'general',level:1},{id:'none',level:1})
 let count=0
 for(const days of [2,3,4])for(const a of options('push'))for(const b of options('pull')){
@@ -39,13 +44,14 @@ console.log('PASS',count,'paired goals, levels and schedules, Classic test ident
 // Exercise the exact 2 / 8 / 5 baseline through real weekly logs and all
 // four review transitions, including a conditional week 12 and a reload.
 const cycles=[]
-let s=fixture(profile,baseline),beforeTrial,earnedBox,weekEleven
+let s=fixture(profile,baseline),beforeTrial,earnedBox,weekNine,weekEleven,thirdCycle,loadedShallow
 // End all three cycles before the fixture's fixed morning-check date.
 for(const a of Object.values(s.tests[1]))a.date='2025-12-22'
 for(let cycle=0;cycle<3;cycle++){
  const results=[]
  for(let w=1;w<=16;w++){
   const all=rows(s,w),specific=all.filter(x=>x.key),[wall,volume,deep]=specific
+  if(cycle===2&&w===3)thirdCycle=clone(s)
   assert.deepEqual(mains(clone(s),w).map(shape),specific.map(shape))
   assert.equal(specific.filter(x=>x.calibration?.trial).length<=1,true)
   assert.equal(specific.every(x=>!!x.light===[4,8,15,16].includes(w)),true)
@@ -59,19 +65,20 @@ for(let cycle=0;cycle<3;cycle++){
   if(!cycle&&w===5){
    assert.deepEqual(reps(wall),[2,1,1,1])
    const sets=slot=>all.filter(x=>x.slot===slot).reduce((n,x)=>n+x.s,0)
-   assert.deepEqual(['biceps','triceps','delts','rearDelts'].map(sets),[7,7,10,5])
+   assert.deepEqual(['biceps','triceps','delts','rearDelts'].map(sets),[7,4,4,2])
   }
   assert(!specific.some(x=>w>=13&&x.progression?.newTrial))
-  const primer=all.find(x=>x.primer)
+  const preview=all.find(x=>x.primer)
   if([4,8,16].includes(w)){
    assert.deepEqual(api.sessionWeek(s,w).map(d=>d.benchmarks.map(b=>b.t.key)),specific.map(x=>[x.key]))
   }
   if(!cycle&&!wall.light){
-   assert.equal(primer.model.next,w<=11?-14:-13)
-   assert.deepEqual(reps(primer),[1,1])
-   assert.equal(primer.calibration,undefined)
+   if(w>1&&w!==5&&w!==9)assert(!preview,'A saved Friday needs a later clean Monday')
    assert(!volume.loadKg&&volume.r<=10)
-   if(w===9)assert.deepEqual([wall.progression.state,wall.valuesBySet,reps(wall)],['Establish',[11,11,12,12],[1,1,2,2]])
+   if(w===9){
+    weekNine=clone(s)
+    assert.deepEqual([wall.progression.state,wall.valuesBySet,reps(wall)],['Establish',[11,11,12,12],[1,1,2,2]])
+   }
    if(w===10){
     assert.deepEqual(wall.valuesBySet,[11,11,11,12])
    }
@@ -79,7 +86,7 @@ for(let cycle=0;cycle<3;cycle++){
    if(w===11||w===12)assert.deepEqual(reps(wall),[1,1,1,1])
    if(w===13)assert.deepEqual(reps(wall),[2,1,1,1])
    if(w===14)assert.deepEqual(reps(wall),[2,2,1,1])
-  }else if(wall.light)assert(!primer)
+  }else if(wall.light)assert(!preview)
   if(!cycle&&wall.calibration?.trial){
    beforeTrial={s:clone(s),w}
    assert.equal(wall.model.next,-11)
@@ -95,8 +102,27 @@ for(let cycle=0;cycle<3;cycle++){
   }
   if(!wall.light)results.push([w,...specific.map(x=>x.model.next)])
   const prior=clone(s.logs)
-  if(!cycle&&[11,12].includes(w))assert.equal(wall.rir,2)
-  s=logweek(s,w,undefined,(cycle-2)*16)
+  if(!cycle&&[11,12].includes(w)){
+   assert.equal(wall.rir,1)
+   assert.match(wall.basis,/twice.*two reps in reserve/)
+  }
+  if(!cycle&&w>=11&&w<=14){
+   assert.deepEqual(shape(deep),[[3,3,3],3,2])
+   if(w===11)assert.equal(deep.r,Math.floor(deep.model.predicted-2))
+  }
+  if(volume.loadKg>0&&!loadedShallow){
+   assert.equal(cycle,2)
+   assert.deepEqual(shape(volume),[[8,8,8],1,2])
+   assert(volume.progression.newTrial&&!deep.progression?.newTrial&&!wall.progression?.newTrial)
+   loadedShallow=clone(s)
+  }
+  s=logweek(s,w,confirmWall,(cycle-2)*16)
+  const primer=rows(s,w).find(x=>x.primer)
+  if(!cycle&&!wall.light){
+   assert.equal(primer.model.next,w<11?-14:-13)
+   assert.deepEqual(reps(primer),[1,1])
+   assert.equal(primer.calibration,undefined)
+  }
   if(primer){
    const log=s.logs[primer.auxId]
    assert(log?.snapshot.primer&&log.aux)
@@ -117,7 +143,7 @@ for(let cycle=0;cycle<3;cycle++){
  }
  cycles.push(results.at(-1))
 }
-assert(beforeTrial&&earnedBox)
+assert(beforeTrial&&earnedBox&&loadedShallow)
 assert(cycles[1][1]>cycles[0][1]&&cycles[2][1]>cycles[1][1])
 console.log('PASS three cycles, closing wall difficulty, shallow and deep vest kg',cycles)
 
@@ -133,6 +159,9 @@ function history(s,spec,step,loss,n=8){
 }
 {
  const {s,w}=earnedBox,box=mains(s,w)[2]
+ const held=logweek(s,w,c=>{if(c.x.boxDepth===22)c.f.last='1'},-32)
+ assert.equal(api.verdict(held.logs[box.id],held,box.id),'Hold')
+ assert.equal(mains(held,w+1)[2].loadKg,box.loadKg,'A held microload is already an all-set prescription')
  const learned=history(s,box.model,4,2)
  const deep=s=>mains(s,w)[2]
  const fit=deep(learned)
@@ -229,13 +258,13 @@ console.log('PASS learned multi-step vest and depth changes, caps, failed trials
  assert.equal(mains(after(failed),9)[0].model.next,-12)
  const fast=after(train(c=>{c.f.first='3'}))
  const full=mains(fast,9)[0]
- assert.deepEqual([full.progression.state,full.progression.top,full.rir],['Consolidate',4,2])
+ assert.deepEqual([full.progression.state,full.progression.top,full.rir],['Consolidate',4,1])
  assert.deepEqual(reps(full),[1,1,1,1])
- const one=logweek(fast,9,undefined,-32)
+ const one=logweek(fast,9,confirmWall,-32)
  assert.deepEqual(reps(mains(one,10)[0]),[1,1,1,1])
  const hard=logweek(one,10,c=>{if(c.x.n===first.n)c.f.last='1'},-32)
  assert.deepEqual(reps(mains(hard,11)[0]),[1,1,1,1])
- const two=logweek(one,10,undefined,-32)
+ const two=logweek(one,10,confirmWall,-32)
  assert.deepEqual(reps(mains(two,11)[0]),[2,1,1,1])
  const easy=clone(fast)
  easy.readiness={'9-2':'light'}
@@ -313,4 +342,111 @@ console.log('PASS learned multi-step vest and depth changes, caps, failed trials
   assert(!primer(light,3),'An easy visit alone cannot restore the optional singles')
  }
  console.log('PASS a primer pain stop holds optional singles until a later recovered wall visit')
+}
+{
+ // A Hold on the first Establish keeps two top sets. A Hold on the
+ // third top set goes back only to the last recovered two-set split.
+ const wall=(state,w)=>mains(clone(state),w)[0]
+ const session=(state,w,edit)=>logweek(state,w,c=>{if(c.x.n==='Wall HSPU partials'&&!c.x.primer)edit(c)},-32)
+ const held=session(weekNine,9,c=>{c.rows[1].rir='0'})
+ assert.equal(api.verdict(held.logs['9-0-0'],held,'9-0-0'),'Hold')
+ const timed=session(weekNine,9,c=>{c.rows.at(-1).done=false;c.f.stop='Time'})
+ assert.equal(api.verdict(timed.logs['9-0-0'],timed,'9-0-0'),'Hold')
+ const interrupted=clone(weekEleven)
+ delete interrupted.logs['10-0-0'].morning
+ delete interrupted.logs['10-0-0'].joints
+ for(const [state,w] of [[held,10],[timed,10],[interrupted,11]]){
+  const next=wall(state,w)
+  assert.deepEqual(next.valuesBySet,[11,11,12,12])
+  assert.deepEqual([next.progression.state,next.progression.top,next.progression.newTrial],['Establish',2,false])
+ }
+ const unsafe=wall(session(weekNine,9,c=>{c.f.form=true}),10)
+ assert(unsafe.light&&!unsafe.progression)
+ const close=session(weekEleven,11,c=>{c.rows.forEach((r,j)=>r.rir=j===3?'1':'2')})
+ const a=close.logs['11-0-0']
+ assert.equal(api.verdict(a,close,'11-0-0'),'Progress')
+ assert.equal(a.snapshot.rir,1)
+ const one=logweek(close,12,confirmWall,-32)
+ const next=review(one,13,'gain',-32).next
+ assert.deepEqual(shape(wall(next,13)),[[1,1,1,1],-11,1])
+ assert.deepEqual(reps(wall(logweek(next,13,confirmWall,-32),14)),[2,1,1,1])
+ console.log('PASS held Establish, safety reduction, last single at 1 RIR and two stricter confirmations')
+}
+{
+ // More first-set reserve in weeks 9–10 makes a full four reps viable at
+ // +3 kg. A changing rate must not flip the effort target on that dose.
+ let state=clone(weekNine)
+ for(let w=9;w<=14;w++){
+  const deep=mains(state,w)[2]
+  if(w>=11)assert.deepEqual(shape(deep),[[4,4,4],3,2])
+  state=logweek(state,w,c=>{if(c.x.boxDepth===22)c.f.first='3'},-32)
+  if(w===12)state=review(state,13,'gain',-32).next
+ }
+ // At a fixed, unavailable or exhausted vest, reps can exceed five.
+ for(const limits of [{fixedVest:true},{vestLimit:0},{vestLimit:3}]){
+  const state=clone(weekEleven)
+  Object.assign(state.c,limits)
+  const t=mains(state,10)[2]
+  const kg=limits.vestLimit||0
+  state.tests[9][t.key].max=12
+  for(const w of [9,10]){
+   const a=state.logs[w+'-'+t.track],z=a.snapshot
+   Object.assign(z,{loadKg:kg,r:5,s:3})
+   z.model.next=kg
+   delete z.progression
+   a.modelValue=a.actualLoad=String(kg)
+   a.actual='5, 5, 5'
+   for(const r of a.sets)Object.assign(r,{reps:5,value:kg})
+   a.firstRir=a.sets[0].rir=4
+  }
+  const deep=mains(state,11)[2]
+  assert.deepEqual([deep.loadKg,reps(deep)],[kg,[6,5,5]])
+ }
+ console.log('PASS deep box capacity across weeks 11–14 and rep progression with limited vest loads')
+}
+{
+ // Cycle 3 has two recovered shallow 3 × 10 visits. Give them enough
+ // reserve to qualify at the same time as deep box on Friday.
+ const ready=clone(thirdCycle)
+ const [,shallow,deep]=mains(ready,3)
+ for(const w of [1,2]){
+  const a=ready.logs[w+'-'+shallow.track]
+  assert.deepEqual(reps(a.snapshot),[10,10,10])
+  a.firstRir=a.sets[0].rir=3
+ }
+ const both=mains(ready,3)
+ assert(both[2].progression.newTrial)
+ assert.equal(both[1].loadKg,0)
+ const saved=logday(ready,3,2)
+ assert.equal(mains(clone(saved),3)[1].loadKg,0)
+ delete ready.logs['2-'+deep.track].morning
+ const released=mains(ready,3)[1]
+ assert.deepEqual(shape(released),[[8,8,8],1,2])
+ ready.c.fixedVest=true
+ assert.equal(mains(ready,3)[1].loadKg,0)
+ console.log('PASS the shallow trial yields to deep box including an out-of-order saved visit')
+}
+{
+ const primer=(s,w)=>rows(s,w).find(x=>x.primer)
+ const state=logweek(fixture(profile,baseline),1)
+ const id=primer(state,1).auxId
+ state.logs[id].morning.date='2026-08-15'
+ assert(primer(state,2),'A clean next-day check keeps the normal preview')
+ for(const patch of [{joints:''},{discomfort:2,location:'Elbow'},{form:'no'}]){
+  const reported=clone(state)
+  Object.assign(reported.logs[id],patch)
+  assert(!reported.logs[id].stopReason)
+  assert.equal(primer(reported,1).auxId,id)
+  assert(!primer(reported,2))
+  if('joints' in patch)assert(!primer(api.morningResult(reported,dates(1,2)),2))
+  const pending=logday(reported,2,0,null,{check:false})
+  assert(!primer(pending,2))
+  let clean=clone(api.morningResult(pending,dates(2,0)))
+  if('joints' in patch){
+   assert(!primer(clean,2))
+   clean=api.morningResult(clean,dates(1,2))
+  }
+  assert.deepEqual(reps(primer(clean,2)),[1,1])
+ }
+ console.log('PASS primer discomfort, form and unresolved recovery hold the next Friday visit')
 }

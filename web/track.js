@@ -476,6 +476,15 @@ function calibrationOffer(s,d,c){
   z.reps===(x.repAim??trackerSetTarget(c,j))&&compatibleSetup(x.n,r.setup,z.setup)?
   [{number:j+1,reps:z.reps,value:z.value}]:[])
  if(!specified(first.rir))return !short&&(split||pending.length&&(m.trial||d.w===1))?{prompt:true}:undefined
+ // A hard weighted Explore already drops to the proven load. Offer one
+ // fewer rep on untouched four-rep back-offs, without stripping more weight.
+ if(split&&x.progression?.top===1&&x.adaptiveRole==='primary'&&(kind==='pull'||kind==='dip')&&
+    calibratedRir(c,0,first.rir)<reserve){
+  const targets=rows.flatMap((z,j)=>j>0&&j<x.s&&!z.loadEdited&&!z.repEdited&&z.reps===4&&
+   trackerSetTarget(c,j)===4&&z.value===trackerValue(c,j)&&compatibleSetup(x.n,prescribedSetup(x,j),z.setup)?
+   [{number:j+1,reps:3,value:z.value}]:[])
+  if(targets.length)return {kind,first:{reps:r.reps,rir:r.rir,value:r.value,unit:c.unit},delta:-1,field:'reps',targets,confidence}
+ }
  if(!pending.length)return
  // A missed rep already signals the shortfall. Avoid charging it again
  // through the expected reserve, which can triple the correction.

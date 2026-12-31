@@ -100,10 +100,17 @@ function milestone(s,t,w){
  if(!a||a.skip)return 'Reintroduce only with a fresh comfortable test.'
  if(e.pause)return 'Pause this movement. Resolve symptoms before testing again.'
  if(s.c.classic2){
-  if(t.name==='Wall HSPU partials')return 'Use the same target for retests. At a new height, confirm all the singles twice with reserve before attempting doubles. Always keep a safe exit.'
-  if(boxDay(t)==='volume')return 'Build clean reps at the shallow deficit, up to 10 per set. Keep the same hand and foot positions.'
-  if(boxDay(t))return 'Keep the same hand and foot positions at each deficit. Check reps in reserve on the first set when the vest load changes.'
+  if(t.name==='Wall HSPU partials')return 'Keep the retest height fixed. One rep in reserve is enough for a clean single. Before doubles, confirm four singles twice with at least two in reserve. Always keep a safe exit.'
+  if(boxDay(t)==='volume')return 'Build to 3 × 10 twice. A vest increase needs three reps in reserve and a week without another new pressing trial.'
+  if(boxDay(t))return 'Keep the same hand and foot positions. Aim for two reps in reserve at a new load. At the vest limit, build to eight paused reps.'
   if(t.weighted)return 'Log each set at the actual load. The next target uses your performance and recovery, rounded to the equipment step.'
+  const skill=adaptiveSkillType(t.name)
+  if(['planche','lever'].includes(skill)){
+   if(t.setup==='Easy lean'||a.setupValues?.legs==='Full')return 'Keep the tested position. Stop at the first loss of line.'
+   return 'Earn two clean '+adaptiveSkillSeconds(s,a)+' s tests and two recovered 3 × 8 s visits. '+
+    (a.setupValues?.legs==='Lean'?'Begin a 0.5 cm lean increase with one 5 s hold.':'Build one hold at the next shape from 3 to 5 s before adding a second.')
+  }
+  if(['unilateral','transition'].includes(skill)&&/^Assisted /.test(t.name))return 'Test three clean singles and complete four singles on two recovered days before trying lighter support.'
   return adaptiveMilestone(t)
  }
  if(s.c.adaptive)return adaptiveMilestone(t)

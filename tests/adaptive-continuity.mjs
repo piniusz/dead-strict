@@ -32,7 +32,7 @@ const targets=s=>{
 // After 21 days unopened, the formula can lower a working load. Improved
 // tests must not raise a volume slot just because its carry has expired.
 for(const classic2 of [false,true]){
- let s=fixture({...config,adaptive:!classic2,classic2,push:'dip',p:3,increment:1,focus:[]})
+ let s=fixture({...config,adaptive:!classic2,classic2,push:'dip',p:3,increment:1})
  for(let w=1;w<=16;w++){
   s=logweek(s,w)
   if(w%4===0&&w<16)s=review(s,w+1,'gain').next
@@ -45,27 +45,50 @@ for(const classic2 of [false,true]){
   plan.weighIns={1:bw}
   return plan
  }
- const weighted=state=>list(state,1).filter(x=>x.key&&['primary','volume'].includes(x.adaptiveRole))
- const loads=state=>{
+ const weighted=(state,w=1)=>list(state,w).filter(x=>x.key&&['primary','volume'].includes(x.adaptiveRole))
+ const isolation=state=>list(state,1).filter(x=>x.adaptiveRole==='isolation')
+ const loads=(state,sets=3)=>{
   const work=weighted(state)
   assert.equal(work.length,4)
-  for(const x of work)assert.deepEqual([x.s,x.r],[3,x.adaptiveRole==='primary'?3:6])
+  for(const x of work){
+   assert.deepEqual([x.s,x.r],[sets,x.adaptiveRole==='primary'?3:6])
+   if(sets===2)assert.equal(x.rir,3)
+  }
   return ['primary','volume'].flatMap(role=>['Weighted chin-up','Weighted dip'].map(n=>
    work.find(x=>x.adaptiveRole===role&&x.n===n).loadKg))
  }
  const earned=classic2?[33,28,22,14]:[32,27,21,17]
  assert.deepEqual(loads(next),earned)
- for(const days of [19,20])assert.deepEqual(loads(open(days)),earned)
- for(const days of [21,22]){
-  assert.deepEqual(loads(open(days)),[30,25,...earned.slice(2)])
-  assert.deepEqual(loads(open(days,92)).slice(2),earned.slice(2).map(kg=>kg-2))
-  assert.deepEqual(loads(open(days,88)).slice(2),earned.slice(2))
+ assert(isolation(next).length)
+ for(const days of [19,20]){
+  assert.deepEqual(loads(open(days)),earned)
+  assert(isolation(open(days)).every(x=>x.loadKg>0))
  }
+ for(const days of [21,22]){
+  assert.deepEqual(loads(open(days),2),[30,25,...earned.slice(2)])
+  assert.deepEqual(loads(open(days,92),2).slice(2),earned.slice(2).map(kg=>kg-2))
+  assert.deepEqual(loads(open(days,88),2).slice(2),earned.slice(2))
+  assert(isolation(open(days)).every(x=>!x.loadKg&&x.note.includes('Set weight')))
+ }
+ const dated=open(0)
+ dated.weighDates={1:dates(20,0)}
+ assert.deepEqual(loads(dated,2),[30,25,...earned.slice(2)])
+ assert(isolation(dated).every(x=>!x.loadKg))
+ const back=restored(logweek(open(21),1))
+ assert(weighted(back).every(x=>x.s===2&&x.rir===3))
+ assert(weighted(back,2).every(x=>x.s===3))
+ assert(list(back,2).filter(x=>x.adaptiveRole==='isolation').every(x=>x.loadKg===5))
  const limited=open(22)
  limited.c.stationKg=limited.c.dipLimit=100
  assert(weighted(limited).every(x=>!x.s))
+ const unweighted=fixture({...s.c,focus:[]},()=>({kg:0}))
+ for(const w of [1,4,15])for(const x of weighted(unweighted,w)){
+  assert.equal(x.loadKg,0)
+  assert.match(x.note,/^Bodyweight · /)
+  assert.doesNotMatch(x.note,/\+0 kg|Bodyweight · Bodyweight/)
+ }
 }
-console.log('Expired carries cap opening chin and dip volume in Adaptive and Classic 2.0')
+console.log('Expired carries cap first-week load and sets, expire isolation weights, then resume full work in Adaptive and Classic 2.0')
 const beforeFinalWork=[]
 let afterDepthTrial,beforeDecline,beforeRollover
 for(const vestLimit of [15,0]){

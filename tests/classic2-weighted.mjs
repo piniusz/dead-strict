@@ -89,7 +89,11 @@ for(const pull of ['chin','pullup','none']){
   firstSet(c,0)
   if(x.valuesBySet){
    assert.equal(x.progression.top,1)
-   assert.equal(api.calibrationOffer(s,{w,cards:[c]},c),undefined,'Back-offs are already lighter')
+   const offer=api.calibrationOffer(s,{w,cards:[c]},c)
+   if(api.targetAt(x,1)===4){
+    assert.equal(offer.field,'reps')
+    assert.deepEqual(offer.targets.map(t=>t.reps),[3,3])
+   }else assert.equal(offer,undefined,'Already capped back-offs should stay at three')
    assert.deepEqual(c.rows.slice(1).map(r=>r.value),[before.loadKg,before.loadKg])
   }else assert(calibrate(s,w,c).delta<0)
   finish(c)
@@ -135,6 +139,34 @@ for(const pull of ['chin','pullup','none']){
  assert.deepEqual(stage(s,7),['Explore','Explore'],'One push and one pull can qualify independently')
  const originals=primary(s,7)
  for(const x of originals)assert.deepEqual(x.valuesBySet,[x.loadKg,x.progression.base,x.progression.base])
+ const adjusted=logweek(s,7,c=>{
+  if(c.x.progression?.state!=='Explore')return
+  firstSet(c,2)
+  assert.equal(api.calibrationOffer(s,{w:7,cards:[c]},c),undefined)
+  firstSet(c,1)
+  const offer=calibrate(s,7,c)
+  assert.deepEqual(offer.targets.map(r=>[r.number,r.value,r.reps]),[[2,c.x.progression.base,3],[3,c.x.progression.base,3]])
+  finish(c)
+ })
+ for(const x of originals){
+  const a=reload(adjusted).logs[x.id]
+  assert.deepEqual(a.snapshot.repsBySet,[3,4,4])
+  assert.deepEqual(a.sets.map(r=>r.reps),[3,3,3])
+  assert.equal(api.verdict(a,adjusted,x.id),'Hold')
+ }
+ const missedTop=logweek(s,7,c=>{
+  if(c.x.progression?.state!=='Explore')return
+  firstSet(c,0,1)
+  calibrate(s,7,c)
+  finish(c)
+ })
+ for(const x of originals){
+  const a=reload(missedTop).logs[x.id]
+  assert.equal(api.verdict(a,missedTop,x.id),'Hold')
+  assert(api.classic2TrialMiss(a))
+  a.sets.at(-1).reps--
+  assert(!api.classic2TrialMiss(a))
+ }
  const attempted=logweek(s,7,c=>{
   if(c.x.progression?.state==='Explore')c.rows[0].reps--
  })
@@ -149,6 +181,20 @@ for(const pull of ['chin','pullup','none']){
  assert.deepEqual(primary(next,9).map(x=>x.loadKg),[25,30])
  s=review(logweek(logweek(s,7),8),9,'gain').next
  assert.deepEqual(stage(s,9),['Establish','Establish'])
+ const interrupted=logweek(s,9,c=>{
+  if(c.x.progression?.state!=='Establish')return
+  firstSet(c,1)
+  assert.equal(calibrate(s,9,c).field,'value')
+  finish(c)
+ })
+ for(const x of primary(reload(interrupted),10)){
+  assert.equal(x.status,'Hold')
+  assert.equal(x.progression.top,2)
+  assert.equal(x.progression.newTrial,false)
+  assert.deepEqual(x.valuesBySet,interrupted.logs['9-'+x.track].snapshot.valuesBySet)
+ }
+ const unsafe=logweek(s,9,c=>{if(c.x.progression?.state==='Establish')c.f.form=true})
+ assert(primary(unsafe,10).every(x=>x.light&&!x.progression))
  for(const x of primary(s,9)){
   const rows=x.valuesBySet
   assert.deepEqual(rows,[x.loadKg,x.loadKg,x.progression.base])
@@ -168,4 +214,27 @@ for(const pull of ['chin','pullup','none']){
   if(w===12)s=review(s,13).next
  }
  console.log('PASS push and pull trials, protected Explore, exact back-offs, stage continuity, pre-taper freeze')
+}
+{
+ let s=fixture({...baseline,push:'dip',p:3,increment:5})
+ const seen=[]
+ for(let w=1;w<=10;w++){
+  for(const x of lifts(s,w).filter(x=>x.adaptiveRole==='primary'&&x.progression?.top===1)){
+   assert((x.loadKg-x.progression.base)/x.model.rate>1)
+   assert.deepEqual([0,1,2].map(j=>api.targetAt(x,j)),[3,3,3])
+   seen.push(x.n)
+  }
+  s=logweek(s,w)
+  if(w%4===0)s=review(s,w+1,'gain').next
+ }
+ assert.deepEqual(seen,['Weighted dip','Weighted chin-up'])
+ console.log('PASS expensive heavy trials cap the back-offs at three reps')
+}
+for(const classic2 of [true,false]){
+ const s=fixture({...baseline,push:'dip',p:3,classic2,adaptive:!classic2},(t,a)=>({...a,kg:0}))
+ for(const w of [1,4])for(const x of lifts(s,w)){
+  assert.equal(x.loadKg,0)
+  assert.match(x.note,/^Bodyweight · /)
+  assert.doesNotMatch(x.note,/\+0 kg|Bodyweight · Bodyweight/)
+ }
 }

@@ -41,8 +41,17 @@ function classic2TrialMiss(a){
  const first=rows[0]
  if(!(+first.reps<targetAt(z,0)))return false
  if(rows.length!==z.s&&!(a.stopReason==='Failed'&&rows.length===1))return false
- return rows.slice(1).every((r,i)=>r.number===i+2&&r.reps>=targetAt(z,i+1)&&
-  (!z.valuesBySet||r.value===z.valuesBySet[i+1])&&compatibleSetup(z.n,classic2SetRef(z,i+1),r.setup))
+ // A missed top set stays isolated if the athlete actually completed the
+ // accepted three-rep back-offs at the original weight.
+ const c=a.calibration
+ const trimmed=c?.field==='reps'&&c.delta===-1&&['dip','pull'].includes(c.kind)&&
+  c.first?.reps===first.reps&&c.first.value===first.value&&Array.isArray(c.targets)
+ return rows.slice(1).every((r,i)=>{
+  const reps=targetAt(z,i+1)
+  const cut=trimmed&&reps===4&&c.targets.some(t=>t.number===i+2&&t.reps===3&&t.value===r.value)
+  return r.number===i+2&&r.reps>=(cut?3:reps)&&(!z.valuesBySet||r.value===z.valuesBySet[i+1])&&
+   compatibleSetup(z.n,classic2SetRef(z,i+1),r.setup)
+ })
 }
 // Validate each measured row against its own *original* target, including
 // the actual setup and total mass. Never loosen Classic's single-load checks.
@@ -88,7 +97,7 @@ function classic2Reliability(s,t,w,closing){
   if(!test?.date||test.carried||test.skip||test.confirmed===false||test.stopReason||+test.discomfort||
      test.testRir&&+test.testRir!==0||retestIssue(t,prescribedTest(s,start-1,t),test,s,start-1))continue
   const spec=modelSpec(s,t,test)
-  const estimates=[]
+  const allEstimates=[],exactEstimates=[]
   for(const {a,n} of historyFor(s,t,start-4,start-1)){
    const z=a.snapshot,row=a.sets?.[0],rir=parseInt(a.firstRir)
    if(!row||!z?.classic2||z.n!==t.name||z.modification||z.light||a.stopReason||a.shortRest||
@@ -99,17 +108,25 @@ function classic2Reliability(s,t,w,closing){
    const value=spec?.partial?-row.value:+row.value
    if(spec&&(z.model?.key!==spec.key||value<spec.base))continue
    if(test.bw&&row.setup?.bw&&Math.abs(test.bw-row.setup.bw)>1)continue
-   estimates.push(+row.reps+rir)
+   const estimate=+row.reps+rir
+   allEstimates.push(estimate)
+   if(!spec||value===spec.base)exactEstimates.push(estimate)
   }
-  if(estimates.length<2)continue
-  const recent=estimates.slice(-3).sort((a,b)=>a-b)
-  const error=recent[Math.floor((recent.length-1)/2)]-test.max
-  const checks=result.checks+1
+  if(allEstimates.length<2)continue
+  const medianError=values=>{
+   const recent=values.slice(-3).sort((a,b)=>a-b)
+   return recent[Math.floor((recent.length-1)/2)]-test.max
+  }
+  const error=medianError(allEstimates)
   if(error>=1){
    const bias=Math.min(4,result.conflict?(result.error+error)/2:error/2)
-   result={bias,error,checks,conflict:true,rirConfidence:'Low'}
-  }else{
-   result={bias:0,error,checks,conflict:false,rirConfidence:result.conflict||checks===1?'Medium':'High'}
+   result={bias,error,checks:result.checks,conflict:true,rirConfidence:'Low'}
+  }else if(exactEstimates.length>=2){
+   // A harder set can contradict a test but cannot validate reserve at it.
+   const exactError=medianError(exactEstimates)
+   if(exactError>=1)continue
+   const checks=result.checks+1
+   result={bias:0,error:exactError,checks,conflict:false,rirConfidence:result.conflict||checks===1?'Medium':'High'}
   }
  }
  return result
@@ -119,7 +136,7 @@ function classic2ClearStage(x){
  if(x.valuesBySet&&p){
   if(x.model)x.model.next=p.base
   if(x.loadKg!=null){
-   x.note=x.note.replace('+'+x.loadKg+' kg','+'+p.base+' kg')
+   x.note=x.note.replace('+'+x.loadKg+' kg',p.base?'+'+p.base+' kg':'Bodyweight')
    x.loadKg=p.base
   }
  }
@@ -127,6 +144,25 @@ function classic2ClearStage(x){
 }
 function classic2Pending(z){
  return !!(z?.progression&&z.progression.top<z.s&&z.valuesBySet)
+}
+function classic2Backoff({a,v}){
+ return v==='Reduce'||v==='Pause'||a.form==='no'||a.stopReason==='Pain'||a.stopReason==='Failed'||+a.discomfort>0||
+  a.joints==='worse'||highSymptoms(a)||a.setupChanged||a.snapshot.wallBackoff
+}
+// A held Establish repeats the last confirmed split on this ramp. A
+// successful Explore already earned the first two-set Establish attempt.
+function classic2Resume(history){
+ const last=history.at(-1),z=last?.a.snapshot
+ if(!classic2Pending(z))return
+ if(last.good||!last.w)return z
+ const p=z.progression
+ if(p.top<2||classic2Backoff(last))return
+ for(let i=history.length-2;i>=0;i--){
+  const row=history[i],prior=row.a.snapshot,q=prior.progression
+  if(!classic2Pending(prior)||q.base!==p.base||q.candidate!==p.candidate)break
+  if(row.good||!row.w)return q.top>=2?prior:z
+ }
+ return z
 }
 // A tiny change in system mass can use all sets. Respect an especially
 // steep personal response even when the equipment looks light on paper.
@@ -138,10 +174,9 @@ function classic2Micro(fit,base,next){
 // Only a new difficulty spends this week's trial. An interrupted ramp
 // keeps its earned rows. A failed trial never sets a new working baseline.
 function classic2Ramp(x,fit,history,base,candidate,count,blocked){
- const last=history.at(-1),z=last?.a.snapshot
- const pending=classic2Pending(z)&&(last.good||!last.w)
+ const last=history.at(-1),z=classic2Resume(history)
  let top=1
- if(pending){
+ if(z){
   base=z.progression.base;candidate=z.progression.candidate
   top=z.progression.top
   const surplus=parseInt(last.a.firstRir)-x.rirBias-z.rir
@@ -151,7 +186,7 @@ function classic2Ramp(x,fit,history,base,candidate,count,blocked){
   if(classic2Micro(fit,base,candidate))top=count
  }
  const state=top===count?'Consolidate':top===1?'Explore':'Establish'
- x.progression={base,candidate,top,state,newTrial:!pending}
+ x.progression={base,candidate,top,state,newTrial:!z}
  if(top<count)x.valuesBySet=Array.from({length:count},(_,i)=>Math.abs(i<top?candidate:base))
  return x.progression
 }
@@ -173,10 +208,16 @@ function classic2Primer(s,w,days){
  const t=movements(s,w).find(z=>z.key===wall.key)
  const visits=adaptiveHistory(s,w+1,wall,t),last=visits.feedback.at(-1)
  if(last&&!last.good||visits.afterLight)return
- // A pain stop on Friday is later than that week's wall work. Wait for
- // a subsequent recovered wall visit before offering the optional singles.
- if(Object.entries(s.logs).some(([id,a])=>a.snapshot?.primer&&a.stopReason==='Pain'&&parseInt(id)<w&&
-    (!last||last.w<=parseInt(id)||last.a.workoutDate<=a.workoutDate)))return
+ // A routine, clean next-morning check keeps the Friday preview. A
+ // report or a missed check needs a later recovered wall visit too.
+ for(const [id,a] of Object.entries(s.logs)){
+  const week=parseInt(id)
+  if(!a.snapshot?.primer||week>=w)continue
+  if(a.joints!=='ok'||s.evidenceVersion===2&&!recoveryConfirmed(a))return
+  const nextMorning=trainingDayNumber({workoutDate:a.morning?.date})===trainingDayNumber(a)+1
+  if(nextMorning&&a.stopReason!=='Pain'&&!(+a.discomfort>0)&&a.form!=='no')continue
+  if(!last?.good||last.w<=week||!(last.a.workoutDate>a.workoutDate))return
+ }
  const ref=prescribedTest(s,w,t)
  const proven=visits.work.findLast(r=>r.good&&!classic2Pending(r.a.snapshot))?.a.snapshot
  const established=proven?.model?.next??wall.progression?.base??wall.model?.next

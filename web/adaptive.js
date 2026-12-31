@@ -90,14 +90,15 @@ function adaptiveSaveMode(s,w,mode,slot=''){
 }
 function adaptiveIsolation(s,w,x,history,preview,missing,visits,declines){
  const mode=adaptiveMode(s,w),last=history.at(-1),snap=last?.a.snapshot
- const specialized=x.classic2||adaptiveSpecialization(s.c)
+ const specialized=adaptiveSpecialization(s.c)
  const setback=declines.some(n=>recoveryGroup(n)===recoveryGroup(x.n))
- if(specialized){
-  const before=snap?.baseSets??snap?.s??2
+ if(specialized||x.classic2){
+  const opening=visits===3&&+x.auxId.split('-')[1]<2?1:2
+  const before=snap?.baseSets??snap?.s??opening
   if(!preview&&(missing||last&&!last.good||setback))x.s=Math.min(x.s,before)
-  if(setback&&mode!=='cut')x.s=Math.max(2,x.s-1)
+  if(setback&&mode!=='cut'&&x.s>opening)x.s--
   if(!preview&&last&&x.s>before+1)x.s=before+1
-  x.finalRir='0–1'
+  if(specialized)x.finalRir='0–1'
  }
  x.baseSets=x.s
  if(mode==='bulk'){
@@ -474,9 +475,9 @@ function adaptiveBreak(from,to){
  const start=trainingDayNumber({workoutDate:from}),end=trainingDayNumber({workoutDate:to})
  return start!=null&&end!=null&&end-start>=21
 }
-function adaptiveCarryCurrent(s,w,date){
+function adaptiveCarryCurrent(s,w,date,carry=s.adaptiveCarry){
  const today=typeof localDate==='function'&&localDate()
- if(adaptiveBreak(s.adaptiveCarry?.started,today))return false
+ if(adaptiveBreak(carry?.started,today))return false
  for(let n=1;n<=w;n++)if(adaptiveBreak(date,s.weighDates?.[n]))return false
  return true
 }
@@ -509,6 +510,7 @@ function adaptiveWeighted(s,w,t,base,x,visits,preview,blocked,changed=false){
  // Convert the scaled total back to added weight at today's bodyweight.
  // A cut must neither count twice nor earn an increase on its own.
  let kg=snap?plannedLoad(snap):rounded(Math.min(+base.kg,total*(volume?.76:.84)-bw))
+ let returning=false
  // Each slot keeps the week 4 return until its first working visit.
  const restore=blockStart(w)===5&&last?.w<5&&carry?.n===x.n&&carry.scale<1&&
   adaptiveRetestRecovered(s,t,carry,history)
@@ -521,6 +523,7 @@ function adaptiveWeighted(s,w,t,base,x,visits,preview,blocked,changed=false){
    // proven dose. Expiry alone cannot earn a heavier volume day.
    const current=restore||adaptiveCarryCurrent(s,w,carry.date??base.date)
    kg=current?adjusted:Math.min(kg,adjusted)
+   returning=w===1&&!current
   }
  }
  const clean=!!last?.good&&!blocked&&!x.restoredLoad
@@ -575,6 +578,11 @@ function adaptiveWeighted(s,w,t,base,x,visits,preview,blocked,changed=false){
  x.note='+'+x.loadKg+' kg · '+(pull?x.grip:x.dipSetup||'Check dip equipment')
  if(x.classic2)classic2Weighted(s,w,t,base,x,history,earned&&!changed&&!retry&&!report?.a.calibration,blocked||!!retry)
  else if(pull)x.model={...modelSpec(s,t,base),kind:'pull',next:x.loadKg,bw}
+ if(!x.loadKg)x.note=x.note.replace(/^\+0 kg/,'Bodyweight')
+ if(returning){
+  x.s=2;x.rir=3
+  x.basis='First week after three weeks away · Two sets with three reps in reserve.'
+ }
 }
 // Failed trials revert immediately. At an established height, two actual
 // misses on separate visits retire that height until it is earned again.
@@ -750,9 +758,18 @@ function adaptiveCarryDate(s,t,proven,fresh,end){
  if(dates.some((day,i)=>i&&adaptiveBreak(dates[i-1],day))||adaptiveBreak(dates.at(-1),end))return
  return dates.at(-1)
 }
-function carryIsolation(carry,x,proven){
- const load=+proven.a.actualLoad
- if(load>0&&load<=300)carry.isolation[x.auxId.split('-').slice(1).join('-')]={n:x.n,kg:load}
+function carryIsolation(carry,x,proven,s){
+ const load=+proven.a.actualLoad,key=x.auxId.split('-').slice(1).join('-')
+ if(!(load>0&&load<=300))return
+ const slot=carry.isolation[key]={n:x.n,kg:load}
+ if(s){
+  // Taper visits count as attendance but cannot set the working weight.
+  slot.date=proven.a.workoutDate
+  for(let week=proven.w+1;week<=16;week++){
+   const a=s.logs[week+'-'+key]
+   if(adaptiveSlotMatches(x,a?.snapshot)&&a.actual?.trim()&&a.workoutDate>slot.date)slot.date=a.workoutDate
+  }
+ }
 }
 function classicAccessoryCarry(s){
  const carry={isolation:{}}
@@ -809,7 +826,7 @@ function adaptiveCycleCarry(s,tests,days=adaptiveBundle(s,14)){
    const box=adaptiveBoxState(s,snap)
    if(adaptiveBoxMatch(s,box))carry.box={...box,sets:snap.s,units:adaptiveUnits(snap),earned:adaptiveBoxEarned(history,x,box)}
   }else if(x.adaptiveRole==='isolation'){
-   carryIsolation(carry,x,proven)
+   carryIsolation(carry,x,proven,s)
   }
  }
  return carry
@@ -824,8 +841,10 @@ function adaptiveRange(s,w,x,visits,blocked,preview){
  const actual=row=>String(row?.actual||'').trim().split(/[, ]+/).map(Number)
  const prior=history.findLast(row=>recordedAccessoryLoad(row.a)&&!row.a.split&&!row.a.limitReview&&
   !row.a.setupChanged&&!row.a.sets?.some(r=>+r.value!==+row.a.actualLoad))
- const carry=s.adaptiveCarry?.isolation?.[x.auxId.split('-').slice(1).join('-')]
- const kg=prior?+prior.a.actualLoad:carry?.n===x.n&&carry.kg>0&&carry.kg<=300?+carry.kg:0
+ const cycle=x.classic2&&s.classic2Carry||s.adaptiveCarry
+ const carry=cycle?.isolation?.[x.auxId.split('-').slice(1).join('-')]
+ const kg=prior?+prior.a.actualLoad:carry?.n===x.n&&carry.kg>0&&carry.kg<=300&&
+  adaptiveCarryCurrent(s,w,carry.date??cycle.started,cycle)?+carry.kg:0
  const spare=a=>!!a?.snapshot.finalRir||!specified(a?.lastRir)||parseInt(a.lastRir)>=+x.rir
  const isolation=x.adaptiveRole==='isolation'
  const top=adaptivePair(history,(z,r)=>(isolation?z.s>0:z.s===x.s)&&+r.actualLoad===kg&&spare(r)&&actual(r).length===z.s&&actual(r).every(n=>n>=max))
@@ -915,23 +934,28 @@ function adaptiveSkillSetIssue(a){
  }
  return ''
 }
-// Block tests enter s.tests only after the later recovery check. A saved
-// baseline, a carried result and a rejected review are not fresh checks.
+// Only Classic 2.0 assigns a harder leg shape inside a work set. Separate
+// Adaptive trials and measured half-centimetre leans keep the 10 s check.
+function adaptiveSkillSeconds(s,base){
+ return s.c?.classic2&&base.setupValues?.legs!=='Lean'?12:10
+}
+// The opening baseline is not a retest. Ignore empty reviews, but leave
+// a gap for rejected fresh tests so two passes cannot bridge a failure.
 function adaptiveSkillChecks(s,t,w,base,fresh){
  const k=adaptiveSkillType(t.name),rows=[]
  for(const start of [5,9,13]){
   if(start>w)break
   const a=s.tests?.[start]?.[t.key],rule=s.reviews?.[start]?.[t.key]
-  if(!a)continue
+  if(!a||a.carried||a.skip)continue
   rows.push(rule?.reviewHold||rule?.action!=='Advance'?null:a)
  }
- if(fresh)rows.push(fresh)
+ if(fresh&&!fresh.carried&&!fresh.skip)rows.push(fresh)
  const [a,b]=rows.slice(-2)
  return !!(a&&b&&a.date&&b.date&&a.date<b.date&&[a,b].every(v=>
-  !v.skip&&!v.carried&&v.confirmed!==false&&!testEvidenceIssue(t,v)&&
+  v.confirmed!==false&&!testEvidenceIssue(t,v)&&
   compatibleSetup(t.name,base.setupValues,v.setupValues)&&
   !adaptiveSkillResultIssue(t.name,v.setupValues,v.max,5)&&
-  (k==='balance'||+v.max>=10))&&compatibleSetup(t.name,a.setupValues,b.setupValues))
+  (k==='balance'||+v.max>=adaptiveSkillSeconds(s,base)))&&compatibleSetup(t.name,a.setupValues,b.setupValues))
 }
 function adaptiveSkill(s,w,t,base,x,history,blocked=false,afterLight=false){
  const k=adaptiveSkillType(x.n)
@@ -964,14 +988,14 @@ function adaptiveSkill(s,w,t,base,x,history,blocked=false,afterLight=false){
   const same=last?.n===x.n&&last.reference&&compatibleSetup(x.n,last.reference,base.setupValues)
   const seconds=same&&parseInt(last.r)||start
   const step=ok&&last.s===3&&(seconds<7||pair)?1:0
-  const trial=ok&&adaptiveSkillChecks(s,t,w,base)
+  const trial=!s.c?.classic2&&ok&&adaptiveSkillChecks(s,t,w,base)
   x.s=3;x.r=Math.min(cap,seconds+step)+'s'
   x.note=k==='lever'?'Match leg shape and support. Stop when hips drop or elbows bend.':'Match lean, toe contact and support. Stop at bent elbows or sinking shoulders.'
-  x.basis=reason+(trial?'Two recovered 10 s checks. Optional separate trial with one harder shape or less support. Revert unless you can exceed 4 clean seconds. Record a new baseline for any change.':'Keep the tested shape. Earn two recovered 10 s checks before changing leverage.')
+  x.basis=reason+(trial?'Two recovered 10 s checks. Optional separate trial with one harder shape or less support. Revert unless you can exceed 4 clean seconds. Record a new baseline for any change.':'Keep the tested shape. Earn two recovered '+adaptiveSkillSeconds(s,base)+' s checks before changing leverage.')
   return
  }
  const assisted=/^Assisted /i.test(x.n)
- const trial=assisted&&base.max>=2&&pair&&last.s===4&&+last.r===1
+ const trial=assisted&&base.max>=3&&pair&&last.s===4&&+last.r===1
  x.s=keep&&!trial&&(last.s===4||pair&&last.s===3&&+last.r===1)?4:3
  x.r=1;x.rir=+base.max>=3?2:1
  x.note=k==='unilateral'?'Singles per side · Start on the weaker side. Match support, grip and full range.':'Match support. Count the complete lowering, transition and return to handstand.'
@@ -980,7 +1004,9 @@ function adaptiveSkill(s,w,t,base,x,history,blocked=false,afterLight=false){
   x.basis='Only one clean single in the check. Stop before a grind. Use an easier stage or more assistance with a new baseline if needed.'
   return
  }
- x.basis=reason+(trial?'Two clean days of four singles. Try one small reduction in help separately. Restore support if control slips. A changed setup needs a new baseline.':assisted?'Earn four clean singles on two recovered days before reducing support.':'Repeat crisp singles with reserve. Stop before a failed attempt.')
+ const support=base.max>=3?'Earn four clean singles on two recovered days before reducing support.':
+  'Test three clean singles and earn four singles on two recovered days before reducing support.'
+ x.basis=reason+(trial?'Two clean days of four singles. Try one small reduction in help separately. Restore support if control slips. A changed setup needs a new baseline.':assisted?support:'Repeat crisp singles with reserve. Stop before a failed attempt.')
 }
 function adaptiveSkillReview(s,t,base,fresh){
  const k=adaptiveSkillType(t.name)
@@ -999,9 +1025,18 @@ function adaptiveSkillReview(s,t,base,fresh){
  }
  if(k==='lever'||k==='planche'){
   if(!(+fresh.max>=+base.max))return repeat('Clean time fell at this shape. Keep support steady and repeat.')
-  return advance(adaptiveSkillChecks(s,t,16,base,fresh)?'Two clean 10 s checks. Trial one change in leverage. Revert unless you can exceed 4 clean seconds.':'Build clean time at this shape. Two recovered 10 s checks unlock a separate leverage trial.')
+  const ready=adaptiveSkillChecks(s,t,16,base,fresh)
+  if(s.c?.classic2){
+   if(t.setup==='Easy lean'||base.setupValues?.legs==='Full')return advance('Keep the tested shape and support. Stop at the first loss of line.')
+   const seconds=adaptiveSkillSeconds(s,base)
+   return advance(ready?'Two clean '+seconds+' s checks. Earn two recovered 3 × 8 s visits before a leverage trial.':'Build clean time at this shape. Aim for two recovered '+seconds+' s checks.')
+  }
+  return advance(ready?'Two clean 10 s checks. Trial one change in leverage. Revert unless you can exceed 4 clean seconds.':'Build clean time at this shape. Two recovered 10 s checks unlock a separate leverage trial.')
  }
- if(+fresh.max!==3||k==='unilateral'&&Math.max(+fresh.setupValues.left,+fresh.setupValues.right)>3)return repeat(k==='unilateral'?'Check three rested singles per side. The weaker side sets the score.':'Check three rested singles. Count only complete returns to handstand.')
+ const excess=k==='unilateral'&&Math.max(+fresh.setupValues.left,+fresh.setupValues.right)>3
+ if(!excess&&/^Assisted /i.test(t.name)&&+fresh.max===2&&+base.max<=2)
+  return advance('Keep building singles at the tested support. Check three clean singles before reducing assistance.')
+ if(+fresh.max!==3||excess)return repeat(k==='unilateral'?'Check three rested singles per side. The weaker side sets the score.':'Check three rested singles. Count only complete returns to handstand.')
  return advance('Three clean singles'+(k==='unilateral'?' on each side':' with complete returns')+'. '+(/^Assisted /i.test(t.name)?'Earn two recovered days of four singles before reducing assistance. Record a new baseline for any change.':'Repeat crisp singles before adding reps.'))
 }
 
@@ -1048,7 +1083,7 @@ function adaptiveLight(s,w,i,x,deload,taper){
  if(x.s&&x.loadKg>0){
   const step=+c.increment||2.5
   const load=x.main?Math.max(0,Math.floor(((bodyAt(s,w)+x.loadKg)*.9-bodyAt(s,w))/step)*step):x.loadKg
-  x.note=x.note.replace('+'+x.loadKg+' kg','+'+load+' kg')
+  x.note=x.note.replace('+'+x.loadKg+' kg',load?'+'+load+' kg':'Bodyweight')
   x.loadKg=load
   if(x.model)x.model.next=load
  }
@@ -1092,9 +1127,22 @@ function prescribeAdaptiveSlots(s,w,forecast,days,items){
   const previous=adaptiveHistory(s,w,x,items.find(t=>t.key===x.key)).work.at(-1)
   return adaptiveHarder(x.main?snap:x,previous?.a.snapshot)
  }))
- for(const [i,d] of days.entries()){
+ // Resolve the shallow box after wall and deep box for the weekly trial
+ // allowance. Work on a separate queue so day order and log IDs stay fixed.
+ const queue=days.map((d,i)=>({i,d,list:d.list}))
+ if(s.c.classic2){
+  const shallow=x=>x.n==='Box HSPU'&&x.adaptiveRole==='volume'
+  for(const entry of queue.slice()){
+   const deferred=entry.list.filter(shallow)
+   if(deferred.length){
+    entry.list=entry.list.filter(x=>!shallow(x))
+    queue.push({...entry,list:deferred})
+   }
+  }
+ }
+ for(const {i,d,list} of queue){
   const readiness=s.readiness?.[w+'-'+i]
-  for(const x of d.list){
+  for(const x of list){
    if(!x.adaptive)continue
    const id=x.id||x.auxId,entry=s.logs[id],t=x.key&&items.find(z=>z.key===x.key)
    const base=t&&prescribedTest(s,w,t),rule=t&&s.reviews?.[blockStart(w)]?.[t.key]

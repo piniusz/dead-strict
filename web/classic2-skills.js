@@ -59,7 +59,7 @@ function classic2SkillOption(kind,x,base,previous){
  if(kind==='lever'||kind==='planche'){
   if(z.legs==='Lean'&&x.n==='Planche lean'&&specified(z.lean)&&+z.lean>=0&&+z.lean<=99.5)
    return {change:'lean',base:+z.lean,candidate:+z.lean+.5}
-  const next={Tuck:'Advanced tuck','Advanced tuck':'Straddle',Straddle:kind==='lever'?'Full':null}[z.legs]
+  const next={Tuck:'Advanced tuck','Advanced tuck':'Straddle',Straddle:'Full'}[z.legs]
   if(next)return {change:'legs',base:z.legs,candidate:next}
  }else if(/^Assisted /.test(x.n)&&['Band','Feet','Counterweight'].includes(z.assistance)){
   const current=String(z.support).trim()
@@ -83,7 +83,8 @@ function classic2SkillStage(s,w,x,t,kind,base,history,blocked,changed,same){
  const count=timed?3:4
  const option=classic2SkillOption(kind,x,base,prior)
  const match=p=>option&&p?.change===option.change&&p.base===option.base&&p.candidate===option.candidate
- const eligible=+base.max>=(timed?10:2)&&!testEvidenceIssue(t,base)&&
+ const threshold=timed?adaptiveSkillSeconds(s,base):3
+ const eligible=+base.max>=threshold&&!testEvidenceIssue(t,base)&&
   !adaptiveSkillResultIssue(x.n,base.setupValues,base.max,5)
  // Assisted practice need not reset to three singles when a new support
  // is unavailable. The measured benchmark always uses the tested setup.
@@ -92,12 +93,12 @@ function classic2SkillStage(s,w,x,t,kind,base,history,blocked,changed,same){
   if(/^Assisted /.test(x.n))x.basis='Keep four clean singles at the tested support. Stop if control slips.'
  }
  const checks=timed&&eligible&&!blocked&&adaptiveSkillChecks(s,t,w,base)
- if(checks)x.basis=main&&option?
-  'Two clean 10 s checks. Earn two recovered 3 × 8 s visits before the next leverage trial.':
-  'Two clean 10 s checks. Keep this slot at the tested shape and support.'
+ if(checks)x.basis='Two clean '+threshold+' s checks. '+(main&&option?
+  'Earn two recovered 3 × 8 s visits before the next leverage trial.':
+  'Keep this slot at the tested shape and support.')
  if(timed&&w>=13)x.basis='Consolidate this shape. Save new leverage trials for the next cycle.'
  if(!eligible||!main||!option)return
- let top=0,proven
+ let top=0,proven,entry=option.change==='legs'?3:5
  if(match(prior)){
   // A poor trial cannot replace the last controlled dose. Preserve
   // completed stages across a review, rest week or cycle boundary.
@@ -109,7 +110,15 @@ function classic2SkillStage(s,w,x,t,kind,base,history,blocked,changed,same){
    return
   }
   top=proven.progression.top
-  if(!blocked&&last.good)top=Math.min(count,top+1)
+  const advance=!blocked&&last.good
+  // A new leg position is a large step. Build one controlled hold to
+  // five seconds before moving another set to the harder shape.
+  if(option.change==='legs'&&top===1&&targetAt(proven,0)<5)
+   entry=targetAt(proven,0)+Number(advance)
+  else{
+   entry=5
+   if(advance)top=Math.min(count,top+1)
+  }
  }else{
   if(w>=13||blocked||changed||!same||timed&&!checks)return
   if(!adaptivePair(history,z=>z.n===x.n&&!z.setupsBySet&&z.s===count&&
@@ -123,10 +132,9 @@ function classic2SkillStage(s,w,x,t,kind,base,history,blocked,changed,same){
  x.setupsBySet=Array.from({length:count},(_,i)=>({[option.change]:i<top?option.candidate:option.base}))
  x.setNotes=x.setupsBySet.map(z=>label(z[option.change]))
  if(timed){
-  // Five seconds is the minimum clean new hold. Once all three are
-  // controlled, add a single total second at a time, up to 3 × 8 s.
+  // Once all three are controlled, add a single total second at a time.
   const full=proven?.progression.top===count
-  const seconds=full?Math.min(8*count,adaptiveUnits(proven)+Number(last.good&&!blocked)):5*count
+  const seconds=full?Math.min(8*count,adaptiveUnits(proven)+Number(last.good&&!blocked)):entry*count
   adaptiveReps(x,Array.from({length:count},(_,i)=>i>=top?8:Math.floor(seconds/count)+Number(i<seconds%count)))
   x.r+='s'
  }else x.rir=1
@@ -162,7 +170,9 @@ function classic2Bodyweight(x,t,base,history,same,advance,frozen){
   // If the reserve requirement caps each set at two reps, allow one
   // single in a fourth set after two recovered sessions of doubles.
   if(advance&&!accessory&&n===3&&ceiling===2&&adaptivePair(history,z=>z.s===3&&z.r===2&&!z.repsBySet))n++
-  const work=Math.min(ceiling*n,Math.max(n,next))
+  // Regroup five singles into four sets before adding a sixth rep.
+  const regroup=previous?.s===5&&total===5&&n===4
+  const work=Math.min(ceiling*n,Math.max(n,regroup?total:next))
   adaptiveReps(x,Array.from({length:n},(_,j)=>Math.floor(work/n)+Number(j<work%n)))
  }
  x.rir=capacity>1?reserve:'–'

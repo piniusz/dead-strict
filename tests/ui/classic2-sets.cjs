@@ -20,7 +20,7 @@ function fixture(stored){
    progression:{state:'Establish',top:2,base:-12,candidate:-11},
    calibration:{kind:'depth',rate:2,step:1,bias:1,trial:true}})
   wall.model.next=-11
-  Object.assign(pull,{s:3,r:3,repsBySet:[3,4,4],valuesBySet:[32.5,30,30],loadKg:32.5,rir:2,note:'Overhand',
+  Object.assign(pull,{adaptiveRole:'primary',s:3,r:3,repsBySet:[3,4,4],valuesBySet:[32.5,30,30],loadKg:32.5,rir:2,note:'Overhand',
    progression:{state:'Explore',top:1,base:30,candidate:32.5},
    calibration:{kind:'pull',rate:3,step:2.5,trial:true}})
   pull.model.next=32.5
@@ -70,7 +70,12 @@ function fixture(stored){
  t.click(second+done)
  assert(t.$(second+'.calibration'))
  t.click(second+'[data-do="calibrationRir:1"]')
- assert(!t.$(second+offer))
+ assert.match(t.$(second+offer).textContent,/1 fewer rep/)
+ t.click(second+offer)
+ assert.deepEqual(rows(t,1).map(r=>r.reps),[3,3,3])
+ assert.deepEqual(values(t,1),[32.5,30,30])
+ t.click(second+'[data-do=undoCalibration]')
+ assert.deepEqual(rows(t,1).map(r=>r.reps),[3,4,4])
  assert.match(t.$(second+'.quickCue').textContent,/Back-off · \+30 kg/)
  for(let i=0;i<2;i++)t.click(second+done)
  const pull=t.exec('trackFeedback(live.cards[1],live.date)')
