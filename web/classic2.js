@@ -356,7 +356,11 @@ function classic2Box(s,w,x,t,base,history,blocked,changed){
   adaptiveReps(x,[0,1,2].map(i=>i<ramp.top?hard:Math.max(low,targetAt(prior,i))))
  }else{
   const decline=!deep&&[...adaptiveDeclines(s,Math.max(1,w-3),w)].some(n=>recoveryGroup(n)==='push')
-  let total=prior&&!weak&&!incompatible?adaptiveUnits(prior):start*(deep?2:3)
+  // A vest switch cancels the split. Keep the recovered work at the
+  // fallback load, subject to the same fresh-test ceiling as other visits.
+  const full=incompatible?history.findLast(({a,good})=>good&&a.snapshot.loadKg===origin&&
+   !classic2Pending(a.snapshot))?.a.snapshot:prior
+  let total=full&&!weak?adaptiveUnits(full):start*(deep?2:3)
   if(advance&&!decline){
    if(deep&&prior.s===2&&start===3)total=8
    else if(!deep||total<9||headroom>=6&&adaptivePair(history,z=>z.loadKg===kg&&z.s===3&&targetAt(z,2)>=3))total++

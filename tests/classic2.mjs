@@ -261,3 +261,56 @@ console.log('PASS learned multi-step vest and depth changes, caps, failed trials
  assert.deepEqual(reps(mains(state,14)[1]),[9,9,8])
  console.log('PASS extra shallow volume confirmed without changing the vest or starting a late trial')
 }
+{
+ // A harder actual set changes direction at the floor. The original targets
+ // still control both the next visit and exact model eligibility.
+ const {s,w}=beforeTrial,wall=mains(s,w)[0]
+ const t=api.movements(s,w).find(z=>z.key===wall.key)
+ const state=clone(logweek(s,w,c=>{if(c.id===wall.id)c.rows[0].value=0},-32))
+ const a=state.logs[wall.id]
+ assert.deepEqual(a.sets.map(r=>r.value),[0,12,12,12])
+ assert.deepEqual(a.sets.map(r=>r.setup.direction),['Floor','Raised target','Raised target','Raised target'])
+ assert.deepEqual(a.snapshot.valuesBySet,[11,12,12,12])
+ assert.equal(api.verdict(a,state,wall.id),'Progress')
+ assert.equal(api.evidenceIssue(state,t,a,w),'')
+ assert.match(api.measuredSetsIssue(a,true,'exact'),/Depth differs/)
+ assert(api.trainingPoints(state).find(p=>p.id===wall.id).reason)
+ const adjusted=clone(a)
+ adjusted.sets[1].setup.hands='different hand marks'
+ assert.match(api.measuredSetsIssue(adjusted,true),/Setups differ between sets/)
+ const easier=clone(a)
+ easier.sets[1].value=13
+ assert.equal(api.verdict(easier,state,wall.id),'Hold')
+ assert.match(api.measuredSetsIssue(easier,true),/Set 2/)
+ const bad=clone(a)
+ bad.sets[1].setup.direction='Floor'
+ assert.match(api.measuredSetsIssue(bad,true),/Confirm depth/)
+ const checked=review(logweek(state,8,undefined,-32),9,'gain',-32)
+ assert.equal(checked.reviews[t.key].action,'Advance')
+ const next=mains(clone(checked.next),9)[0]
+ assert.deepEqual([next.progression.state,next.valuesBySet,reps(next)],['Establish',[11,11,12,12],[1,1,2,2]])
+ console.log('PASS harder wall top set at floor counts for progression while preserving exact model checks')
+}
+{
+ const primer=(s,w)=>rows(s,w).find(x=>x.primer)
+ const start=fixture(profile,baseline)
+ for(const score of [3,4]){
+  const stop=clone(logweek(start,1,c=>{
+   if(!c.x.primer)return
+   c.rows[1].done=false
+   Object.assign(c.f,{pain:true,location:'Shoulder',painScore:String(score)})
+  }))
+  const id=primer(start,1).auxId
+  assert.equal(stop.logs[id].stopReason,'Pain')
+  assert.equal(primer(stop,1).auxId,id)
+  assert(!primer(stop,2),'Previous wall visit predates the Friday pain stop')
+  const pending=logday(stop,2,0,null,{check:false})
+  assert(!primer(pending,2))
+  const clean=api.morningResult(pending,dates(2,0))
+  assert.deepEqual(reps(primer(clone(clean),2)),[1,1])
+  const light=logday({...stop,readiness:{'2-0':'light'}},2,0)
+  assert(!primer(light,2))
+  assert(!primer(light,3),'An easy visit alone cannot restore the optional singles')
+ }
+ console.log('PASS a primer pain stop holds optional singles until a later recovered wall visit')
+}

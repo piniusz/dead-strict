@@ -58,7 +58,10 @@ function classic2MeasuredRows(a,strict,mode){
   if(row.number!==i+1||i>=x.s)return 'Check the original set order'
   const ref=classic2SetRef(x,i),v=classic2SetValue(x,i)
   if(x.setupsBySet?.[i]&&Object.entries(x.setupsBySet[i]).some(([key,want])=>String(row.setup?.[key]??'').trim()!==String(want).trim()))return 'Match the assigned setup for set '+(i+1)
-  if(!x.setupsBySet&&!compatibleSetup(x.n,depth?{...first.setup,direction:ref.direction}:first.setup,row.setup))return 'Setups differ between sets'
+  // Reaching the floor changes the direction label. Check depth and direction
+  // against the individual row below, and compare the other setup fields here.
+  const common=depth?{...first.setup,direction:row.setup?.direction}:first.setup
+  if(!x.setupsBySet&&!compatibleSetup(x.n,common,row.setup))return 'Setups differ between sets'
   const one={...x,s:1,r:targetAt(x,i),reference:ref}
   delete one.repsBySet;delete one.valuesBySet;delete one.setupsBySet;delete one.setNotes
   if(x.valuesBySet){
@@ -170,6 +173,10 @@ function classic2Primer(s,w,days){
  const t=movements(s,w).find(z=>z.key===wall.key)
  const visits=adaptiveHistory(s,w+1,wall,t),last=visits.feedback.at(-1)
  if(last&&!last.good||visits.afterLight)return
+ // A pain stop on Friday is later than that week's wall work. Wait for
+ // a subsequent recovered wall visit before offering the optional singles.
+ if(Object.entries(s.logs).some(([id,a])=>a.snapshot?.primer&&a.stopReason==='Pain'&&parseInt(id)<w&&
+    (!last||last.w<=parseInt(id)||last.a.workoutDate<=a.workoutDate)))return
  const ref=prescribedTest(s,w,t)
  const proven=visits.work.findLast(r=>r.good&&!classic2Pending(r.a.snapshot))?.a.snapshot
  const established=proven?.model?.next??wall.progression?.base??wall.model?.next

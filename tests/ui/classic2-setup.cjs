@@ -199,6 +199,45 @@ for(const days of [2,4]){
 }
 console.log('Classic 2.0 General schedules, draft recovery, mode switching and phase passed')
 
+// An unsupported split must preserve the last recovered full dose. Exercise
+// both mode switches with an actual week 9 Explore log in local storage.
+async function vestDuringTrial(){
+ const {api,fixture,logweek,review}=await import('../helpers/training.mjs')
+ let s=fixture({classic2:true,days:3,kg:90,increment:1,push:'wall',p:2,pull:'general',q:1,
+  block:12,shallow:12,deep:22,vestMin:2.5,vestStep:1,vestLimit:4,personalSetup:true},
+  t=>t.name==='Wall HSPU partials'?2:api.boxDay(t)==='volume'?8:5)
+ for(let w=1;w<=9;w++){
+  s=logweek(s,w)
+  if(w%4===0)s=review(s,w+1,'gain').next
+ }
+ s.week=10
+ const deep=t=>t.exec('plan(state,10)[2].list.find(x=>x.boxDepth===22)')
+ for(const field of ['vestAdjust','fixedVest']){
+  const t=run(s)
+  let restored
+  try{
+   assert.equal(api.dose(deep(t)),'2 × 4 at +2.5 kg + 1 × 3 at BW')
+   t.click('#dock [data-view=plan]')
+   t.click('#boxLoads')
+   t.click('#boxForm [name='+field+']')
+   t.save('#boxForm')
+   assert.equal(t.data().c[field],field==='fixedVest')
+   restored=run(t.data())
+   for(const view of [t,restored]){
+    const x=deep(view)
+    assert.equal(x.loadKg,0)
+    assert(!x.valuesBySet)
+    assert.equal(api.dose(x),'4/4/3 reps',field)
+   }
+  }finally{
+   restored?.close()
+   t.close()
+  }
+ }
+ console.log('Classic 2.0 Box loads switches preserve the proven deep box dose after reload')
+}
+vestDuringTrial().catch(e=>{console.error(e);process.exitCode=1})
+
 // A weak retest should expose the cost of accepting it before the cycle is archived.
 async function closing(){
  const {fixture,logweek,review,dates}=await import('../helpers/training.mjs')

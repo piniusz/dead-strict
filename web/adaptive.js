@@ -512,13 +512,15 @@ function adaptiveWeighted(s,w,t,base,x,visits,preview,blocked,changed=false){
  // Each slot keeps the week 4 return until its first working visit.
  const restore=blockStart(w)===5&&last?.w<5&&carry?.n===x.n&&carry.scale<1&&
   adaptiveRetestRecovered(s,t,carry,history)
- if(carry?.n===x.n&&Number.isFinite(carry.kg)&&carry.kg>=0&&carry.kg<=200&&
-    (restore||!snap&&adaptiveCarryCurrent(s,w,carry.date??base.date))){
+ if(carry?.n===x.n&&Number.isFinite(carry.kg)&&carry.kg>=0&&carry.kg<=200&&(restore||!snap)){
   const prior=+(carry.bw??base.bw??bw),scale=restore?1:carry.scale??1
   const adjusted=Math.min(carry.kg,rounded((prior+carry.kg)*scale-bw))
   if(prior>0&&scale>0&&scale<=1&&allowed(adjusted)){
    if(restore&&adjusted!==kg)x.restoredLoad=true
-   kg=adjusted
+   // After a break use the easier of the test-based start and the last
+   // proven dose. Expiry alone cannot earn a heavier volume day.
+   const current=restore||adaptiveCarryCurrent(s,w,carry.date??base.date)
+   kg=current?adjusted:Math.min(kg,adjusted)
   }
  }
  const clean=!!last?.good&&!blocked&&!x.restoredLoad

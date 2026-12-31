@@ -89,6 +89,7 @@ console.log('PASS missing, submaximal, flagged, changed and stale evidence exclu
   const deep=lifts(changed,7)[2]
   assert.equal(deep.loadKg,0)
   assert(!deep.valuesBySet)
+  assert.equal(api.dose(deep),'3 × 3','Restore the last full BW work, excluding the mixed 4/3/3 trial')
  }
  state=logweek(logweek(state,7),8)
  const weak=review(state,9,(a,t)=>{if(api.boxDay(t)==='strength')a.max=2}).next

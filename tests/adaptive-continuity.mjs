@@ -29,6 +29,43 @@ const targets=s=>{
  const [wall,volume,,heavy]=list(s,1).filter(x=>x.key)
  return [-wall.model.next,wall.r,heavy.loadKg,volume.loadKg]
 }
+// After 21 days unopened, the formula can lower a working load. Improved
+// tests must not raise a volume slot just because its carry has expired.
+for(const classic2 of [false,true]){
+ let s=fixture({...config,adaptive:!classic2,classic2,push:'dip',p:3,increment:1,focus:[]})
+ for(let w=1;w<=16;w++){
+  s=logweek(s,w)
+  if(w%4===0&&w<16)s=review(s,w+1,'gain').next
+ }
+ for(const a of Object.values(s.logs))a.loggedAt='2026-12-24T11:00:00Z'
+ const next=review(s,17,'carry').next
+ const open=(days,bw=90)=>{
+  const plan=restored(next),carry=classic2?plan.classic2Carry:plan.adaptiveCarry
+  carry.started=new Date(Date.parse(carry.started)-days*86400000).toISOString().slice(0,10)
+  plan.weighIns={1:bw}
+  return plan
+ }
+ const weighted=state=>list(state,1).filter(x=>x.key&&['primary','volume'].includes(x.adaptiveRole))
+ const loads=state=>{
+  const work=weighted(state)
+  assert.equal(work.length,4)
+  for(const x of work)assert.deepEqual([x.s,x.r],[3,x.adaptiveRole==='primary'?3:6])
+  return ['primary','volume'].flatMap(role=>['Weighted chin-up','Weighted dip'].map(n=>
+   work.find(x=>x.adaptiveRole===role&&x.n===n).loadKg))
+ }
+ const earned=classic2?[33,28,22,14]:[32,27,21,17]
+ assert.deepEqual(loads(next),earned)
+ for(const days of [19,20])assert.deepEqual(loads(open(days)),earned)
+ for(const days of [21,22]){
+  assert.deepEqual(loads(open(days)),[30,25,...earned.slice(2)])
+  assert.deepEqual(loads(open(days,92)).slice(2),earned.slice(2).map(kg=>kg-2))
+  assert.deepEqual(loads(open(days,88)).slice(2),earned.slice(2))
+ }
+ const limited=open(22)
+ limited.c.stationKg=limited.c.dipLimit=100
+ assert(weighted(limited).every(x=>!x.s))
+}
+console.log('Expired carries cap opening chin and dip volume in Adaptive and Classic 2.0')
 const beforeFinalWork=[]
 let afterDepthTrial,beforeDecline,beforeRollover
 for(const vestLimit of [15,0]){
