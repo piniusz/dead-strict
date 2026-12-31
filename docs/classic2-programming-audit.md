@@ -1,8 +1,21 @@
 # Dead Strict · Classic 2.0 programming review
 
-**Review only.** Assess the programming in [06cac10](https://github.com/piniusz/dead-strict/commit/06cac105fb870b8fb46eedae789433304f5707d3) on [feat/classic-2](https://github.com/piniusz/dead-strict/tree/feat/classic-2). Leave main and production untouched. The [technical audit](https://github.com/piniusz/dead-strict/blob/feat/classic-2/docs/classic2-technical-audit.md) covers software reproduction and storage.
+**Review only.** Assess the programming in [fe742ea](https://github.com/piniusz/dead-strict/commit/fe742ea680f3e801732614e21c8a121550255b5e) on [feat/classic-2](https://github.com/piniusz/dead-strict/tree/feat/classic-2). Leave main and production untouched. The [technical audit](https://github.com/piniusz/dead-strict/blob/feat/classic-2/docs/classic2-technical-audit.md) covers software reproduction and storage.
 
 **Please assess stimulus, fatigue, exercise transfer and the quality of the evidence required for each increase.** For each concern, give the athlete profile, the week that exposes it, your proposed prescription and the trade-off. Separate safety or progression blockers from coaching preferences.
+
+## Four decisions to review after the 06cac10 audit
+
+The original improving cycle below is unchanged. The new rules concern interrupted training, equipment changes, deeper-than-planned reps and a pain stop during practice.
+
+| Scenario | Prescription to assess | Coaching question |
+| --- | --- | --- |
+| 21 or more days between cycle close and reopening | Use the easier of the test-based start and the last working load adjusted for current bodyweight. At 90 kg both heavy lifts ease back. The two volume lifts stay at their earlier weights. | Should a layoff also reduce the number of volume sets on the first visit? |
+| Vest switch during a split | In the 2.5 kg minimum vest example, two sets of four at +2.5 kg followed by three at BW become 4/4/3 at BW. The athlete already completed this at BW. A weak test can still cap it. | Does preserving the earned rep count give enough stimulus when the vest is unavailable? |
+| Week 7 top set touches the floor | A clean floor rep satisfies the 11 cm target. After the successful week 8 retest, prescribe two singles at 11 cm and two doubles at 12 cm. Keep the floor rep out of the exact 11 cm calibration. | Is one additional harder set a suitable increase after an unexpectedly deep single? |
+| Pain stop on Friday practice | Keep the practice log. Hold further optional singles until a later regular wall visit and its morning check are clean. Other symptom precautions still apply. | Is that enough evidence to reintroduce the two easy singles? |
+
+In the break simulation the athlete uses 1 kg increments and closes with **Keep current test**. From day 21 the heavy chin-up and dip return to +30 and +25 kg respectively. In Adaptive the volume pair stays at +21 and +17 kg. In Classic 2.0 it stays at +22 and +14 kg. A break alone cannot justify adding weight.
 
 ## What was programmed
 
