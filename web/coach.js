@@ -10,10 +10,24 @@ const adaptiveThemes=[
  ['Consolidate','Keep the standard','Week 12 uses recovery and training evidence. No retest is required.'],
  ['Finish','Practice and taper','Keep familiar setups in week 15. Check specific goals while fresh in week 16.']
 ]
+const generalThemes=[
+ ['Foundation','Find repeatable loads','Choose a setup you can repeat with the listed reserve. Log the load and reps for each set.'],
+ ['Build','Add clean reps','Use the same setup and work toward the top of each rep range. Check recovery the next morning.'],
+ ['Develop','Earn a harder step','Reach the top of the range on every set twice with reserve before adding weight or reducing assistance.'],
+ ['Review','Compare your training','Check reps and load at the same setup. Week 16 is lighter. Review recovery before the next cycle.']
+]
+function trainingThemes(c){
+ if(c.adaptive)return adaptiveThemes
+ if(!classicExtras(c))return themes
+ if([c.push,c.pull].every(goal=>goal==='general'||goal==='none'))return generalThemes
+ return [themes[0],themes[1],
+  ['Intensify',themes[2][1],'Use shorter, faster sets and more rest for your specific goals. Keep building reps in range on general and muscle work.'],
+  ['Review',themes[3][1],themes[3][2]]]
+}
 function previewing(s,w){return !!s.tests&&blockStart(w)>activeStart(s)}
 function roadmap(w){
  const b=phase(w),active=activeStart(state)
- const labels=state.c.adaptive?adaptiveThemes:themes
+ const labels=trainingThemes(state.c)
  const route=b===3?movements(state).map(t=>esc(t.name+(boxDay(t)?' '+t.setup.split(' · ')[0]:''))+' · '+esc(fourthRule(state,t).action)).join('<br>'):''
  return '<div class="road">'+labels.map(([label],k)=>'<button data-w="'+(4*k+1)+'" aria-pressed="'+(k===b)+'"><small>W'+(4*k+1)+'–'+(4*k+4)+'</small>'+label+'<small>'+(4*k+1===active?'Active':4*k+1>active?'Preview':'History')+'</small></button>').join('')+'</div>'+
  '<div class="focus"><b>'+labels[b][1]+'</b><button data-guide="overview">Coaching guide</button><p>'+labels[b][2]+(route?'<br><br>'+route:'')+'</p><button data-map="1">Compare all 16 weeks</button></div>'
@@ -21,35 +35,41 @@ function roadmap(w){
 function nextAction(w){
  const active=activeStart(state),next=active+4
  const future=previewing(state,w)
+ const items=movements(state),extras=classicExtras(state.c),generalOnly=extras&&!items.length
  const pending=Object.keys(state.logs).filter(k=>!state.logs[k].joints&&state.logs[k].workoutDate!==localDate()&&parseInt(k)>=active)
  const review=state.reviews?.[blockStart(w)]
- const decisions=review?'<details class="decisions"><summary>Why this block?</summary>'+movements(state).map(t=>{
+ const decisions=review&&!generalOnly?'<details class="decisions"><summary>Why this block?</summary>'+items.map(t=>{
  const a=review[t.key]
  return !a?'':'<p><b>'+t.name+' · '+a.action+'</b><br>'+esc(a.reason)+'</p>'
  }).join('')+'</details>':''
  const latest=blockStart(w)===active
  let text=future?'Preview only · Assumes clean training and an unchanged test. Review week '+(next-1)+' to unlock the next prescription.':latest?'Week '+(next-1)+' review · Retest when recovered. Carry forward any result you cannot safely retest.':'This is a previous block. Your active prescription starts in week '+active+'.'
  if(latest&&next===13)text='Week 12 is an easy deload without testing. Review each lift to choose its next block.'
- if(state.c.adaptive&&latest){
-  if(!movements(state).length)text='Review week '+(next-1)+' · Check your rep ranges and recovery. No max tests.'
-  else if(next===13)text='Week 12 · Check recovery. Reduce volume only when needed. No retest.'
+ if(generalOnly&&future)text='Preview only · Review week '+(next-1)+' to unlock the next prescription.'
+ if((state.c.adaptive||extras)&&latest){
+  if(!items.length)text='Review week '+(next-1)+' · Check your rep ranges and recovery. No max tests.'
+  else if(state.c.adaptive&&next===13)text='Week 12 · Check recovery. Reduce volume only when needed. No retest.'
   if(!pending.length&&adaptiveOffers(state,w).length)text+=' Bulk · Open Bodyweight to review an optional two extra weekly sets.'
  }
  if(pending.length)text+=' '+pending.length+' morning check'+(pending.length===1?'':'s')+' outstanding.'
  const action=latest||future?'<button class="btn" data-review="'+next+'">'+(next===17?'Cycle review':'Review block')+'</button>':'<button class="btn" data-w="'+active+'">Active block</button>'
  return '<div class="testbar"><div>'+text+'</div>'+action+'</div>'+decisions+
- '<div class="smallactions"><button data-history="true">Test history</button><button data-weight="'+w+'">Bodyweight · '+bodyAt(state,w)+' kg'+(state.c.adaptive?' · '+nutritionLabels[adaptiveMode(state,w)]:'')+'</button>'+(active===1&&!hasWork()&&!future?'<button data-assess="1">Edit baseline</button>':'')+'</div>'
+ '<div class="smallactions">'+(generalOnly?'':'<button data-history="true">Test history</button>')+
+ '<button data-weight="'+w+'">Bodyweight · '+bodyAt(state,w)+' kg'+(state.c.adaptive||extras?' · '+nutritionLabels[adaptiveMode(state,w)]:'')+'</button>'+
+ (!generalOnly&&active===1&&!hasWork()&&!future?'<button data-assess="1">Edit baseline</button>':'')+'</div>'
 }
 function mapView(){
  const active=activeStart(state)
- const intro=state.c.adaptive?'Future targets are estimates. Logged sessions and recovery determine your next step. Review every four weeks. Check specific goals in weeks 4, 8 and 16.':'The first three weeks build toward the last target shown. The fourth is a deload. Previews assume a successful review. Your recorded results take priority.'
- show('16-week roadmap','<p>'+intro+'</p>'+(state.c.adaptive?adaptiveThemes:themes).map(([label,focus],k)=>{
+ const intro=state.c.adaptive?'Future targets are estimates. Logged sessions and recovery determine your next step. Review every four weeks. Check specific goals in weeks 4, 8 and 16.':
+  classicExtras(state.c)?'Every fourth week is lighter. General and muscle work progress from logged sets and recovery. '+(movements(state).length?'Retest only specific goals in weeks 4, 8 and 16.':'No max tests are required.'):'The first three weeks build toward the last target shown. The fourth is a deload. Previews assume a successful review. Your recorded results take priority.'
+ show('16-week roadmap','<p>'+intro+'</p>'+trainingThemes(state.c).map(([label,focus],k)=>{
  const start=k*4+1,blocks=[0,1,2,3].map(offset=>sessionWeek(state,start+offset,true))
  let rows=''
  blocks[0].forEach((d,i)=>d.list.forEach((x,j)=>{
  if(!x.id&&!x.adaptive)return
- const cells=blocks.map(days=>days[i].list[j])
+ const cells=blocks.map(days=>days[i]?.list[j])
  rows+='<div class="maprow"><b>'+d.day+' · '+x.n+'</b><span>'+esc(x.note)+'</span><div>'+cells.map((y,q)=>{
+  if(!y||!state.c.adaptive&&x.adaptive&&x.n!==y.n)return '<span><small>W'+(start+q)+'</small>—</span>'
   const depth=y.s&&!y.replaced&&y.adaptive&&y.model?.kind==='depth'?'<small>'+Math.abs(y.model.next)+' cm '+(y.model.next>0?'deficit':'target')+'</small>':''
   const extra=depth|| (y.s&&!y.replaced&&y.note!==x.note&&loadOn(y)!==loadOn(x)?'<small>'+(loadOn(y)?'+'+loadOn(y)+' kg':'Unloaded')+'</small>':'')
   return '<span><small>W'+(start+q)+'</small>'+(y.replaced?'Retest':y.s?esc(dose(y)):y.r)+extra+'</span>'
@@ -125,10 +145,18 @@ function resultLabel(t,a){
 }
 function guide(){
  if(state.c.adaptive)return show('Adaptive training','<div class="reading"><h3>Specific goals</h3><p>Practice first with full rest. Compare clean reps at a fixed standard. Retest specific goals in weeks 4, 8 and 16 when recovered.</p><h3>General development</h3><p>Keep two or three reps in reserve. Reach the top of the range twice before adding resistance or reducing support.</p><h3>Muscle priorities</h3><p>Pair arm exercises after the main lifts. Compare photos and measurements under similar conditions at weeks 1, 8 and 16. Follow the weekly doses in your plan.</p><h3>Weekly bodyweight</h3><p>Open Plan → Bodyweight to choose Maintain, Bulk or Cut. Bodyweight changes affect total load and station checks. Added weight follows your training results.</p><p>From week 9 in Bulk, you can accept two extra weekly isolation sets for one stalled priority at a time, up to four extra sets per cycle. Cut can reduce sets after repeated losses in reps.</p><h3>Recovery</h3><p>Record the next morning’s response. Week 12 can be a lighter week if performance is declining. Taper in week 15. Stop for pain or loss of control.</p></div>')
- show('Training guide',`<div class="reading"><h3>Start with the exact skill</h3>
+ const extras=classicExtras(state.c)
+ const extraGuide=extras?`<h3>General and muscle work</h3>
+ <p>Use a repeatable setup and log the actual load, reps and reps in reserve (RIR). Reach the top of the range on all sets twice with the prescribed reserve and normal recovery before increasing the load one step. With bodyweight exercises, make one small change in difficulty.</p>
+ <p>Do priority exercises after your main work. Follow the final-set RIR shown for each exercise. Check recovery the next morning. Compare the last two visits in Progress.</p>
+ <h3>Weekly bodyweight</h3><p>Choose Maintain, Bulk or Cut in Plan → Bodyweight. From week 9 in Bulk, a stalled priority muscle may qualify for two extra isolation sets per week, up to four extra sets per cycle. In Cut, repeated rep losses can reduce isolation sets. Changing phases leaves strength targets alone.</p>`:''
+ if(extras&&!movements(state).length)return show('Classic training','<div class="reading">'+extraGuide+
+  '<h3>Every fourth week</h3><p>Weeks 4, 8, 12 and 16 are lighter. Open Review block to check training and recovery. General work requires no max tests.</p>'+
+  '<h3>Recovery</h3><p>Warm up and leave the listed reserve. Light reduces sets for general and priority work. Rest removes the session. Stop for pain or loss of control. Use Recovery to manage a pause. Seek clinical guidance for persistent or worsening symptoms.</p></div>')
+ show('Training guide',`<div class="reading">${extraGuide}<h3>Start with the exact skill</h3>
  <p>Choose one push and one pull at most. Only main movements need testing. Planks, rows, shrugs and other supporting work use easy ranges. Use a familiar variation that gives repeatable clean reps. If you only have one rep, make it easier before testing. Match range, grip, support and equipment. A slow or shortened rep ends the test.</p>
  <h3>Train with a buffer</h3><p>Warm up, then practice two easy sets. Leave the listed number of clean reps in reserve (RIR). Lower under control, then try to move up quickly. For holds, end before your position changes. A faster rep at identical depth is progress. Record that in your log.</p>
- <h3>Before training</h3><p>Use the readiness control if sleep, soreness or stress affect performance. Light cuts sets and removes accessories. Rest removes that session. Never cram missed work into tomorrow. See More → Recovery for pulling stages.</p>
+ <h3>Before training</h3><p>Use the readiness control if sleep, soreness or stress affect performance. ${extras?'Light reduces sets, including general and priority work.':'Light cuts sets and removes accessories.'} Rest removes that session. Never cram missed work into tomorrow. See More → Recovery for pulling stages.</p>
  <p>Use Time today to choose 30, 45 or 60 minutes before starting. Only optional exercises can move out. The day still shows any overrun after protecting main work, supporting lifts and rest. Compare weekly schedules in More before changing the next baseline.</p>
  <h3>Effort adjustments</h3><p>For wall partials, Box HSPU and weighted pull-ups, choose More → Goal settings. Log each set and record first and last RIR when known. Flag shorter rests. Check your joints the next morning.</p>
  <p>A changed press setup can call for a repeat. Two hard starts on strength pull-ups can lower the load one step. If reserve falls late twice, you may see a range such as 3–4 × 5. After three clean sets with at least 2 RIR, select Finish at 3 sets or do the fourth only if you can keep 2 RIR. See Training review for the reason.</p>
@@ -143,7 +171,7 @@ function guide(){
  <h3>Using Form Lab</h3><p>Open Form Lab from the navigation bar or from a supported exercise after logging a filmed set. Enter your effort or skip it before revealing the analysis. Video stays on this device. A clip by itself cannot earn a heavier target.</p>
  <h3>Saving your work</h3><p>Open More → Gym readiness before training offline. Unfinished workouts, baseline drafts and the Lab diary stay in this browser. Check a backup previews the plan before you replace anything. Review a dated forecast before updating your external program.</p>
  <h3>Choosing a harder variation</h3><p>Use Why this target? for the exact standard. Change one thing at a time. A new skill stage needs a fresh test. Select it in Training details and use Baseline tests. Your old cycle is archived. Goal settings holds your station rating and usable wall height. The Pull-up goal keeps strict singles separate from rep tests.</p>
- <h3>Accessory work</h3><p>Log weight, reps for each set, last-set RIR and your smallest increment. Start at 3 RIR, then 2, then 1 for triceps and delts or 2 for curls and push-ups. Follow recovery overrides. When all sets reach the ceiling at the target reserve with recovery confirmed, the next session adds one increment and restarts the range. Each variation has its own history. Skip optional sets when the priority lift slows. Assistance volume drops in weeks 9–12. On three- and four-day plans, arms and side delts fall on Days 1 and 3.</p>
+ ${extras?'':'<h3>Accessory work</h3><p>Log weight, reps for each set, last-set RIR and your smallest increment. Start at 3 RIR, then 2, then 1 for triceps and delts or 2 for curls and push-ups. Follow recovery overrides. When all sets reach the ceiling at the target reserve with recovery confirmed, the next session adds one increment and restarts the range. Each variation has its own history. Skip optional sets when the priority lift slows. Assistance volume drops in weeks 9–12. On three- and four-day plans, arms and side delts fall on Days 1 and 3.</p>'}
  <h3>Where the rules come from</h3><p>Mainente discusses leaving a buffer, monitoring speed, adapting frequency, technical regressions, and testing after lighter work. He illustrates 6×5s, 5×6s and 6×6s for a 10-second planche. His conditioning example concerns one athlete.</p>
  <p>Dead Strict chooses the 16-week sequence, loading percentages, estimated max formula, dose tables and review thresholds. These are coaching estimates. The published weighted program uses a 6–8 rep test, 5×5, light work and escalating triples. Dead Strict accepts 5–8, uses submaximal targets and avoids failed triples.</p>
  <h3>Read the original material</h3>`+[
@@ -161,9 +189,10 @@ function adaptiveWeigh(w){
  const locked='Finish or cancel the open workout before updating your weight or phase.'
  show('Weekly bodyweight','<form id="mass"><div class="eyebrow">Week '+w+' · '+localDate()+'</div>'+
   '<label>Average bodyweight (kg)<input name="bw" type="number" step=".1" min="30" max="250" required value="'+bodyAt(state,w)+'"></label>'+
-  '<p class="detail">Bodyweight can affect the starting load. If you gain weight between cycles, the added load drops in the increments you selected. Once you log a working load this cycle, a weigh-in alone keeps it steady. Total load and station checks use bodyweight plus added weight.</p>'+
+  (state.c.adaptive?'<p class="detail">Bodyweight can affect the starting load. If you gain weight between cycles, the added load drops in the increments you selected. Once you log a working load this cycle, a weigh-in alone keeps it steady. Total load and station checks use bodyweight plus added weight.</p>':
+   '<p class="detail">This weekly average updates unlogged weighted targets and station checks until your next weigh-in. Completed doses and original tests stay fixed.</p>')+
   '<label>Nutrition phase<select name="mode">'+Object.entries(nutritionLabels).map(([k,label])=>opt(k,label,mode)).join('')+'</select></label>'+
-  '<p class="detail">Applies from week '+w+' until you change it. Strength targets follow your training results.</p>'+
+  '<p class="detail">Applies from week '+w+' until you change it. '+(state.c.adaptive?'Strength targets follow your training results.':'Phase changes affect isolation sets only.')+'</p>'+
   '<div id="phaseAdvice" aria-live="polite"></div>'+
   (busy()?'<p class="caution" role="status">'+locked+'</p>':'')+
   '<button class="primary wide" '+(busy()?'disabled':'')+'>Save weight and phase</button></form>')
@@ -202,7 +231,7 @@ function adaptiveWeigh(w){
  }
 }
 function weigh(w){
- if(state.c.adaptive)return adaptiveWeigh(w)
+ if(usesRangeSlots(state.c))return adaptiveWeigh(w)
  show('Weekly bodyweight','<form id="mass"><p>Effective '+localDate()+' · Week '+w+'. This weekly average updates unlogged weighted targets from this week until the next weigh-in. Completed doses and original tests stay fixed. Measurements in Progress are for history only.</p><label>Bodyweight in kg<input name="bw" type="number" step=".1" min="30" max="250" required value="'+bodyAt(state,w)+'"></label><button class="primary wide">Save weight</button></form>')
  $('#mass').onsubmit=e=>{
   e.preventDefault()
@@ -290,8 +319,9 @@ function reviewBlock(start){
  const old=items.map(t=>prescribedTest(s,end,t))
  const evidence=items.map(t=>reviewEvidence(s,t,start))
  const title=finish?'Close this cycle':'Prepare weeks '+start+'–'+(start+3)
- const formIntro=c.adaptive&&!items.length?'Review your training and recovery. Your general work continues without max tests.':condition?'Review weeks 9–12 for each lift.<br>Keep your tests until week 16.':'Week '+end+' results are filled in.<br>Confirm recovery for each new test.'
- const how=c.adaptive&&!items.length?'Use the last two recovered visits at the same difficulty to judge progress.':condition?'Check the recommendation for each lift. Use Change to adjust the next step. Retest in week 16.':'Take one clean set while fresh. Use two warm-up sets, rest 3–5 minutes and stop before form or speed breaks down. Spread tests over separate days. Keep your current result if you are not ready. For offline training, choose Change and look under Next step.'
+ const generalOnly=usesRangeSlots(c)&&!items.length
+ const formIntro=generalOnly?'Review your training and recovery. Your general work continues without max tests.':condition?'Review weeks 9–12 for each lift.<br>Keep your tests until week 16.':'Week '+end+' results are filled in.<br>Confirm recovery for each new test.'
+ const how=generalOnly?'Use the last two recovered visits at the same difficulty to judge progress.':condition?'Check the recommendation for each lift. Use Change to adjust the next step. Retest in week 16.':'Take one clean set while fresh. Use two warm-up sets, rest 3–5 minutes and stop before form or speed breaks down. Spread tests over separate days. Keep your current result if you are not ready. For offline training, choose Change and look under Next step.'
  const html=items.map((t,i)=>{
  const a=old[i],e=evidence[i],v=drafts[i]||{},pull=isWeightedPull({n:t.name})
  const recommendCondition=decision(s,t,start).action==='Condition'
@@ -319,7 +349,7 @@ function reviewBlock(start){
  '<span class="reviewEvidence"></span>'+
  (h.length?'<details class="reviewLog"><summary>Training log · '+e.clean+' of '+e.total+' clean</summary>'+h.map(({n,a,v})=>'<p>W'+n+' · '+v+' · '+esc(a.actual||a.snapshot&&dose(a.snapshot)||'No reps recorded')+' '+esc(a.speed||'')+' '+esc(a.notes||'')+'</p>').join('')+'</details>':'')+'</section>'
  }).join('')
- $('#program').innerHTML='<form class="card assessment" id="review"><div class="line"><h2>'+title+'</h2><button class="square" type="button" id="cancel" aria-label="Close review">'+ic('close')+'</button></div><p class="reviewIntro">'+formIntro+'</p><details class="reviewHow"><summary>How to test</summary><p>'+how+'</p></details>'+blockBrief(s,end-3)+'<label>Current bodyweight (kg)<input type="number" step=".1" min="30" max="250" required name="bw" value="'+esc(drafts.bw||bodyAt(s,end))+'"></label>'+html+'<div id="weakReview"></div><p class="caution" role="alert" hidden id="reviewError"></p><button class="primary wide">'+(finish?'Archive and start next cycle':'Generate next block')+'</button></form>'
+ $('#program').innerHTML='<form class="card assessment" id="review"><div class="line"><h2>'+title+'</h2><button class="square" type="button" id="cancel" aria-label="Close review">'+ic('close')+'</button></div><p class="reviewIntro">'+formIntro+'</p><details class="reviewHow"><summary>'+(generalOnly&&!c.adaptive?'How to review':'How to test')+'</summary><p>'+how+'</p></details>'+blockBrief(s,end-3)+'<label>Current bodyweight (kg)<input type="number" step=".1" min="30" max="250" required name="bw" value="'+esc(drafts.bw||bodyAt(s,end))+'"></label>'+html+'<div id="weakReview"></div><p class="caution" role="alert" hidden id="reviewError"></p><button class="primary wide">'+(finish?'Archive and start next cycle':'Generate next block')+'</button></form>'
  const form=$('#review'),cards=[...form.querySelectorAll('.testitem')]
  cards.forEach((card,i)=>{
  const m=drafts[i]?.mode,select=card.querySelector('[name="mode"]')
@@ -528,8 +558,8 @@ function prepareBlockReview(current,start,items,modes,result,weakChoices){
  }
  })
  next={c:renewed,...carryLearningPreferences(s),...carryRecovery(s),singles:s.singles,boxSetup:s.boxSetup,...carryModels(s),accessories:carryAccessories(s),week:1,checks:{},logs:{},tests:{1:base},reviews:{1:reviews}}
- if(renewed.adaptive){
-  next.adaptiveCarry=adaptiveCycleCarry(s,tests)
+ if(usesRangeSlots(renewed)){
+  next.adaptiveCarry=renewed.adaptive?adaptiveCycleCarry(s,tests):classicAccessoryCarry(s)
   next.adaptiveNutrition={modes:{1:adaptiveMode(s,end)},bonuses:{}}
   if(s.evidenceVersion)next.evidenceVersion=s.evidenceVersion
  }

@@ -2,9 +2,20 @@
 
 ## Choose your programming
 
-**Classic** keeps existing plans and the two-, three- and four-day schedules. **Adaptive · 3 days** starts a separate 16-week plan. Choose it in **Set goals & restrictions**. An existing cycle keeps its programming until you start a new one.
+Choose **Classic** for two, three or four days a week or **Adaptive** for its three-day strength progression. Use **Set goals & restrictions** on first setup or **More** to prepare a new plan. Editing the draft leaves your active cycle and its logs intact. Starting a new plan archives the current one.
 
-In Adaptive, choose each direction independently. A **specific goal** gets priority practice and a benchmark. **General development** uses rep ranges for strength and size. **Off** omits that direction and its associated accessories. Keep at least one direction active. Choose up to two optional muscle priorities. Suggested pairs account for overlap with the main work.
+In either style, choose each direction independently. A **specific goal** gets priority practice and baseline tests. **General development** uses rep ranges for strength and size. **Off** omits that direction and its associated accessories. Keep at least one direction active. Choose up to two optional muscle priorities. Suggested pairs account for overlap with the main work.
+
+### Classic with General work or muscle priorities
+
+Choosing General in either direction or selecting a priority replaces the standard accessory checkboxes for that plan. With specific goals only, clear the priorities to use the standard accessories again. Accessory variations can be changed in **Plan → Accessory slots**. Use **Plan → Bodyweight** to set a nutrition phase.
+
+- Classic keeps its strength prescriptions. For example, on three days with wall partials and General pull, test the wall press and both box variations. Pull-ups, rows and pulldowns use rep ranges. General-only plans go straight to review without baseline tests.
+- Two days share pressing and pulling across both visits. Three days use the same General and priority schedule as Adaptive. Four days alternate push and pull, so both directions must be active. Main exercises come before isolation work.
+- Log the weight you used and confirm recovery the next morning. Complete every set at the top of the range twice with the same setup and the prescribed reserve to earn a small increase. **Progress** compares visits separately for each day.
+- Weeks 4, 8, 12 and 16 are lighter. Only specific goals have retests in weeks 4, 8 and 16. Week 15 remains a Classic training week. At cycle rollover, the last well-recovered isolation weights and nutrition phase carry forward. Extra Bulk sets reset.
+
+### Adaptive strength progression
 
 - Train on three separated days. With two specific goals, push leads Day 1 and pull leads Day 3. With one specific goal it leads Day 1. Log each set against its own target. For example, 3/2/2 means three reps in the first set and two in each remaining set.
 - Record normal recovery on a later morning. Repeated clean work earns a small increase. General work builds to the top of its range twice. Hold the setup steady when comparing attempts. Record new assistance or leverage with a fresh baseline.
@@ -32,7 +43,7 @@ A miss in the final working week can leave the heavy and volume days at differen
 
 ### Arms and shoulders with wall HSPU and weighted chin-ups
 
-For this combination, choose **Arms + Shoulders**. The seven existing isolation exercises start with two sets each. Under good recovery the following direct set totals are available. The strength exercises retain their own targets.
+On three-day Classic or Adaptive plans with this combination, choose **Arms + Shoulders**. The seven existing isolation exercises start with two sets each. Under good recovery the following direct set totals are available. The strength exercises retain their own targets.
 
 | Normal training week | Curls | Triceps | Side delts | Rear delts |
 | --- | --- | --- | --- | --- |
@@ -45,7 +56,9 @@ Keep about two clean reps in reserve on earlier isolation sets. The last set can
 
 ### Weekly bodyweight and nutrition
 
-Open **Plan → Bodyweight** for the selected week. Bodyweight affects initial prescriptions, combined load and equipment checks. Before the first visit on each weighted day, the plan accounts for bodyweight gained since the last successful work and rounds to your equipment increment. For example, a 90 kg athlete carrying +35 kg and +25 kg into the next cycle starts at +32.5 kg and +22.5 kg after a 1.5 kg gain with 2.5 kg steps. If the athlete cuts to 86 kg, completes both loads there and repeats the same test, the next cycle starts at +35 kg and +25 kg. Weight loss alone earns no increase. A weekly weigh-in leaves logged work and established loads within the cycle intact. The app checks each session against its recorded weight and equipment limits.
+Open **Plan → Bodyweight** for the selected week. In Classic, a new weight can change open weighted targets and station checks. Completed sessions stay fixed.
+
+In Adaptive, bodyweight affects initial prescriptions, combined load and equipment checks. Before the first visit on each weighted day, the plan accounts for bodyweight gained since the last successful work and rounds to your equipment increment. For example, a 90 kg athlete carrying +35 kg and +25 kg into the next cycle starts at +32.5 kg and +22.5 kg after a 1.5 kg gain with 2.5 kg steps. If the athlete cuts to 86 kg, completes both loads there and repeats the same test, the next cycle starts at +35 kg and +25 kg. Weight loss alone earns no increase. A weekly weigh-in leaves logged work and established loads within the cycle intact. The app checks each session against its recorded weight and equipment limits.
 
 - **Maintain** is the default. Follow the planned training ramp without extra sets.
 - **Bulk** can offer two extra weekly isolation sets for one stalled priority muscle from week 9. Choose the offer explicitly. The maximum is four additional weekly sets across the entire cycle, with at most one acceptance per block. They apply during Bulk and reset at rollover.
@@ -218,6 +231,7 @@ node tests/adaptive-goals.mjs --all-cycles
 node tests/adaptive-misses.mjs
 node tests/adaptive-continuity.mjs
 node tests/adaptive-nutrition.mjs
+node tests/classic-general.mjs
 ```
 
 With the published baseline commit `17a384f` available locally, run `node tests/classic-parity.mjs` to compare all 723 Classic configurations across 16 weeks.

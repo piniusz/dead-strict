@@ -39,19 +39,23 @@ function pathPanel(s,w,days){
  const test=push&&bench(s,w,push)
  const hint=push&&test&&!test.skip?reviewEvidence(s,push,active+4):null
  const status=paths.length?'Recovery active · '+paths.join(' and '):preview?'Viewing '+(w<active?'history':'a forecast'):pending.length?'Morning check due':blocked?'Check your equipment':missing.length?'Earlier work unlogged':(s.c.adaptive?adaptiveRecovery(s,w):recovery(w))?'Recovery week':'Your next step'
- const first=days.flatMap(d=>d.list.filter(x=>x.s&&(x.id||x.adaptive&&x.auxId)&&!s.logs[x.id||x.auxId]&&!x.replaced).map(x=>d.day+' · '+x.n+' · '+dose(x)))[0]
+ const first=days.flatMap(d=>{
+  const open=d.list.filter(x=>x.s&&(x.id||x.adaptive&&x.auxId)&&!s.logs[x.id||x.auxId]&&!x.replaced)
+  if(classicExtras(s.c)&&typeof studio!=='undefined')studio.order(open,x=>x,s.c)
+  return open.map(x=>d.day+' · '+x.n+' · '+dose(x))
+ })[0]
  const message=paths.length?'Review symptoms before loading.':
   preview?'Week '+active+' starts the current block. Open it for live targets.':
   pending.length?'Finish the recovery check before increasing the workload.':
   blocked?blocked.note:missing.length?'W'+Math.min(...missing)+' is missing. Log the work or mark the missed day as Rest. The dose stays on hold.':
-  recovery(w)?(s.c.adaptive&&!tracks.length?'Review your rep ranges and recovery. No max tests.':testScheduleText(s,w)):first||'Main work logged or held. Check the recovery notes below.'
+  recovery(w)?(usesRangeSlots(s.c)&&!tracks.length?'Review your rep ranges and recovery. No max tests.':testScheduleText(s,w)):first||'Main work logged or held. Check the recovery notes below.'
  const badge=!preview&&hint&&!paths.length&&!recovery(w)?'<div class="depthTrack"><span>Wall HSPU · '+esc(signedWall(test.depth??s.c.block))+' · '+(test.full?'Full ROM confirmed':hint.qualifying+'/2 qualifying weeks')+'</span><span class="meter"><i style="width:'+Math.min(100,hint.qualifying*50)+'%"></i></span></div>':''
  return (preview?'':equipmentNotice(s,w)+pullNotice(s,w))+'<section class="nextStep'+(paths.length||blocked?' attention':'')+'"><div class="eyebrow">'+status+'</div><strong>'+esc(message)+'</strong>'+badge+
   '<div class="coachActions">'+(preview?'<button data-w="'+active+'">Active block</button>':pending.length?'<button data-log="'+pending[0]+'">Morning check</button>':missing.length?'<button data-w="'+Math.min(...missing)+'">Open W'+Math.min(...missing)+'</button>':'')+
   '<button data-path="recovery">Recovery</button><button data-path="goals">Goal settings</button>'+(pull&&!s.c.adaptive?'<button data-path="single">Pull-up goal</button>':'')+'</div></section>'
 }
 function goalSettings(){
- const original=state,s=structuredClone(state),c=s.c,wall=['wall','ninety'].includes(c.push),pull=['pullup','chin'].includes(c.pull)||c.adaptive&&c.pull!=='none'
+ const original=state,s=structuredClone(state),c=s.c,wall=['wall','ninety'].includes(c.push),pull=['pullup','chin','general'].includes(c.pull)||c.adaptive&&c.pull!=='none'
  const wt=pull&&movements(s,activeStart(s)+3).find(t=>isWeightedPull({n:t.name}))
  const current=wt&&bench(s,activeStart(s)+3,wt)
  const confirmGrip=current&&!current.skip&&safeGrip(current.grip)==='Grip unconfirmed'
@@ -69,7 +73,7 @@ function goalSettings(){
  (pull?'<h3>Pulling station</h3>'+(confirmGrip?'<p>Identify the setup actually used for your current test. Leave blank if unsure.</p>'+gripField(wt,''):'')+num('stationKg','Verified combined working limit (kg)',600)+'<p>Use a limit confirmed for weighted pulling on this installed setup. This includes bodyweight. Set 0 if unverified. Weighted work stays on hold until confirmed.</p>':'')+
  (wall?'<h3>Vest</h3>'+num('vestLimit','Active vest limit in kg · Enter 0 for bodyweight only',40):'')+
  (c.push==='dip'?'<h3>Dip station</h3><label>Bar type and width<textarea rows="1" class="expandField" maxlength="80" name="dipSetup" placeholder="Parallel bars, 55 cm">'+esc(c.dipSetup||'')+'</textarea></label>'+num('dipLimit','Verified dip limit, bodyweight plus load (kg)',600)+'<p>This limit is independent of the pull-up station. Leave 0 to pause weighted dips.</p>':'')+
- (c.adaptive?'<h3>Training priorities</h3><p>'+esc(adaptiveDescription(c))+'</p>'+adaptiveRaiseSetting(c):'<h3>Accessory volume</h3><label>Weekly approach<select name="accessoryVolume">'+[['smart','Adaptive · Start lower, earn extra sets'],['low','Lower · Keep the starting volume'],['full','Full · Use the original allocation']].map(([k,v])=>opt(k,v,c.accessoryVolume||'smart')).join('')+'</select></label><p>'+(c.days>=3?'Days 1 and 3 each start with up to 2 lateral sets, 2 triceps sets and 1 curl set when enabled. ':'')+'Two recovered weeks of each slot and its main work unlock extra volume in Adaptive. Recovery overrides still apply.</p>')+
+ (usesRangeSlots(c)?'<h3>Training priorities</h3><p>'+esc(adaptiveDescription(c))+'</p>'+adaptiveRaiseSetting(c):'<h3>Accessory volume</h3><label>Weekly approach<select name="accessoryVolume">'+[['smart','Adaptive · Start lower, earn extra sets'],['low','Lower · Keep the starting volume'],['full','Full · Use the original allocation']].map(([k,v])=>opt(k,v,c.accessoryVolume||'smart')).join('')+'</select></label><p>'+(c.days>=3?'Days 1 and 3 each start with up to 2 lateral sets, 2 triceps sets and 1 curl set when enabled. ':'')+'Two recovered weeks of each slot and its main work unlock extra volume in Adaptive. Recovery overrides still apply.</p>')+
  '<p role="alert" id="goalError"></p><button class="primary wide">Save settings</button></form>')
  if(typeof studio!=='undefined')studio.previewPriority(s)
  $('#goalSettings').onsubmit=e=>{

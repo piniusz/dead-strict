@@ -4,7 +4,7 @@ const next='#assessment .line button.primary'
 function start(t){
  const {click,change,$}=t
  click('[data-profile-first]')
- assert(!$(setup+'[name=pull] option[value=general]'))
+ assert($(setup+'[name=pull] option[value=general]'))
  click(setup+'[data-program=adaptive]')
  assert($(setup+'[name=days]').disabled)
  assert.equal($(setup+'[name=days]').value,'3')
@@ -55,9 +55,11 @@ async function test(){
   assert(!restored.$('[data-edit]'))
   assert(restored.$('[data-days="2"]').disabled&&restored.$('[data-days="4"]').disabled)
   restored.click('#setup [data-program=classic]')
-  assert(!restored.$('#push option[value=general]'))
-  assert(!restored.$('#pull option[value=general]'))
-  assert(restored.$('#generate').disabled)
+  assert.equal(restored.$('#push').value,'general')
+  assert.equal(restored.$('#pull').value,'general')
+  assert.equal(restored.$('#focusSettings [data-focus=arms]').getAttribute('aria-pressed'),'true')
+  assert(restored.$('#focusSettings [name=sixRaises]').checked)
+  assert(!restored.$('#generate').disabled)
   restored.change('#push','dip')
   assert(!restored.$('#generate').disabled)
   assert.deepEqual(restored.data(),s)

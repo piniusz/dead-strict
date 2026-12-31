@@ -82,7 +82,7 @@ function chooseDay(days,w){
 }
 function sessionHeader(days,w,i){
  const d=days[i],block=phase(w),active=activeStart(state)
- return '<div class="weekline"><button aria-label="Previous week" data-w="'+(w-1)+'" '+(w<=1?'disabled':'')+'>'+ic('next')+'</button><button data-view="plan">Week '+w+' · '+(state.tests?(state.c.adaptive?adaptiveThemes:themes)[block][0]:'Training')+ic('down',16)+'</button><button aria-label="Next week" data-w="'+(w+1)+'" '+(w>=(state.logs?16:4)?'disabled':'')+'>'+ic('next')+'</button></div>'+
+ return '<div class="weekline"><button aria-label="Previous week" data-w="'+(w-1)+'" '+(w<=1?'disabled':'')+'>'+ic('next')+'</button><button data-view="plan">Week '+w+' · '+(state.tests?trainingThemes(state.c)[block][0]:'Training')+ic('down',16)+'</button><button aria-label="Next week" data-w="'+(w+1)+'" '+(w>=(state.logs?16:4)?'disabled':'')+'>'+ic('next')+'</button></div>'+
  '<div class="daypicker">'+days.map((day,j)=>{
  const done=day.list.some((x,k)=>state.checks[w+'-'+j+'-'+k])&&!trackButton(day,w,j)&&blockStart(w)===active
  return '<button data-session="'+j+'" aria-pressed="'+(i===j)+'">'+esc(day.day)+(done?ic('check',15):'')+'</button>'
@@ -260,7 +260,7 @@ function strengthPanel(s){
   }
   return '<div class="goalPath"><b>'+esc(levels[0])+'</b>'+'<div>'+steps.map((v,i)=>i===index?'<strong aria-current="step">'+esc(v)+'</strong>':esc(v)).join(' → ')+'</div></div>'
  }).join('')
- const general=s.c.adaptive?adaptiveProgressPanel(s):''
+ const general=usesRangeSlots(s.c)?adaptiveProgressPanel(s):''
  if(!lifts.length&&general)return general
  return general+goalHeadline(s,lifts,points)+'<h3>Milestones</h3>'+paths+'<h3>Strength · This cycle</h3><p class="detail">Training estimates include first-set reps in reserve.</p>'+
  lifts.map(t=>{
@@ -276,20 +276,23 @@ function strengthPanel(s){
 // General work has no max test. Keep its actual training record visible
 // beside any specific goals instead of rendering an empty milestone chart.
 function adaptiveDescription(c){
- const labels={arms:'Arms',shoulders:'Shoulders',biceps:'Biceps',triceps:'Triceps',chest:'Chest',back:'Back',sideDelts:'Side delts',lats:'Lats',upperBack:'Upper back'}
- return [goals.push[c.push]?.[0],goals.pull[c.pull]?.[0],...adaptiveFocus(c).map(k=>labels[k])].filter(Boolean).join(' · ')
+ const directions=['push','pull'].filter(side=>c.adaptive||c[side]!=='none').map(side=>goals[side][c[side]]?.[0])
+ return [...directions,...priorityNames(c)].filter(Boolean).join(' · ')
 }
 function adaptiveProgressPanel(s){
  const latest=new Map()
  for(const [id,a] of Object.entries(s.logs||{}).sort(([a],[b])=>a.localeCompare(b,'en',{numeric:true}))){
   if(!a.aux||!a.snapshot?.adaptive||!a.actual||a.resumed)continue
-  const n=a.snapshot.n,rows=latest.get(n)||[]
+  // Classic can use the same exercise at different ranges on different days.
+  const n=s.c.adaptive?a.snapshot.n:'Day '+(+id.split('-')[1]+1)+' · '+a.snapshot.n
+  const rows=latest.get(n)||[]
   rows.push({id,a});latest.set(n,rows.slice(-2))
  }
  const work=[...latest].map(([n,rows])=>'<p><b>'+esc(n)+'</b><br>'+rows.map(({id,a})=>
   'W'+parseInt(id)+' · '+esc(a.actual)+(String(a.snapshot.r).endsWith('s')?' s':' reps')+
   (+a.actualLoad?' · '+esc(a.actualLoad)+' kg':'')+' · '+esc(verdict(a,s,id))).join('<br>')+'</p>').join('')
- return '<section class="brief"><div class="eyebrow">Adaptive · Three days</div><h3>'+esc(adaptiveDescription(s.c))+'</h3>'+
+ const schedule=s.c.adaptive?'Adaptive · Three days':'Classic · '+s.c.days+' days per week'
+ return '<section class="brief"><div class="eyebrow">'+esc(schedule)+'</div><h3>'+esc(adaptiveDescription(s.c))+'</h3>'+
   '<p>Compare the last two visits at the same setup. Progress in range and check recovery. Measure size under similar conditions at weeks 1, 8 and 16.</p>'+
   (work?'<details><summary>General and muscle work</summary>'+work+'</details>':'<p>Log a session to see general and muscle work here.</p>')+'</section>'
 }

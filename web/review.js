@@ -28,7 +28,7 @@ function trainingReview(start=blockStart(state.week)){
   notes.push('Hold · '+sum('hold')+'. '+(labels.length?labels.join('. ')+'. ':'')+'Keep the same target and review the log before increasing.')
  }
  if(sum('reduce')||sum('repeat'))notes.push('Reduce · '+sum('reduce')+' / Repeat · '+sum('repeat')+'. Review missed sets, technique and effort.')
- if(!sum('count'))notes.push('Log your main exercises to compare weeks. Planned sets and unreviewed imports are excluded.')
+ if(!sum('count'))notes.push(classicExtras(s.c)?'Log your exercises to compare weeks. Planned sets and unreviewed imports are excluded.':'Log your main exercises to compare weeks. Planned sets and unreviewed imports are excluded.')
  else if(!notes.length&&sum('progress')===sum('count'))notes.push('Logged work met the targets with normal recovery. Follow the next planned step when ready.')
  const report=s.tests?movements(s,start).map(t=>movementReport(s,t,start)).join(''):''
  const total=sum('count'),clean=sum('progress'),pct=total?Math.round(100*clean/total):0
@@ -39,7 +39,9 @@ function trainingReview(start=blockStart(state.week)){
  const next=firstPending?'<button id="reviewPending" class="btn wide">Finish W'+parseInt(firstPending)+' morning check</button>':''
  const timeline='<div class="trend">'+rows.map(r=>'<div><b>W'+r.w+'</b><span><i style="width:'+100*r.progress/Math.max(1,r.count)+'%"></i></span><small>'+(r.count?r.progress+' / '+r.count:'No logs')+'</small></div>').join('')+'</div>'
  const measure=s.measurements?.[s.week]||{}
- show('Training review','<div class="reviewPane"><label>Four-week block<select id="reviewRange">'+[1,5,9,13].map(w=>opt(w,'Weeks '+w+'–'+(w+3),start)).join('')+'</select></label>'+banner+'<div class="metrics">'+stats.map(([k,v])=>'<div><b>'+v+'</b>'+k+'</div>').join('')+'</div><div class="tip">'+notes.map(esc).join('<br>')+'</div>'+next+effortReview(s,start)+'<h3>Clean work by week</h3>'+timeline+'<p class="detail">Clean means the target, technique, speed and recovery checks passed. Pending checks are included in the total.</p>'+coachPanel(s,start)+'<h3>Movement breakdown</h3>'+(report||'<p>Add your baseline tests for a movement review.</p>')+'<details class="path"><summary>How block decisions work</summary><p>Two clean weeks allow a volume build. Three unchanged comparable tests with clean work shift the focus to capacity. Adjustments in two loading weeks lead to easier conditioning. A form break or missed target reduces the dose. Missing evidence holds progression. Unresolved symptoms pause the movement. The block review applies these decisions.</p></details></div>'+
+ const breakdown=classicExtras(s.c)&&!report?'<p>Compare your last two visits in Progress → General and muscle work. Review each block after the lighter week. No max tests are required.</p>':
+  '<h3>Movement breakdown</h3>'+(report||'<p>Add your baseline tests for a movement review.</p>')+'<details class="path"><summary>How block decisions work</summary><p>Two clean weeks allow a volume build. Three unchanged comparable tests with clean work shift the focus to capacity. Adjustments in two loading weeks lead to easier conditioning. A form break or missed target reduces the dose. Missing evidence holds progression. Unresolved symptoms pause the movement. The block review applies these decisions.</p></details>'
+ show('Training review','<div class="reviewPane"><label>Four-week block<select id="reviewRange">'+[1,5,9,13].map(w=>opt(w,'Weeks '+w+'–'+(w+3),start)).join('')+'</select></label>'+banner+'<div class="metrics">'+stats.map(([k,v])=>'<div><b>'+v+'</b>'+k+'</div>').join('')+'</div><div class="tip">'+notes.map(esc).join('<br>')+'</div>'+next+effortReview(s,start)+'<h3>Clean work by week</h3>'+timeline+'<p class="detail">Clean means the target, technique, speed and recovery checks passed. Pending checks are included in the total.</p>'+coachPanel(s,start)+breakdown+'</div>'+
  '<h3>Measurements · History only</h3>'+Object.entries(s.measurements||{}).map(([w,m])=>'<p>W'+esc(w)+' · '+esc(m.kg)+' kg'+(m.arm?' · Arm '+esc(m.arm)+' cm':'')+(m.waist?' · Waist '+esc(m.waist)+' cm':'')+'</p>').join('')+
  '<form id="measure"><p>Record week '+s.week+' without changing your training loads. Use Plan → Bodyweight for future loads. Your current programming weight is '+bodyAt(s,s.week)+' kg.</p><div class="testfields">'+[['kg','Weight (kg)',30,250],['arm','Arm (cm)',10,80],['waist','Waist (cm)',30,220]].map(([k,l,min,max])=>'<label>'+l+'<input type="number" step=".1" min="'+min+'" max="'+max+'" name="'+k+'" '+(k==='kg'?'required':'')+' value="'+esc(measure[k]??(k==='kg'?bodyAt(s,s.week):''))+'"></label>').join('')+'</div><button class="btn wide">Save measurements</button></form>')
  bindCoach(start)
@@ -111,7 +113,7 @@ function goalPath(s,start){
   if(id==='none')continue
   const [name,...path]=goals[side][id]
   out+='<section class="brief"><div class="eyebrow">'+esc(name)+'</div>'+path.map((n,i)=>i+1==level?'<b>'+esc(n)+'</b>':esc(n)).join(' → ')
-  if(c.adaptive){
+  if(c.adaptive||id==='general'){
    const t=ts.find(t=>recoveryGroup(t.name)===side)
    out+='<p>'+esc(id==='general'?'Build to the top of each rep range twice with reserve before increasing difficulty. No maximum test.':t?adaptiveMilestone(t):'Repeat controlled work, then reassess.')+'</p></section>'
    continue
@@ -146,6 +148,7 @@ function goalPath(s,start){
 }
 function coachPanel(s,start){
  if(!s.tests)return ''
+ const items=movements(s,start)
  const {weeks,keys}=workload(s,start),sum=k=>weeks.reduce((n,w)=>n+w[k],0)
  const cards=proposalList(s,start),rows=facts(s,start),history=Object.values(s.choices||{}).reverse()
  const suggest=cards.map((r,i)=>'<section class="brief suggestion"><strong>'+esc(r.title)+'</strong><p>'+esc(r.why)+'</p><details><summary>Preview '+r.edits.length+' changes</summary>'+r.edits.map(e=>'<p>W'+e.w+' '+esc(e.day+' · '+e.n)+'<br>'+e.from+' → '+e.to+' sets × '+esc(e.reps)+' · '+esc(e.note)+'</p>').join('')+'</details><div class="coachActions">'+[['apply','Apply'],['keep','Keep plan'],['later','Remind in 24h']].map(([v,n])=>'<button type="button" data-choice="'+v+'" data-idx="'+i+'">'+n+'</button>').join('')+'</div></section>').join('')
@@ -154,7 +157,8 @@ function coachPanel(s,start){
  (history.length?'<details class="brief"><summary>Decision history · '+history.length+'</summary>'+history.map(h=>'<p>'+esc(h.date+' · '+h.title)+'<br>'+esc(({apply:'Applied',keep:'Kept plan',later:'Deferred 24h'})[h.choice])+' · W'+h.from+'–'+h.until+'</p>').join('')+'</details>':'')+
  '<h3>Workload</h3><section class="brief"><b>'+sum('started')+' of '+sum('scheduled')+' block sessions started</b><p>'+sum('tests')+' benchmarks · '+sum('practice')+' easy practice sets. These are separate from regular working sets.</p><p>'+sum('recorded')+' sets from entries · '+sum('estimated')+' inferred from completion. Each cell shows completed / planned sets. Groups overlap. Joint counts indicate exposure only.</p><table class="loads"><thead><tr><th>Sets</th>'+weeks.map(w=>'<th>W'+w.w+'</th>').join('')+'</tr></thead><tbody>'+group+'</tbody></table></section>'+
  (rows.length?'<details class="brief"><summary>Evidence by session</summary>'+rows.map(({a,n,w,v,location,pain})=>'<p>'+esc(['W'+w,n,v,signalSummary(a),a.lastRir?'RIR '+a.lastRir:'',a.actualLoad?'+'+a.actualLoad+' kg':'',a.sticking,a.supportUsed,location?location+' '+(a.side||'')+' '+pain+'/10':''].filter(Boolean).join(' · '))+'</p>').join('')+'</details>':'')+
- modelCards(s,start)+'<h3>Goal paths</h3>'+goalPath(s,start)+'<details class="brief"><summary>Block decisions · '+(s.reviews?.[start+4]?'saved':'provisional')+'</summary>'+movements(s,start).map(t=>{const d=s.reviews?.[start+4]?.[t.key]||decision(s,t,start+4,null);return '<p><b>'+esc(t.name+' · '+t.day+' · '+d.action)+'</b><br>'+esc(d.reason)+'</p>'}).join('')+'</details>'
+ modelCards(s,start)+'<h3>Goal paths</h3>'+goalPath(s,start)+
+ (classicExtras(s.c)&&!items.length?'':'<details class="brief"><summary>Block decisions · '+(s.reviews?.[start+4]?'saved':'provisional')+'</summary>'+items.map(t=>{const d=s.reviews?.[start+4]?.[t.key]||decision(s,t,start+4,null);return '<p><b>'+esc(t.name+' · '+t.day+' · '+d.action)+'</b><br>'+esc(d.reason)+'</p>'}).join('')+'</details>')
 }
 function chooseProposal(s,start,r,choice,now=Date.now()){
  const current=proposalList(s,start,now).find(x=>x.id===r.id)
@@ -245,6 +249,7 @@ function weakPanel(s,start,preview,choices){
  const findings=preview?.findings||detectWeakPoints(s,start)
  const memory=preview?.memory||s.athleteMemory||{}
  const safety=weakSafety(s,start)
+ if(classicExtras(s.c)&&!movements(s,start).length&&!memory.trials?.length&&!safety.banned.size)return ''
  const labels={'wall-transfer':'Wall transfer','deep-lag':'Deep range','fatigue-drop':'Work capacity'}
  const cards=findings.map((f,i)=>{
   const pick=choices?.get(weakId(f))

@@ -95,6 +95,7 @@ function sessionWeek(s,w,forecast=false){
  return days
 }
 function testScheduleText(s,w){
+ if(classicExtras(s.c)&&!movements(s,w).length)return 'Deload · Review your rep ranges and recovery. No max tests.'
  if(w===12)return s.c.adaptive?'Review recovery and repeat the last good dose if needed. No retest.':'Deload only · Review each movement before weeks 13–16.'
  const plans=sessionWeek(s,w).map(d=>{
  const tests=d.benchmarks.filter(b=>!b.reason&&!b.record?.skip)
@@ -191,7 +192,8 @@ function liftScript(s,weeks,forecast=weeks.length>1){
  extra.forEach((line,i)=>parts.push('// On another fresh day, warm up before the test.\n## Separate test '+(i+1)+' after '+d.day+'\n\n'+line))
  }
  for(const [date,tests] of booked)parts.push('// Confirm timing and recovery before testing. Warm up and rest fully.\n## Fresh tests '+date+'\n\n'+tests.join('\n\n'))
- if(parts.length)chunks.push('// Dead Strict week '+w+(forecast||previewing(s,w)?' - projection only. Review in Dead Strict before training.':'')+' Warm up before work sets.\n# Week '+w+' '+(w>=13?fourthName(s):phaseNames[phase(w)])+(recovery(w)&&!(s.c.adaptive&&w===12)?' Deload':'')+'\n\n'+parts.join('\n\n'))
+ const title=classicExtras(s.c)?trainingThemes(s.c)[phase(w)][0]:w>=13?fourthName(s):phaseNames[phase(w)]
+ if(parts.length)chunks.push('// Dead Strict week '+w+(forecast||previewing(s,w)?' - projection only. Review in Dead Strict before training.':'')+' Warm up before work sets.\n# Week '+w+' '+title+(recovery(w)&&!(s.c.adaptive&&w===12)?' Deload':'')+'\n\n'+parts.join('\n\n'))
  }
  return {manifest,script:chunks.join('\n\n'),skipped,aliases:[...aliases],total}
 }

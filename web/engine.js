@@ -4,8 +4,20 @@ const goals={
 }
 // General development has no test levels. Keep it out of classic stage enumeration.
 for(const side of ['push','pull'])Object.defineProperty(goals[side],'general',{value:['General '+side]})
-function goalOptions(side,c){
- return c.adaptive?{...goals[side],general:goals[side].general}:goals[side]
+function goalOptions(side){
+ return {...goals[side],general:goals[side].general}
+}
+// Existing Classic plans keep their original isolation slots and log IDs.
+// General and muscle priorities opt into the shared range-based exercises.
+function usesRangeSlots(c){
+ return !!c&&(!!c.adaptive||c.push==='general'||c.pull==='general'||Array.isArray(c.focus)&&c.focus.length>0)
+}
+function classicExtras(c){
+ return usesRangeSlots(c)&&!c.adaptive
+}
+function classicStrengthConfig(c){
+ return {...c,push:c.push==='general'?'none':c.push,pull:c.pull==='general'?'none':c.pull,
+  side:false,arms:false,rings:false}
 }
 function adaptiveTestMin(c,t){
  if(c.adaptive&&t.name==='Wall HSPU partials')return 1
@@ -285,7 +297,7 @@ function ladder(c,x,i){
 }
 function priorPlan(state,w){
  if(state.c.adaptive)return adaptiveBundle(state,w)
- const c=state.c
+ const c=classicExtras(state.c)?classicStrengthConfig(state.c):state.c
  if(!state.logs)return make(c,w)
  const easy=recovery(w),conditioning=w>=13,logs=state.logs
  const regular=['pullup','chin'].includes(c.pull)&&c.q===3
@@ -475,7 +487,7 @@ function arrangeIsolation(s,days){
 function bundle(s,w){
  if(s.c.adaptive)return adaptiveBundle(s,w)
  const a=priorPlan({c:s.c,logs:{}},1)
- arrangeIsolation(s,a)
+ if(!classicExtras(s.c))arrangeIsolation(s,a)
  a.forEach((d,i)=>d.list.forEach((x,j)=>{if(x.id){
  x.track=i+'-'+j
  x.key=testKey(x)
@@ -487,7 +499,7 @@ function bundle(s,w){
  }
  x.id=w+'-'+x.track
  }}))
- return a
+ return classicExtras(s.c)?adaptiveBundle(s,w,a):a
 }
 function movements(s,w=activeStart(s)){
  const items=[]
@@ -978,7 +990,7 @@ function budgetNote(d){
 
 function plan(s,w,forecast=false){
  if(s.c.adaptive)return adaptivePlan(s,w,forecast)
- if(!s.tests||!s.logs)return priorPlan(s,w)
+ if(!s.tests||!s.logs)return classicExtras(s.c)?bundle(s,w):priorPlan(s,w)
  const days=applyActions(s,w,basePlan(s,w,forecast))
  if(s.effortAdjustments===true)adjustFromLogs(s,w,days)
  offerStepUps(s,w,days)
@@ -1056,6 +1068,7 @@ function basePlan(s,w,forecast=false){
  if(s.c.adaptive)return adaptivePlan(s,w,forecast)
  const first=blockStart(w),b=phase(w),deload=recovery(w),preview=first>activeStart(s)
  const days=bundle(s,w),items=movements(s,w)
+ if(classicExtras(s.c))prescribeAdaptiveSlots(s,w,forecast,days,items)
  const reservation={used:Object.values(s.tests?.[first]||{}).some(r=>r.change)||Object.entries(s.logs||{}).some(([id,a])=>{
   const m=a.snapshot?.model
   if(blockStart(parseInt(id))!==first||parseInt(id)>w||m?.kind!=='box')return false
@@ -1069,7 +1082,10 @@ function basePlan(s,w,forecast=false){
  const off=ready==='rest'
  if(deload||b===3)d.tips=[deload?'Cut sets and remove load. Reassess after recovery, on a separate fresh day.':'Follow the route shown for each lift. Keep the prescribed reserve.']
  if(fatigue||off)d.tips=[off?'Rest today. Resume when recovered.':'Use easy assistance, skip extras and stop before fatigue.']
+ if(classicExtras(s.c)&&fatigue)d.tips=['Use easy assistance and fewer sets. Stop before fatigue.']
+ if(d.list.some(x=>x.finalRir))d.tips.push(isolationCue)
  d.list=d.list.map(x=>{
+ if(x.adaptive)return x
  if(!x.key){
  if(x.support){
  x.r=supportDose(x.n);x.s=deload||b===2?1:2;x.rir=x.r.includes('s')?'–':3
@@ -1665,7 +1681,10 @@ const accessoryIndex=new Map(Object.entries(accessorySlots).flatMap(([slot,g])=>
 function slotChoice(s,slot,i,w){
  const changes=s.accessories?.[slot+'-'+i]||{}
  for(let week=w;week>=1;week--)if(changes[week]!=null)return changes[week]
- if(s.c?.adaptive)return slot==='biceps'?(i===1?0:2):slot==='triceps'&&i===2?1:0
+ if(usesRangeSlots(s.c)){
+  if(slot==='biceps')return i===1?0:2
+  if(slot==='triceps'&&i===(s.c.days===2?1:2))return 1
+ }
  return 0
 }
 function slotStart(s,i,j,w){
@@ -1681,7 +1700,7 @@ function accessoryRows(s,week){
   const slot=accessoryIndex.get(x.n)?.slot
   if(!slot||x.key||x.adaptive&&!x.slot||!x.adaptive&&slot!=='chest'&&!isolationDay(s.c,i))return
   let from=slotStart(s,i,j,week)
-  while(from<=16&&((!s.c.adaptive&&recovery(from))||['rest','light'].includes(s.readiness?.[from+'-'+i])))from++
+  while(from<=16&&((!s.c.adaptive&&!x.adaptive&&recovery(from))||['rest','light'].includes(s.readiness?.[from+'-'+i])))from++
   rows.push({slot,i,j,day:d.day,from,value:slotChoice(s,slot,i,from)})
  }))
  return rows
@@ -1983,8 +2002,8 @@ function recommendModel(s,t,a,x,w,i,reservation={}){
 // No prescription or arm work from the retired plan becomes pulling credit.
 function trainingConfig(config,weighted=false){
  const c={...config}
- if(c.adaptive){
-  c.days=3
+ if(usesRangeSlots(c)){
+  if(c.adaptive)c.days=3
   c.focus=adaptiveFocus(c)
   c.raiseSets=c.raiseSets===6?6:4
  }
@@ -3023,7 +3042,7 @@ function testEvidenceIssue(t,a){
 function equipmentIssue(s,n,w,row){
  if(!row||!specified(row.value)||!Number.isFinite(+row.value))return ''
  const bw=specified(row.setup?.bw)?+row.setup.bw:bodyAt(s,w)
- if((isWeightedPull({n})||s.c.adaptive&&adaptiveStationPull(n)&&+row.value>0)&&(!pullAllowed(s,w,row.value)||bw+Number(row.value)>+s.c.stationKg))return 'The combined load exceeds the active pulling station limit.'
+ if((isWeightedPull({n})||(s.c.adaptive||s.c.pull==='general')&&adaptiveStationPull(n)&&+row.value>0)&&(!pullAllowed(s,w,row.value)||bw+Number(row.value)>+s.c.stationKg))return 'The combined load exceeds the active pulling station limit.'
  if(n==='Weighted dip'&&!dipAllowed(s,w,row.value,bw))return 'Check the active dip station, setup and combined load.'
  if(n==='Box HSPU'&&!vestAllowed(s,row.value))return 'The measured vest exceeds the active limit.'
  return ''

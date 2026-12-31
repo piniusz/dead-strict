@@ -20,62 +20,63 @@ const studio=(()=>{
  }
  // The first-run dialog and More edit the same program choices. The dialog
  // uses a local copy until Save setup, so closing it cannot change the draft.
- const focuses={arms:'Arms',shoulders:'Shoulders',biceps:'Biceps',triceps:'Triceps',chest:'Chest',back:'Back',lats:'Lats',upperBack:'Upper back',sideDelts:'Side delts'}
  const pairings={wall:['chest','lats'],dip:['upperBack','biceps'],planche:['lats','sideDelts'],ninety:['upperBack','biceps'],hand:['chest','back'],pullup:['chest','shoulders'],chin:['triceps','sideDelts'],lever:['chest','shoulders'],one:['chest','triceps']}
  function goalChoices(c,side){
-  if(!c.adaptive)return Object.entries(goals[side]).map(([k,v])=>opt(k,v[0],c[side])).join('')
-  const specific=Object.entries(goalOptions(side,c)).filter(([,v])=>v.length>1)
+  const specific=Object.entries(goalOptions(side)).filter(([,v])=>v.length>1)
   return opt('general','General development',c[side])+'<optgroup label="Specific goal">'+specific.map(([k,v])=>opt(k,v[0],c[side])).join('')+'</optgroup>'+opt('none','Off',c[side])
  }
+ const classicSchedule=new WeakMap()
  function programPicker(host,c,redraw){
   host.innerHTML='<fieldset class="trainingStyle"><legend>Programming</legend><div class="programOptions">'+
     [['classic','Classic'],['adaptive','Adaptive · 3&nbsp;days']].map(([key,title])=>'<button type="button" data-program="'+key+'" aria-pressed="'+(!!c.adaptive===(key==='adaptive'))+'">'+title+'</button>').join('')+
-    '</div><p class="detail">'+(c.adaptive?'Choose a specific goal for practice and tests, General for strength and size, or Off to skip a direction.':'Train specific goals on 2–4 days. Choose Adaptive for general work and muscle priorities.')+'</p></fieldset>'
+    '</div><p class="detail">'+(c.adaptive?'':'Train 2–4 days a week. ')+'Choose a specific goal for practice and tests, General for strength and size, or Off to skip a direction.</p></fieldset>'
   host.onclick=e=>{
    const key=e.target.closest('[data-program]')?.dataset.program
    if(!key||!!c.adaptive===(key==='adaptive'))return
    if(key==='adaptive'){
-    Object.assign(c,{adaptive:true,focus:[],raiseSets:4,days:3,priority:'balanced'})
+    classicSchedule.set(c,{days:c.days,priority:c.priority||'balanced'})
+    Object.assign(c,{adaptive:true,days:3,priority:'balanced'})
    }else{
-    for(const side of ['push','pull'])if(c[side]==='general')c[side]='none'
-    delete c.adaptive;delete c.focus;delete c.raiseSets
+    delete c.adaptive
+    Object.assign(c,classicSchedule.get(c))
    }
    redraw()
    host.querySelector('[data-program="'+key+'"]')?.focus({preventScroll:true})
   }
  }
- function focusNames(c){
-  const labels={...focuses}
-  if(c.push==='none')Object.assign(labels,{arms:'Biceps',shoulders:'Rear delts'})
-  if(c.pull==='none'||c.pull==='one')labels.arms='Triceps'
-  if(c.pull==='none')labels.shoulders='Side delts'
-  return adaptiveFocus(c).map(k=>labels[k]).join(' + ')
- }
+ function focusNames(c){return priorityNames(c).join(' + ')}
  function focusPicker(host,c,redraw){
-  host.hidden=!c.adaptive
-  if(!c.adaptive){host.replaceChildren();return}
   const push=c.push!=='none',pull=c.pull!=='none'
-  const available=Object.keys(focuses).filter(k=>
+  host.hidden=!push&&!pull
+  if(host.hidden){host.replaceChildren();return}
+  const available=Object.keys(priorityLabels).filter(k=>
    (push||!['triceps','chest','sideDelts'].includes(k))&&(pull||!['biceps','back','lats','upperBack'].includes(k))&&
    (c.pull!=='one'||k!=='biceps'&&(push||k!=='arms')))
-  const chosen=c.focus=adaptiveFocus(c).filter(k=>available.includes(k))
+  const chosen=adaptiveFocus(c).filter(k=>available.includes(k))
+  if(usesRangeSlots(c))c.focus=chosen
   const lateral=push&&chosen.some(k=>k==='sideDelts'||k==='shoulders')
   const limited=['hand','planche','ninety'].includes(c.push)||['one','lever'].includes(c.pull)
   const specialized=adaptiveSpecialization(c)
-  if(!lateral||limited||specialized||c.raiseSets!==6)c.raiseSets=4
+  if(usesRangeSlots(c)){
+   if(!lateral||limited||specialized||c.raiseSets!==6)c.raiseSets=4
+  }else{
+   delete c.focus
+   delete c.raiseSets
+  }
   const choices=[['arms','shoulders'],pairings[c.push],pairings[c.pull]].filter((pair,i,all)=>
    pair&&pair.every(k=>available.includes(k))&&all.findIndex(v=>String(v)===String(pair))===i)
   const summary=focusNames(c)
   host.innerHTML='<fieldset class="muscleOptions"><legend>Muscle priorities · optional</legend>'+
-   '<p class="detail">Choose up to two. Arms covers biceps and triceps. Shoulders covers side and rear delts.'+
+   '<p class="detail">Choose up to two. '+(!c.adaptive&&c.push!=='general'&&c.pull!=='general'?'Tap a priority to replace the standard accessories. Deselect all to restore them. ':'')+
+   'Arms includes biceps and triceps. Shoulders includes side and rear delts.'+
    (push&&pull?'':' Off excludes work for that direction.')+
    (c.pull==='one'?' One-arm pulling replaces curls.':'')+'</p>'+
    '<div class="focusGrid">'+available.map(k=>{
     const active=chosen.includes(k),disabled=!active&&(chosen.length>=2||!adaptiveValidFocus([...chosen,k]))
-    return '<button type="button" data-focus="'+k+'" aria-pressed="'+active+'" '+(disabled?'disabled':'')+'>'+focuses[k]+'</button>'
+    return '<button type="button" data-focus="'+k+'" aria-pressed="'+active+'" '+(disabled?'disabled':'')+'>'+priorityLabels[k]+'</button>'
    }).join('')+'</div>'+
-   (choices.length?'<div class="focusPairs"><small>Suggested pairs</small>'+choices.map((pair,i)=>'<button type="button" data-pair="'+i+'">'+pair.map(k=>focuses[k]).join(' + ')+'</button>').join('')+'</div>':'')+
-   '<p class="focusResult" role="status">'+(summary?'Focus · '+summary:'No extra emphasis')+'</p>'+
+   (choices.length?'<div class="focusPairs"><small>Suggested pairs</small>'+choices.map((pair,i)=>'<button type="button" data-pair="'+i+'">'+pair.map(k=>priorityLabels[k]).join(' + ')+'</button>').join('')+'</div>':'')+
+   '<p class="focusResult" role="status">'+(summary?'Focus · '+summary:usesRangeSlots(c)?'No extra emphasis':'Standard accessories')+'</p>'+
    (specialized?adaptiveRaiseSetting(c):lateral?(limited?'<p class="detail">Four weekly sets of lateral raises leave room for skill practice.</p>':
     '<label class="field"><input type="checkbox" name="sixRaises" '+(c.raiseSets===6?'checked':'')+'>Build from 4 to 6 weekly sets of lateral raises after week 4</label><p class="detail">Choose six only if you already recover well at that volume.</p>'):'')+
    '</fieldset>'
@@ -159,7 +160,12 @@ const studio=(()=>{
     '<p id="personalError" role="alert"></p><button class="primary wide">Save setup</button></form>')
   const form=$('#personalSetup')
   const fields=form.elements
-  function focus(){focusPicker($('#focusFirst'),c,focus)}
+  function focus(){
+   c.days=+fields.days.value
+   focusPicker($('#focusFirst'),c,focus)
+   $('#classicEquipment').hidden=usesRangeSlots(c)
+  }
+  fields.days.onchange=focus
   function levels(){
    $('#priorityFirstLabel').hidden=!!c.adaptive||['push','pull'].some(side=>c[side]==='none')
    $('#levelsFirst').innerHTML=['push','pull'].map(side=>{
@@ -168,7 +174,7 @@ const studio=(()=>{
    }).join('')
    for(const k of ['p','q'])if(fields[k])fields[k].onchange=()=>{
     c[k]=+fields[k].value
-    if(c.adaptive)focus()
+    focus()
    }
    const single=c.push==='none'||c.pull==='none'
    fields.days.querySelector('[value="4"]').disabled=single
@@ -177,9 +183,8 @@ const studio=(()=>{
   }
   function redraw(){
    programPicker($('#programFirst'),c,redraw)
-   $('#classicEquipment').hidden=!!c.adaptive
    fields.days.disabled=!!c.adaptive
-   if(c.adaptive)fields.days.value='3'
+   fields.days.value=String(c.days)
    for(const side of ['push','pull'])fields[side].innerHTML=goalChoices(c,side)
    levels()
   }
@@ -215,6 +220,10 @@ const studio=(()=>{
  function baseline(form,from){
   form.dataset.from=from
   if(!booting)editing=true
+  const generalOnly=classicExtras(draft)&&!form.querySelector('.testitem')
+  $('.hero h1').textContent=generalOnly?'Set up your plan':'Find your baseline'
+  $('#empty p').textContent=(generalOnly?'Generate your plan':'Complete your baseline')+' to unlock your schedule and training insights.'
+  $('#empty [data-view="train"]').textContent=generalOnly?'Review plan':'Go to baseline'
   if(!from&&!state.tests){
    const actions=document.createElement('div')
    actions.id='baselineActions'
@@ -225,13 +234,14 @@ const studio=(()=>{
   }
   saveDraft(form,from)
  }
+ function coreMovement(x){return x.key||x.testKey||x.adaptiveRole==='general'}
  function order(array,get,c,isTest=()=>false){
   if(c.adaptive)return array.sort((a,b)=>Number(!!isTest(b))-Number(!!isTest(a)))
   if(!['push','pull'].includes(c.priority))return array
   const rank=v=>{
    if(isTest(v))return -1
    const x=get(v)
-   if(!x.key&&!x.testKey)return 3
+   if(!coreMovement(x))return 3
    return recoveryGroup(x.n)===c.priority?0:1
   }
   return array.sort((a,b)=>rank(a)-rank(b))
@@ -251,7 +261,7 @@ const studio=(()=>{
   const update=()=>{
    const c={...s.c,priority:form.elements.priority.value}
    host.innerHTML='<b>Week '+s.week+' · Remaining work</b>'+days.map((d,i)=>{
-    const main=d.list.filter(x=>x.key&&!x.replaced&&!x.optionalOff)
+    const main=d.list.filter(x=>coreMovement(x)&&!x.replaced&&!x.optionalOff)
     const open=order(main.filter(x=>trackOpen(s,s.week,i,x,d.list.indexOf(x))),x=>x,c)
     const held=main.filter(x=>x.paused||x.untested).map(x=>x.n)
     const tests=d.benchmarks.filter(b=>!b.reason&&!b.record).map(b=>b.t.name+' retest')
@@ -301,7 +311,7 @@ const studio=(()=>{
    '<label>Available days<select name="available">'+[2,3,4].map(t=>opt(t,t,draft.availableDays||initial)).join('')+'</select></label></div>'+
    '<div id="comparison" aria-live="polite"></div>'+
    '<label class="field"><input type="checkbox" required name="recover">I have room to recover between these visits.</label>'+
-   '<p class="detail">This changes your draft schedule. The active cycle, history and restrictions stay intact.</p><button class="primary wide">Use in next baseline</button></form>')
+   '<p class="detail">This changes your draft schedule. The active cycle, history and restrictions stay intact.</p><button class="primary wide">Use in next plan</button></form>')
   const form=$('#frequency')
   function update(){
    const limit=+form.elements.time.value,available=+form.elements.available.value
@@ -362,8 +372,8 @@ const studio=(()=>{
   const old=$('#resumeBaseline')
   if(old)old.remove()
   const pending=read(key,null)
-  if(page==='train'&&active&&pending?.source===liveBinding()&&(pending?.fields?.length||pending?.draft?.adaptive&&pending.editing)&&!$('#assessment')){
-   $('#trackHome').insertAdjacentHTML('beforeend','<button id="resumeBaseline" class="btn wide" data-continue>Continue unfinished baseline</button>')
+  if(page==='train'&&active&&pending?.source===liveBinding()&&(pending?.fields?.length||pending?.draft&&pending.editing&&usesRangeSlots(pending.draft))&&!$('#assessment')){
+   $('#trackHome').insertAdjacentHTML('beforeend','<button id="resumeBaseline" class="btn wide" data-continue>Continue unfinished '+(pending.fields?.length?'baseline':'plan')+'</button>')
   }
   if(page==='train'&&active){
    const el=$('#sessionHead')
@@ -391,21 +401,22 @@ const studio=(()=>{
    }).join('')
    return '<details class="weekPreviewDay"><summary>'+esc(d.day)+' · '+esc(d.title)+'<span>~'+d.time+' min</span></summary>'+tests+tags+'</details>'
   }).join('')
-  const focus=s.c.adaptive?focusNames(s.c):''
+  const priorities=usesRangeSlots(s.c)
+  const focus=priorities?focusNames(s.c):''
   return '<div class="viewing"><b>'+(here?'Current week':preview?w>state.week?'Forecast':'History':'Browsing')+' · Week '+w+'</b>'+
-   (s.c.adaptive?'<p>Adaptive · '+esc(label(s.c))+(focus?' · '+esc(focus):'')+'</p>':'')+
+   (priorities?'<p>'+(s.c.adaptive?'Adaptive':'Classic')+' · '+esc(label(s.c))+(focus?' · '+esc(focus):'')+'</p>':'')+
    '<p>'+(here?'Train opens here.':'Train stays on week '+state.week+'.')+(preview&&w>state.week?' Assumes clean work. Review each block to unlock targets.':'')+'</p></div>'+items
  }
  function session(days,w,i){
   const d=days[i],s=state,key=w+'-'+i,draft=read(liveKey,null)
   const budget=budgetAvailable(s,w,i,d)&&!dayHasWork(s,key)&&!(draft?.w===w&&draft.i===i)
   const remaining=order(d.list.filter((x,j)=>trackOpen(s,w,i,x,j)),x=>x,s.c)
-  const first=s.c.adaptive?remaining[0]:remaining.find(x=>x.key)||remaining[0]
+  const first=s.c.adaptive?remaining[0]:remaining.find(coreMovement)||remaining[0]
   const priority=!s.c.adaptive&&s.c.priority
   const pause=priority&&priority!=='balanced'&&d.list.find(x=>recoveryGroup(x.n)===priority&&(x.paused||x.untested))
   const open=remaining.length>0&&dayHasWork(s,key)
   const actual=typeof workoutUI!=='undefined'&&remaining.length?workoutUI.durationText(s,w,i,trackItems(s,w,i)):''
-  const main=remaining.filter(x=>x.key).map(x=>x.n)
+  const main=remaining.filter(x=>x.key||!s.c.adaptive&&coreMovement(x)).map(x=>x.n)
   const decision=movements(s,w).find(t=>t.key===first?.testKey)
   const gap=decision&&interruptionReview(s,decision,localDate())
   return (open?'<p class="effortNote"><b>Remaining today</b> · '+esc((main.length?main:remaining.map(x=>x.n)).join(', '))+'</p>':'')+
@@ -436,7 +447,7 @@ const studio=(()=>{
   const focus=rows.find(({e})=>e.failed||e.slow)||rows.find(({e})=>e.proof?.issueId)||rows.find(({e})=>e.good)||rows[0]
   const headline=groups.length?'Review recovery first':pending.length?'Check recovery':focus?.e.good?'Ready for block review':focus?.e.failed?'Start easier':'Keep the current target'
   const reason=groups.length?'Related '+groups.join(' and ')+' work is paused. Review before returning.':pending.length?pending.length+' exercise checks outstanding. Confirm on a later day.':
-   focus?focus.t.name+' · '+focus.e.msg:s.c.adaptive?'Build reps in each range. After two recovered sessions at the top, increase difficulty one step.':'Add a baseline to see targets for this cycle.'
+   focus?focus.t.name+' · '+focus.e.msg:usesRangeSlots(s.c)?'Build reps in each range. After two recovered sessions at the top, increase difficulty one step.':'Add a baseline to see targets for this cycle.'
   return '<section class="decisionCard"><div class="eyebrow">Next decision</div><h2>'+esc(headline)+'</h2><p>'+esc(reason)+'</p>'+
    (groups.length?'<button class="btn" data-open-recovery>Open Recovery</button>':pending.length?'<button class="btn" data-view="train">Go to Train</button>':
     focus?'<button class="btn" data-evidence="'+esc(focus.t.key)+'">See the evidence</button>':'')+'</section>'+

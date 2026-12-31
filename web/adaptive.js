@@ -15,6 +15,14 @@ function adaptiveFocus(c){
  if(Array.isArray(c.focus))for(const id of c.focus)if(adaptiveValidFocus([...selected,id]))selected.push(id)
  return selected
 }
+const priorityLabels={arms:'Arms',shoulders:'Shoulders',biceps:'Biceps',triceps:'Triceps',chest:'Chest',back:'Back',lats:'Lats',upperBack:'Upper back',sideDelts:'Side delts'}
+function priorityNames(c){
+ const labels={...priorityLabels}
+ if(c.push==='none')Object.assign(labels,{arms:'Biceps',shoulders:'Rear delts'})
+ if(c.pull==='none'||c.pull==='one')labels.arms='Triceps'
+ if(c.pull==='none')labels.shoulders='Side delts'
+ return adaptiveFocus(c).map(k=>labels[k])
+}
 // Phase preferences are dated. Accepted extras are separate from the
 // planned ramp, so changing a weigh-in cannot manufacture a new bonus.
 const adaptiveAreas={biceps:'Biceps',triceps:'Triceps',delts:'Side delts',rearDelts:'Rear delts'}
@@ -55,12 +63,12 @@ function adaptiveTrend(history,cut=false){
  return a===b&&b===c?'flat':''
 }
 function adaptiveOffers(s,w,mode=adaptiveMode(s,w)){
- if(!s.c.adaptive||mode!=='bulk'||w<9||w>=15||adaptiveRecovery(s,w)||
+ if(!usesRangeSlots(s.c)||mode!=='bulk'||w<9||w>=15||adaptiveRecovery(s,w)||
     blockStart(w)!==activeStart(s)||adaptiveBonus(s,16)>=4||
     Object.keys(s.adaptiveNutrition?.bonuses||{}).some(k=>blockStart(+k)===blockStart(w)))return []
  const candidates=new Map()
  const declines=adaptiveDeclines(s,w-4,w)
- for(const d of adaptiveBundle(s,w))for(const x of d.list){
+ for(const d of bundle(s,w))for(const x of d.list){
   if(x.adaptiveRole!=='isolation')continue
   const group=recoveryGroup(x.n)
   const unsafe=returnStatus(s,group).mode||needsReentry(s,w,0,group)||
@@ -73,7 +81,7 @@ function adaptiveOffers(s,w,mode=adaptiveMode(s,w)){
  return [...candidates].filter(([,ready])=>ready).map(([slot])=>({slot,label:adaptiveAreas[slot]}))
 }
 function adaptiveSaveMode(s,w,mode,slot=''){
- if(!s.c.adaptive||!Number.isInteger(w)||w<1||w>16||!['bulk','maintain','cut'].includes(mode))return false
+ if(!usesRangeSlots(s.c)||!Number.isInteger(w)||w<1||w>16||!['bulk','maintain','cut'].includes(mode))return false
  if(slot&&!adaptiveOffers(s,w,mode).some(o=>o.slot===slot))return false
  const state=s.adaptiveNutrition??={}
  ;(state.modes??={})[w]=mode
@@ -116,7 +124,7 @@ function adaptiveDeclines(s,from,until){
  const slots=new Map(),declines=new Set()
  for(const [id,a] of Object.entries(s.logs||{})){
   const [week,day,j,part]=id.split('-')
-  if(+week<from||+week>=until||[4,8,15,16].includes(+week)||part||!a.snapshot||a.easy||a.resumed)continue
+  if(+week<from||+week>=until||rangeRestWeek(s,+week)||part||!a.snapshot||a.easy||a.resumed)continue
   const key=day+'-'+j,rows=slots.get(key)||[]
   rows.push({week:+week,id,a});slots.set(key,rows)
  }
@@ -128,12 +136,16 @@ function adaptiveDeclines(s,from,until){
  }
  return declines
 }
+function rangeRestWeek(s,w){
+ return s.c.adaptive?[4,8,15,16].includes(w):recovery(w)
+}
 function adaptiveRecovery(s,w){
+ if(!s.c.adaptive)return recovery(w)
  return w===12?adaptiveDeclines(s,9,12).size>=2:[4,8,16].includes(w)
 }
 function adaptiveSpecialization(c){
  const focus=adaptiveFocus(c)
- return c.adaptive&&c.push==='wall'&&c.pull==='chin'&&+c.q===3&&focus.includes('arms')&&focus.includes('shoulders')
+ return (c.adaptive||+c.days===3)&&c.push==='wall'&&c.pull==='chin'&&+c.q===3&&focus.includes('arms')&&focus.includes('shoulders')
 }
 // Day order is fixed. The same seven slots absorb each step of the ramp.
 function adaptiveSetTarget(slot,i,w){
@@ -144,7 +156,9 @@ function adaptiveSetTarget(slot,i,w){
  return extra?Math.ceil(weekly/2):Math.floor(weekly/2)
 }
 function adaptiveSpecific(id){return id&&id!=='none'&&id!=='general'}
-function adaptiveBundle(s,w){
+// For Classic the tested lifts and their support work already have positions.
+// Append the shared General and priority slots after those positions are fixed.
+function adaptiveBundle(s,w,classicDays){
  const c=s.c, push=adaptiveSpecific(c.push),pull=adaptiveSpecific(c.pull),dual=push&&pull
  const areas=adaptiveFocus(c).flatMap(v=>adaptiveFocusGroups[v])
  const focus=k=>areas.includes(k)
@@ -170,7 +184,7 @@ function adaptiveBundle(s,w){
  const mainPull=dual?2:0
  const handstand=c.push==='hand'
  const wall=c.push==='wall'||c.push==='ninety'&&c.p===1
- if(push){
+ if(push&&!classicDays){
   if(wall){
    const starter=c.push==='wall'&&c.p===1,full=c.push==='wall'&&c.p===3
    const x=primary(0,starter?'Pike push-up':full?'Full-ROM wall HSPU':'Wall HSPU partials',starter?5:2,
@@ -198,7 +212,7 @@ function adaptiveBundle(s,w){
    add(dual?1:2,c.p===2?'Pseudo planche push-up':'Freestanding HSPU',2,c.p===2?'3–5':'1–2','Controlled practice · Use support as needed','practice')
   }
  }
- if(pull){
+ if(pull&&!classicDays){
   if(['pullup','chin'].includes(c.pull)){
    const n=['','Feet-assisted ','Strict ','Weighted '][c.q]+(c.pull==='chin'?'chin-up':'pull-up')
    const x=primary(mainPull,n,3,c.q===1?'Repeat foot support':'Full range · Match grip')
@@ -218,7 +232,8 @@ function adaptiveBundle(s,w){
  }
  if(c.pull==='general'){
   basicPull(0)
-  row(1)
+  const middle=row(1)
+  if(classicDays)middle.adaptiveRole='general'
   add(2,'Neutral-grip pulldown',2,'8–12','Controlled stretch · Or assisted pull-ups','general')
   add(2,'Ring row',2,'10–15','Use a lighter angle','general')
  }
@@ -240,7 +255,7 @@ function adaptiveBundle(s,w){
   if(focus('upperBack')){
    if(c.pull==='general'){
     days[2].list.find(x=>x.n==='Ring row').s=3
-   }else row(0,2)
+   }else if(!classicDays||c.pull!=='lever')row(0,2)
   }
  }
  const generalPair=c.push==='general'&&c.pull==='general'
@@ -264,7 +279,7 @@ function adaptiveBundle(s,w){
   if(i===1)d.list.sort((a,b)=>Number(b.adaptiveRole==='practice'||!!b.main)-Number(a.adaptiveRole==='practice'||!!a.main))
   d.list=d.list.filter(x=>x.s)
   d.list.forEach((x,j)=>{
-   if(x.adaptiveRole==='isolation'&&adaptiveSpecialization(c)&&![4,8,15,16].includes(w)&&!adaptiveRecovery(s,w)){
+   if(x.adaptiveRole==='isolation'&&adaptiveSpecialization(c)&&!rangeRestWeek(s,w)&&!adaptiveRecovery(s,w)){
     x.s=adaptiveSetTarget(x.slot,i,w)
    }
    const track=i+'-'+j,id=w+'-'+track
@@ -273,6 +288,41 @@ function adaptiveBundle(s,w){
   })
   d.title=d.list[0]?.n||'Rest'
   d.tips=['Finish with clean reps in reserve. Rest fully before the priority movement.']
+  d.time=sessionMinutes(d.list)
+ }
+ return classicDays?appendClassicSlots(s,w,classicDays,days):days
+}
+
+function appendClassicSlots(s,w,days,slots){
+ // Three days use the original layout. On two full-body days or four
+ // alternating days, each direction has two visits. Split the middle
+ // work between them, preserving weekly sets and one log per exercise.
+ const split=days.length!==3,extra=days.map(()=>[])
+ for(const [i,d] of slots.entries())for(const x of d.list){
+  let day=i
+  if(split){
+   const pull=recoveryGroup(x.n)==='pull'
+   const later=i===2||i===1&&x.n==='Pike push-up'
+   day=days.length===2?Number(later):Number(pull)+2*Number(later)
+   if(x.slot==='biceps'&&slots[1].list.some(z=>z.slot==='biceps')){
+    if(i===1)continue
+    x.s++
+   }
+   if(x.adaptiveRole==='isolation'&&accessorySlots[x.slot]){
+    const options=accessorySlots[x.slot].choices
+    const [n,note]=options[slotChoice(s,x.slot,day,w)]||options[0]
+    x.n=n;x.note=note
+   }
+  }
+  extra[day].push(x)
+ }
+ for(const [i,d] of days.entries()){
+  const ordered=extra[i].sort((a,b)=>Number(a.adaptiveRole==='isolation')-Number(b.adaptiveRole==='isolation'))
+  if(!d.list.length&&ordered.length)d.title=ordered[0].n
+  for(const x of ordered){
+   x.auxId=w+'-'+i+'-'+d.list.length
+   d.list.push(x)
+  }
   d.time=sessionMinutes(d.list)
  }
  return days
@@ -293,7 +343,7 @@ function adaptiveHistory(s,w,x,t){
  let afterLight=false
  const suffix='-'+(x.id||x.auxId).split('-').slice(1).join('-')
  for(let week=1;week<w;week++){
-  if([4,8,15,16].includes(week))continue
+  if(rangeRestWeek(s,week))continue
   const id=week+suffix,a=s.logs?.[id],snap=a?.snapshot
   if(!adaptiveSlotMatches(x,snap))continue
   afterLight=adaptiveLightVisit(snap)
@@ -696,6 +746,19 @@ function adaptiveCarryDate(s,t,proven,fresh,end){
  if(dates.some((day,i)=>i&&adaptiveBreak(dates[i-1],day))||adaptiveBreak(dates.at(-1),end))return
  return dates.at(-1)
 }
+function carryIsolation(carry,x,proven){
+ const load=+proven.a.actualLoad
+ if(load>0&&load<=300)carry.isolation[x.auxId.split('-').slice(1).join('-')]={n:x.n,kg:load}
+}
+function classicAccessoryCarry(s){
+ const carry={isolation:{}}
+ for(const d of bundle(s,15))for(const x of d.list){
+  if(x.adaptiveRole!=='isolation')continue
+  const proven=adaptiveHistory(s,17,x).work.findLast(r=>r.good)
+  if(proven)carryIsolation(carry,x,proven)
+ }
+ return carry
+}
 function adaptiveCycleCarry(s,tests){
  const items=movements(s,16),carry={weighted:{},isolation:{}}
  if(typeof localDate==='function')carry.started=localDate()
@@ -736,8 +799,7 @@ function adaptiveCycleCarry(s,tests){
    const box=adaptiveBoxState(s,snap)
    if(adaptiveBoxMatch(s,box))carry.box={...box,sets:snap.s,units:adaptiveUnits(snap),earned:adaptiveBoxEarned(history,x,box)}
   }else if(x.adaptiveRole==='isolation'){
-   const load=+proven.a.actualLoad
-   if(load>0&&load<=300)carry.isolation[x.auxId.split('-').slice(1).join('-')]={n:x.n,kg:load}
+   carryIsolation(carry,x,proven)
   }
  }
  return carry
@@ -940,7 +1002,7 @@ function adaptiveLight(s,w,i,x,deload,taper){
   x.loadKg=0;x.boxStep=0
   x.note=x.boxDepth+' cm deficit · Bodyweight · Repeat foot marks'
  }
- const singleWall=wall&&c.pull==='general'
+ const singleWall=c.adaptive&&wall&&c.pull==='general'
  if(x.skillAttempts){
   x.skillAttempts=taper?4:3
   x.note=x.skillAttempts+' easy attempts · Count entries and controlled exits'
@@ -988,11 +1050,17 @@ function adaptiveHarder(x,last){
 function adaptivePlan(s,w,forecast=false){
  const days=adaptiveBundle(s,w)
  if(!s.tests||!s.logs)return days
- const items=movements(s,w)
+ prescribeAdaptiveSlots(s,w,forecast,days,movements(s,w))
+ applyActions(s,w,days)
+ if(s.timeBudgets)days.forEach((day,i)=>applyTimeBudget(s,w,i,day))
+ return days
+}
+const isolationCue='Isolation work · Keep 2 reps in reserve, then 0–1 on the final set with clean form.'
+function prescribeAdaptiveSlots(s,w,forecast,days,items){
  const preview=forecast||blockStart(w)>activeStart(s)
- const deload=adaptiveRecovery(s,w),taper=w===15
- const easyTwelve=w>12&&adaptiveRecovery(s,12)
- const prior=Array.from({length:w-1},(_,j)=>j+1).findLast(n=>![4,8,15,16].includes(n)&&!(n===12&&easyTwelve))
+ const deload=adaptiveRecovery(s,w),taper=!!s.c.adaptive&&w===15
+ const easyTwelve=s.c.adaptive&&w>12&&adaptiveRecovery(s,12)
+ const prior=Array.from({length:w-1},(_,j)=>j+1).findLast(n=>!rangeRestWeek(s,n)&&!(n===12&&easyTwelve))
  const declines=w>2?[...adaptiveDeclines(s,Math.max(1,w-3),w)]:[]
  const pressingDecline=s.c.raiseSets===6&&w>4&&declines.some(n=>recoveryGroup(n)==='push')
  const slots=days.flatMap(d=>d.list).filter(x=>x.adaptiveRole==='isolation')
@@ -1007,6 +1075,7 @@ function adaptivePlan(s,w,forecast=false){
  for(const [i,d] of days.entries()){
   const readiness=s.readiness?.[w+'-'+i]
   for(const x of d.list){
+   if(!x.adaptive)continue
    const id=x.id||x.auxId,entry=s.logs[id],t=x.key&&items.find(z=>z.key===x.key)
    const base=t&&prescribedTest(s,w,t),rule=t&&s.reviews?.[blockStart(w)]?.[t.key]
    if(entry?.snapshot){
@@ -1092,14 +1161,12 @@ function adaptivePlan(s,w,forecast=false){
     }else x.reference=referenceSetup(s,t,x,w,base)
    }
   }
+  if(!s.c.adaptive)continue
   d.tips=[deload?'Use easy work. Stop before a grind.':taper?'Reduce volume and keep familiar setups.':'Keep the first movement fresh. Add reps only with good recovery.']
-  if(d.list.some(x=>x.finalRir))d.tips.push('Isolation work · Keep 2 reps in reserve, then 0–1 on the final set with clean form.')
+  if(d.list.some(x=>x.finalRir))d.tips.push(isolationCue)
   if(adaptiveSpecific(s.c.push)&&adaptiveSpecific(s.c.pull))d.tips.push('If both goals qualify, try one harder setup this week and repeat the other.')
   d.title=d.list.find(x=>x.s)?.n||'Recovery'
  }
- applyActions(s,w,days)
- if(s.timeBudgets)days.forEach((day,i)=>applyTimeBudget(s,w,i,day))
- return days
 }
 function adaptiveDecision(s,t,start,fresh,mode){
  const base=prescribedTest(s,start-1,t)
