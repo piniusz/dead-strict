@@ -2,9 +2,9 @@
 
 ## Choose your programming
 
-Choose **Classic** for two, three or four days a week or **Adaptive** for its three-day strength progression. Use **Set goals & restrictions** on first setup or **More** to prepare a new plan. Editing the draft leaves your active cycle and its logs intact. Starting a new plan archives the current one.
+Choose **Classic** or **Classic 2.0** for two, three or four days a week. **Adaptive** has a three-day schedule. Use **Set goals & restrictions** on first setup or **More** to prepare a new plan. Editing the draft leaves your active cycle and its logs intact. Starting a new plan archives the current one.
 
-In either style, choose each direction independently. A **specific goal** gets priority practice and baseline tests. **General development** uses rep ranges for strength and size. **Off** omits that direction and its associated accessories. Keep at least one direction active. Choose up to two optional muscle priorities. Suggested pairs account for overlap with the main work.
+In all three styles, choose each direction independently. A **specific goal** gets priority practice and baseline tests. **General development** uses rep ranges for strength and size. **Off** omits that direction and its associated accessories. Keep at least one direction active. Choose up to two optional muscle priorities. Suggested pairs account for overlap with the main work.
 
 ### Classic with General work or muscle priorities
 
@@ -14,6 +14,16 @@ Choosing General in either direction or selecting a priority replaces the standa
 - Two days share pressing and pulling across both visits. Three days use the same General and priority schedule as Adaptive. Four days alternate push and pull, so both directions must be active. Main exercises come before isolation work.
 - Log the weight you used and confirm recovery the next morning. Complete every set at the top of the range twice with the same setup and the prescribed reserve to earn a small increase. **Progress** compares visits separately for each day.
 - Weeks 4, 8, 12 and 16 are lighter. Only specific goals have retests in weeks 4, 8 and 16. Week 15 remains a Classic training week. At cycle rollover, the last well-recovered isolation weights and nutrition phase carry forward. Extra Bulk sets reset.
+
+### Classic 2.0
+
+- Choose **Classic 2.0** when creating a plan. Existing plans keep their current programming. Keep the two box deficits and the wall target separate. Enter the smallest secure vest step and your actual vest limit. The step defaults to 1 kg. A zero limit keeps adjustable-vest training at bodyweight.
+- With two clean wall reps at a 12 cm head target, start with three singles. Build to four, then five singles. Confirm three-rep capacity with a test or two matching first-set readings before training doubles. Build from 2/1/1/1 to 4 × 2. Two recovered top sessions can earn a deeper trial beginning with singles. Retest at the original height.
+- For box HSPU, pause for one second at the measured deficit. With eight clean bodyweight reps at 12 cm and five at 22 cm, start with 3 × 5 and 2 × 3. Add a total rep after recovered work. Build to 3 × 8 on the shallow day and 3 × 5 on the deep day twice before adding weight. A fixed vest stays at its tested load.
+- Weighted pulls, chins and dips use bodyweight plus added weight. Build the heavier work to 3 × 4 and volume work to 3 × 8. The model estimates how many kilograms or centimetres cost a clean rep. It rounds an earned trial to available equipment and limits the change when evidence is sparse.
+- Log the first work set and the number of clean reps left in reserve (RIR). The check is optional. Keeping the plan, accepting the suggested change and undoing a change all preserve the first set. Adjustments apply only to remaining untouched sets. A completed adjusted session holds progression. A miss at the original target still counts.
+- Rep-based work without a matching weight or depth model can adjust remaining reps. General work and muscle priorities use rep ranges. Holds, balance and technical singles use clean time, controlled attempts, the weaker side or a complete transition. A skill check takes precedence over a reserve estimate.
+- Check recovery the following morning. Retest specific goals in weeks 4, 8 and 16. Week 12 is lighter if at least two movements show repeated declines. Week 15 tapers. Keep the current test when a comparable retest is unavailable. The closing review previews the next cycle before you save.
 
 ### Adaptive strength progression
 
@@ -232,6 +242,9 @@ node tests/adaptive-misses.mjs
 node tests/adaptive-continuity.mjs
 node tests/adaptive-nutrition.mjs
 node tests/classic-general.mjs
+node tests/classic2.mjs
+node tests/classic2-weighted.mjs
+node tests/classic2-skills.mjs
 ```
 
 With the published baseline commit `17a384f` available locally, run `node tests/classic-parity.mjs` to compare all 723 Classic configurations across 16 weeks.

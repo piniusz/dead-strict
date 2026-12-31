@@ -87,7 +87,7 @@ function sessionHeader(days,w,i){
  const done=day.list.some((x,k)=>state.checks[w+'-'+j+'-'+k])&&!trackButton(day,w,j)&&blockStart(w)===active
  return '<button data-session="'+j+'" aria-pressed="'+(i===j)+'">'+esc(day.day)+(done?ic('check',15):'')+'</button>'
  }).join('')+'</div>'+
- '<section class="hero"><div><div class="eyebrow">'+(state.tests&&blockStart(w)!==active?(blockStart(w)>active?'Forecast':'History'):(state.c.adaptive?adaptiveRecovery(state,w):recovery(w))?'Recovery week':esc(d.day))+'</div><h1>'+esc(d.title)+'</h1><div class="duration">'+ic('clock',16)+' ~'+sessionDuration(d)+' min · '+(d.count??d.list.length)+' exercises</div></div><img src="athlete.svg" alt=""></section>'
+ '<section class="hero"><div><div class="eyebrow">'+(state.tests&&blockStart(w)!==active?(blockStart(w)>active?'Forecast':'History'):(state.c.adaptive||state.c.classic2?adaptiveRecovery(state,w):recovery(w))?'Recovery week':state.c.classic2&&w===15?'Taper':esc(d.day))+'</div><h1>'+esc(d.title)+'</h1><div class="duration">'+ic('clock',16)+' ~'+sessionDuration(d)+' min · '+(d.count??d.list.length)+' exercises</div></div><img src="athlete.svg" alt=""></section>'
 }
 function selectSession(days,w,i){
  dayPick={w,i}
@@ -291,7 +291,7 @@ function adaptiveProgressPanel(s){
  const work=[...latest].map(([n,rows])=>'<p><b>'+esc(n)+'</b><br>'+rows.map(({id,a})=>
   'W'+parseInt(id)+' · '+esc(a.actual)+(String(a.snapshot.r).endsWith('s')?' s':' reps')+
   (+a.actualLoad?' · '+esc(a.actualLoad)+' kg':'')+' · '+esc(verdict(a,s,id))).join('<br>')+'</p>').join('')
- const schedule=s.c.adaptive?'Adaptive · Three days':'Classic · '+s.c.days+' days per week'
+ const schedule=s.c.adaptive?'Adaptive · Three days':(s.c.classic2?'Classic 2.0 · ':'Classic · ')+s.c.days+' days per week'
  return '<section class="brief"><div class="eyebrow">'+esc(schedule)+'</div><h3>'+esc(adaptiveDescription(s.c))+'</h3>'+
   '<p>Compare the last two visits at the same setup. Progress in range and check recovery. Measure size under similar conditions at weeks 1, 8 and 16.</p>'+
   (work?'<details><summary>General and muscle work</summary>'+work+'</details>':'<p>Log a session to see general and muscle work here.</p>')+'</section>'

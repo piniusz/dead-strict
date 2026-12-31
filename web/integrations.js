@@ -1,6 +1,8 @@
 function feedbackRecord(x,fields,old={},resume=x.paused||old.resumed){
  const a={...fields,aux:!!x.auxId,loggedAt:old.loggedAt||new Date().toISOString(),updatedAt:new Date().toISOString(),easy:x.light||old.easy,resumed:resume,snapshot:old.snapshot||{focus:x.focus,testKey:x.testKey,boxSetup:x.boxSetup,returning:x.returning||resume,handHeight:x.handHeight,grip:x.grip,stage:x.stage,loadKg:x.loadKg,model:x.model,modification:x.modification,modified:!!(x.modification||x.light||resume),basis:x.basis||'',n:x.n,s:resume?1:x.s,r:resume?'easy set':x.r,rir:x.rir,note:resume?'Assisted return':x.note}}
+ if(old.calibration)a.calibration=old.calibration
  if(!old.snapshot&&!resume){
+  if(x.classic2){a.snapshot.classic2=true;if(x.calibration)a.snapshot.calibration={...x.calibration}}
   if(x.repsBySet)a.snapshot.repsBySet=x.repsBySet.slice(0,x.s)
   if(x.adaptive)for(const k of ['adaptive','adaptiveRole','adaptiveSkill','skillAttempts','range','reentry',
     'finalRir','repAim','boxDepth','boxStep','baseSets','volumeBonus','cutSets']){
@@ -80,7 +82,7 @@ function exerciseIdentity(s,id,x){
  const group=recoveryGroup(x.n)
  if(group&&(returnStatus(s,group,week*10+day).mode||needsReentry(s,week,day,group)))return
  const slot=(slotId,slotPurpose)=>({goalId:stages[0],stageId:stages[level],slotId,slotPurpose})
- if(x.adaptive&&x.adaptiveRole){
+ if(x.adaptive&&x.adaptiveRole&&(!x.classic2||!x.main)){
   // Adaptive plans can put the heaviest pull on Monday or Friday.
   const role=x.adaptiveRole
   const purpose=role==='primary'?'primary':role==='isolation'?'accessory':role==='practice'?'secondary-strength':'secondary-volume'
@@ -190,7 +192,7 @@ function logTest(id,history=false){
  if(r.full&&r.depth>=0){toast('Confirm full ROM only on the measured deficit setup.');return}
  if(b.weighted&&!r.grip){toast('Choose the tested grip');return}
  if(b.weighted&&!pullAllowed(state,w,r.kg)){toast('Check station rating in Goal settings');return}
- if(vest!=null){r.vest=+f.get('vest');r.change=r.vest>vest}
+ if(vest!=null){if(state.c.classic2&&+f.get('vest')!==vest)return saveProblem('Retest with the original vest load.');r.vest=+f.get('vest');r.change=r.vest>vest}
  if(typeof measureUI!=='undefined'){
   measureUI.readTest(form,t,r)
   const issue=measureUI.issue(state,t,r)

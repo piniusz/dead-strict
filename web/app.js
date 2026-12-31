@@ -122,11 +122,11 @@ function details(profile=false){
  show(profile?'Training profile':'Training details','<form id="extras"><p>Draft for your next plan. Lower equipment limits also apply to open workouts now. Use Goal settings to raise an active limit.</p>'+select('push','p')+select('pull','q')+extras+
   '<div class="group"><h3>Measurements</h3>'+num('kg','Bodyweight (kg)',30,250,.1)+
   (loaded?num('target','Target added weight (% of bodyweight)',1,200,1):'')+
-  (loaded||d.adaptive&&d.push==='dip'?num('increment','Smallest load increment (kg)',.25,10,.25):'')+
+  (loaded||(d.adaptive||d.classic2)&&d.push==='dip'?num('increment','Smallest load increment (kg)',.25,10,.25):'')+
   (station?num('stationKg','Verified combined station limit (kg) · 0 if unknown',0,600,.25):'')+
   (d.push==='dip'?num('dipLimit','Dip station · Combined limit (kg)',0,600,.25)+'<label>Dip setup<textarea rows="1" class="expandField" id="dipSetup" maxlength="80" placeholder="Bar type and spacing">'+esc(d.dipSetup||'')+'</textarea></label>':'')+
   (wall?num('block','Wall head target (cm)')+num('shallow','Volume box deficit (cm)')+
-   (d.adaptive?'':num('deep','Strength box deficit (cm)')+num('volumeVest','Volume test vest (kg)',0,40,.25)+num('vest','Strength test vest (kg)',0,40,.25)+num('vestLimit','Vest limit (kg)',0,40,.25)+check('fixedVest','Fixed vest · Only use tested vest loads')):'')+
+   (d.adaptive?'':num('deep','Strength box deficit (cm)')+num('volumeVest','Volume test vest (kg)',0,40,.25)+num('vest','Strength test vest (kg)',0,40,.25)+num('vestLimit','Vest limit (kg)',0,40,.25)+(d.classic2?num('vestStep','Smallest vest step (kg)',.25,40,.25):'')+check('fixedVest','Fixed vest · Only use tested vest loads')):'')+
   '</div><p>Use secure equipment and a rated station for pull-ups and dips.</p><button class="primary wide">Apply settings</button></form>')
  if(activeStation)$('#stationKg').closest('.group').insertAdjacentHTML('beforeend',
   '<p class="detail">Active station limit · '+(state.c.stationKg?esc(state.c.stationKg)+' kg':'Unverified')+'. A lower limit also applies to open workouts. For a higher active limit, use More → Goal settings.</p>')
@@ -222,7 +222,7 @@ function dayHTML(d,i,w,print=false){
   if(print)return '<div class="row"><div><b class="exname">'+esc(x.n)+'</b><span class="detail">'+esc(x.note)+'</span>'+setup+effort+sessionBasis(x,true)+'</div><div class="dose">'+esc(reps)+'</div><div>'+esc(effort?x.rir+'→'+x.finalRir:x.rir)+'</div><div>'+rest+'</div></div>'
   const locked=j>=d.list.length||previewing(state,w)||x.untested||state.readiness?.[w+'-'+i]==='rest'
   const canLog=!locked&&!!(x.id||x.auxId||entry)
-  const explainable=state.tests&&x.id&&x.steps&&x.s
+  const explainable=state.tests&&x.id&&(x.steps||x.classic2)&&x.s
   const status=entry?verdictLabel(entry,state,id)+' · Edit log':x.paused?'Review pause':state.imported?.[id]?'Review synced sets':
    x.status?x.status+' · Log '+(x.auxId?'accessory':'exercise'):''
   const label=canLog?(entry?'Edit log for ':x.paused?'Review pause for ':state.imported?.[id]?'Review synced sets for ':'Log '):(done?'Untick ':'Complete ')
@@ -249,7 +249,7 @@ function render(){
  let {c,week:w}=state
  if(typeof screenName!=='undefined'&&screenName==='plan'&&browseWeek)w=browseWeek
  let block=state.logs?phase(w):0, weeks=[1,2,3,4].map(n=>n+4*block)
- let days=sessionWeek(state,w),title=c.adaptive?(w===12?'Recovery review':w===15?'Taper':recovery(w)?'Review':'Adaptive'):['','Foundation','Build','Progress','Deload'][(w-1)%4+1],tgt=['pullup','chin'].includes(c.pull)?'<p><b>Pull target</b> &nbsp; +'+Number((bodyAt(state,w)*c.target/100).toFixed(2))+' kg at '+bodyAt(state,w)+' kg bodyweight ('+c.target+'%). Use a station rated for weighted pulls. This is a long-term target.</p>':''
+ let days=sessionWeek(state,w),title=c.classic2?(w===15?'Taper':classic2Recovery(state,w)?'Recovery':w===12?'Recovery check':'Classic 2.0'):c.adaptive?(w===12?'Recovery review':w===15?'Taper':recovery(w)?'Review':'Adaptive'):['','Foundation','Build','Progress','Deload'][(w-1)%4+1],tgt=['pullup','chin'].includes(c.pull)?'<p><b>Pull target</b> &nbsp; +'+Number((bodyAt(state,w)*c.target/100).toFixed(2))+' kg at '+bodyAt(state,w)+' kg bodyweight ('+c.target+'%). Use a station rated for weighted pulls. This is a long-term target.</p>':''
  $('#program').innerHTML='<section data-page="plan"><div class="line"><h2>Your plan</h2><div class="actions"><button id="save" class="btn" aria-label="Save plan">'+ic('bookmark')+'Save<span class="saveword">plan</span></button><button id="print" class="square" title="Print or save PDF" aria-label="Print or save PDF">'+ic('print')+'</button></div></div><div class="meta">'+(state.logs?'16 weeks':'4 weeks')+'<b></b>'+c.days+' days per week<b></b>'+title+'</div><div class="syncbar">'+(state.tests&&accessoryRows(state,w).length?'<button id="accessoryEdit" class="btn">Accessory slots</button>':'')+(state.tests&&movements(state).some(boxDay)?'<button class="btn" id="boxLoads">Box loads</button>':'')+'</div>'+pendingSync()+(state.tests?roadmap(w):phasePanel(block))+'<div class="weeks">'+weeks.map(n=>'<button data-w="'+n+'" class="'+(w===n?'on':'')+'" aria-pressed="'+(w===n)+'">Week '+n+'</button>').join('')+'</div><div id="weekPreview"></div><button class="wide primary" data-use-week="'+w+'">'+(w===state.week?'Train this week':blockStart(w)===activeStart(state)?'Make week '+w+' active':'Return to current training')+'</button><div class="note">'+(state.logs?weekNote(w):'Original four-week plan.')+'</div>'+waveTable(weeks,w)+(state.tests&&(usesRangeSlots(c)||movements(state).length)?nextAction(w):testBar(w))+'</section><section data-page="train"><div id="sessionHead"></div>'+pathPanel(state,w,days)+'<div id="days">'+days.map((d,i)=>dayHTML(d,i,w)).join('')+'</div><details class="card help"><summary>Progression & recovery '+ic('down')+'</summary><p><b>'+label(c)+'</b></p>'+tgt+'<p>Warm up for five minutes and do two easy practice sets. RIR means clean reps left in reserve. Slashes separate reps for each set. For holds, stop with several seconds left.</p><p>'+progressionHelp(c)+(['wall','ninety'].includes(c.push)?' Never add vest weight and wall depth in the same week.':'')+'</p><p>Use stable equipment and a safe exit for inversions. Stop if anything hurts. If symptoms worsen the next morning, reduce the load and consult your clinician if they persist.</p>'+'</details></section><div class="printonly"></div>'
  const tools=$('#program .syncbar'),launch=$('#program [data-use-week]')
  if(typeof studio!=='undefined'&&screenName==='plan')$('#weekPreview').innerHTML=studio.planView(state,w,days)
@@ -264,9 +264,10 @@ function render(){
  paintScreen()
  if($('#accessoryEdit'))$('#accessoryEdit').onclick=editAccessories
  $('#save').onclick=savePlan;if($('#boxLoads'))$('#boxLoads').onclick=boxDialog
- $('#print').onclick=()=>{$('.printonly').innerHTML=weeks.map(n=>'<section class="printweek"><h3>Week '+n+' · '+label(c)+'</h3><p>'+(previewing(state,n)?'Projected block · Review before training. ':'')+(recovery(n)?testScheduleText(state,n):'Progress only if recovered. RIR = reps left in reserve.')+'</p>'+sessionWeek(state,n).map((d,i)=>dayHTML(d,i,n,true)).join('')+'</section>').join('');window.print()}
+ $('#print').onclick=()=>{$('.printonly').innerHTML=weeks.map(n=>'<section class="printweek"><h3>Week '+n+' · '+label(c)+'</h3><p>'+(previewing(state,n)?'Projected block · Review before training. ':'')+(c.classic2?weekNote(n):recovery(n)?testScheduleText(state,n):'Progress only if recovered. RIR = reps left in reserve.')+'</p>'+sessionWeek(state,n).map((d,i)=>dayHTML(d,i,n,true)).join('')+'</section>').join('');window.print()}
 }
 function progressionHelp(c){
+ if(c.classic2)return 'Classic 2.0 learns how changes in load or depth affect your reps. Log your first set and how many clean reps you had left (RIR) to check a new target. For skill work, stop at the first loss of control. Confirm recovery the next morning. Retest specific goals in weeks 4, 8 and 16. Week 12 is lighter only if performance declines.'
  if(c.adaptive)return 'Log your actual sets and confirm recovery on a later day. Repeat a target when the setup changes or control slips. Progress within each range before increasing difficulty. Weeks 4, 8 and 16 are lighter. Review recovery in week 12.'
  if(classicExtras(c)){
   const specific=adaptiveSpecific(c.push)||adaptiveSpecific(c.pull)
@@ -347,6 +348,12 @@ function phasePanel(b){
  return '<div class="cycle"><button aria-label="Previous block" data-w="'+(b*4-3)+'" '+(!b?'disabled':'')+'>'+ic('next')+'</button><div>Block '+(b+1)+' · '+phaseNames[b]+'</div><button aria-label="Next block" data-w="'+(b*4+5)+'" '+(b===3?'disabled':'')+'>'+ic('next')+'</button></div>'
 }
 function weekNote(w){
+ if(state.c.classic2){
+  if(w===12)return classic2Recovery(state,w)?'Recovery week · Recent performance has declined. Use the lighter targets. No retest.':'Recovery check · Continue the usual work and review the block without a retest.'
+  if(w===15)return 'Taper · Keep familiar exercises and leave extra reserve before the final review.'
+  if(classic2Recovery(state,w))return movements(state,w).length?testScheduleText(state,w):'Lighter week · Check your rep ranges and recovery. No max tests.'
+  return 'Check the first set at a new load or depth. Record clean reps and reps in reserve (RIR). For skills, prioritize control.'
+ }
  if(classicExtras(state.c)&&!movements(state,w).length)return recovery(w)?
   'Lighter week. Review your rep ranges and recovery. No max tests.':
   'Build reps with the same setup. Log your sets and confirm recovery to adjust your next visit.'
@@ -426,7 +433,7 @@ function feedback(id){
  const issue=feedbackIssue(a)
  if(issue&&!highSymptoms(a)){$('#advice').textContent=issue;return}
 
- const messages={Hold:'Keep the same target without progression.',Pause:'Skip this movement. Review symptoms before resuming.',Reduce:'Use less work and an easier variation.',Repeat:'Repeat the target with steady speed.','Morning check':'Come back tomorrow to confirm recovery.',Progress:state.c.adaptive?'Clean session. Review the next target after saving.':recovery(w)||w>=13?'Recovery logged. Reassess after this block.':'Clean session. Check the next target after saving.'}
+ const messages={Hold:'Keep the same target without progression.',Pause:'Skip this movement. Review symptoms before resuming.',Reduce:'Use less work and an easier variation.',Repeat:'Repeat the target with steady speed.','Morning check':'Come back tomorrow to confirm recovery.',Progress:state.c.adaptive||state.c.classic2?'Clean session. Review the next target after saving.':recovery(w)||w>=13?'Recovery logged. Reassess after this block.':'Clean session. Check the next target after saving.'}
  let msg=verdictLabel(a,state,id)+' · '+messages[v]
  const signal=assessmentSignals(a)
  if(signal.gap!=null)msg+=' Last set · '+(signal.gap>0?'+':'')+signal.gap+' RIR versus target.'
@@ -443,7 +450,7 @@ function feedback(id){
  else if(w<16&&recovery(w))msg+=' Complete the block review to calculate the next session.'
  else if(w<16&&!x.auxId){
  const next=plan({...state,logs:{...state.logs,[id]:a}},w+1)[i]?.list[j]
- if(next&&(!state.c.adaptive||next.n===x.n))msg+=' Week '+(w+1)+(recovery(w+1)&&(!state.c.adaptive||w+1!==12)?' deload':'')+' · '+(next.s?dose(next):'Paused')
+ if(next&&(!state.c.adaptive&&!state.c.classic2||next.n===x.n))msg+=' Week '+(w+1)+((state.c.classic2?classic2Recovery(state,w+1):recovery(w+1)&&(!state.c.adaptive||w+1!==12))?' deload':'')+' · '+(next.s?dose(next):'Paused')
  }
  const measured=state.evidenceVersion===2?measuredSetsIssue(a,true):''
  if(measured)msg+=' · Hold increases · '+measured
@@ -493,7 +500,7 @@ function testBar(w){
  return '<div class="testbar"><div><b>'+n+(n===1?' test result':' test results')+'</b><span class="detail">'+(end?'Reassess after week 16 for a fresh cycle.':next===1?'Review your results before logging. Retest after week 4.':'Retest when fresh before week '+next+'. Existing results carry over until replaced.')+'</span></div><button class="btn" data-assess="'+(end?0:next)+'">'+(end?'New cycle':next===1?'Edit results':'Retest')+'</button></div>'
 }
 function testCue(t,c){
- if(c?.adaptive){
+ if(c?.adaptive||c?.classic2){
   const kind=movementKind(t.name)
   if(kind==='balance')return 'Take five rested attempts at the same stage. Record stable entries, controlled exits and your best clean time in Test setup. End practice if your exit becomes uncertain.'
   if(kind==='unilateral')return 'Take up to three rested singles per side. Start with the weaker side. Record both counts and the same assistance in Test setup.'
@@ -523,8 +530,8 @@ function assessment(from=0,scroll=true){
  const panel=$('#program')
  const intro=from?'Reassess for week '+from:usesRangeSlots(c)&&!items.length?'Review your plan':'Baseline assessment'
  const focus=usesRangeSlots(c)?studio.focusNames(c):''
- panel.innerHTML='<form class="card assessment" id="assessment"><div class="line"><h2>'+intro+'</h2><button class="square" type="button" id="cancelTest" aria-label="Close assessment">'+ic('close')+'</button></div><p>'+(c.adaptive?'Adaptive · ':classicExtras(c)?'Classic · ':'')+esc(label(c))+' · '+c.days+' days per week'+(focus?'<br>Muscle priorities · '+esc(focus):'')+'</p>'+
- (c.adaptive||classicExtras(c)&&!items.length?'<div class="tip"><div><b>'+(items.length?'Test only your specific goals':'No baseline tests required')+'</b><br>'+(items.length?'Warm up first. Rest 3–5 minutes between efforts. Use a matching recent result or test when fresh. Stop at the first loss of control.':'Use a comfortable resistance and leave 2–3 clean reps in reserve. Log your sets to progress within each range.')+'</div></div>':
+ panel.innerHTML='<form class="card assessment" id="assessment"><div class="line"><h2>'+intro+'</h2><button class="square" type="button" id="cancelTest" aria-label="Close assessment">'+ic('close')+'</button></div><p>'+(c.classic2?'Classic 2.0 · ':c.adaptive?'Adaptive · ':classicExtras(c)?'Classic · ':'')+esc(label(c))+' · '+c.days+' days per week'+(focus?'<br>Muscle priorities · '+esc(focus):'')+'</p>'+
+ (c.adaptive||c.classic2||classicExtras(c)&&!items.length?'<div class="tip"><div><b>'+(items.length?'Test only your specific goals':'No baseline tests required')+'</b><br>'+(items.length?'Warm up first. Rest 3–5 minutes between efforts. Use a matching recent result or test when fresh. Stop at the first loss of control.':'Use a comfortable resistance and leave 2–3 clean reps in reserve. Log your sets to progress within each range.')+'</div></div>':
  items.length?'<div class="tip"><div><b>'+(classicExtras(c)?'Test only your specific goals':'One clean set per variation')+'</b><br>Use a recent matching result or test on fresh days. Warm up with two easy sets. Rest 3–5 minutes. Stop before grinding, pain or form loss. Never test to failure.</div></div><p>Use secure, rated equipment. Below 2 clean reps or 4 seconds, go easier or skip.</p>':'')+
  items.map((t,i)=>{
  const old=from?bench(state,from,t):null,locked=previous.some(x=>x.testKey===t.key&&x.paused)||!!returnStatus(state,recoveryGroup(t.name)).mode
@@ -540,7 +547,7 @@ function assessment(from=0,scroll=true){
  (old&&!old.skip&&!locked&&from>1?'<label class="field"><input name="keep" type="checkbox" '+(v.keep?'checked':'')+'>Keep previous result and progression</label>':'')+
  '<label class="field"><input name="skip" type="checkbox" '+(locked||v.skip?'checked ':'')+(locked?'disabled':'')+'>Skip this variation</label><div class="result" aria-live="polite"></div></section>'
  }).join('')+
- (c.adaptive?(items.length?'<details class="path"><summary>How progression works '+ic('down')+'</summary><p>Start from each specific goal’s baseline. Progress one step after matching work and recovery. Keep general work and muscle priorities within the displayed rep ranges. Weeks 4, 8 and 16 check your specific goals. Week 12 reviews fatigue.</p></details>':''):items.length?'<details class="path"><summary>How the targets are calculated '+ic('down')+'</summary><p>For weighted chin-ups and pull-ups, estimated total maximum = (bodyweight + added kg) × (1 + reps / 30). The plan uses up to 8 test reps. Block one uses 80% for volume, 70% for light work and 85% for strength. Later blocks shift toward heavier, shorter sets only after review. Subtract bodyweight and round to your available increment. Use assistance when needed. Box HSPUs use 5–8 for volume and 3–5 for strength, leaving two reps in reserve. Other movements start with half your clean result, rounded down. Holds build toward 60%. For two clean reps, train singles. For three, earn doubles after two successful sessions. Sets follow a conservative template, with fewer sets when reps per set rise.</p><p>These are planner rules inspired by Mainente. '+(classicExtras(c)?'General and muscle work progress from your logged sets.':'Accessory ranges stay fixed.')+' Planned increases assume clean form and recovery. Every fourth week cuts sets before a fresh test.</p></details>':'')+
+ (c.classic2?'<details class="path"><summary>How progression works '+ic('down')+'</summary><p>'+esc(progressionHelp(c))+'</p></details>':c.adaptive?(items.length?'<details class="path"><summary>How progression works '+ic('down')+'</summary><p>Start from each specific goal’s baseline. Progress one step after matching work and recovery. Keep general work and muscle priorities within the displayed rep ranges. Weeks 4, 8 and 16 check your specific goals. Week 12 reviews fatigue.</p></details>':''):items.length?'<details class="path"><summary>How the targets are calculated '+ic('down')+'</summary><p>For weighted chin-ups and pull-ups, estimated total maximum = (bodyweight + added kg) × (1 + reps / 30). The plan uses up to 8 test reps. Block one uses 80% for volume, 70% for light work and 85% for strength. Later blocks shift toward heavier, shorter sets only after review. Subtract bodyweight and round to your available increment. Use assistance when needed. Box HSPUs use 5–8 for volume and 3–5 for strength, leaving two reps in reserve. Other movements start with half your clean result, rounded down. Holds build toward 60%. For two clean reps, train singles. For three, earn doubles after two successful sessions. Sets follow a conservative template, with fewer sets when reps per set rise.</p><p>These are planner rules inspired by Mainente. '+(classicExtras(c)?'General and muscle work progress from your logged sets.':'Accessory ranges stay fixed.')+' Planned increases assume clean form and recovery. Every fourth week cuts sets before a fresh test.</p></details>':'')+
  '<p class="detail">'+(items.length?'Unfinished tests stay in this browser. ':'')+(!from&&(hasWork()||state.tests)?'Your existing plan will be archived.':'')+'</p><button class="primary wide">'+(from?'Apply tests from week '+from:'Generate plan')+'</button></form>'
  const form=$('#assessment')
  if(typeof studio!=='undefined')studio.baseline(form,from)
@@ -565,7 +572,7 @@ function assessment(from=0,scroll=true){
  if(keep)box.textContent='Continuing from the previous test'
  else if(skip)box.textContent='Excluded from this cycle'
  else if(!m.value||!m.validity.valid)box.textContent=m.value?'Outside test range. Use a suitable easier or harder setup.':'Enter a result to preview your first sets.'
- else if(c.adaptive){
+ else if(c.adaptive||c.classic2){
   if(t.weighted&&(!a.kg||!get('kg').validity.valid)){box.textContent='Enter the tested added weight.';return}
   if(isWeightedPull({n:t.name})&&(!c.stationKg||c.kg+a.kg>c.stationKg)){box.textContent='Verify the combined station limit in Training details.';return}
   if(t.name==='Weighted dip'&&!dipAllowed({c,evidenceVersion:2},1,a.kg,a.bw)){box.textContent='Verify the dip setup and station limit in Training details.';return}
@@ -605,7 +612,7 @@ function assessment(from=0,scroll=true){
   const r=results[t.key]
   if(!r||r.skip||r.keep)continue
   if(typeof measureUI!=='undefined'){
-   const issue=measureUI.issue({c},t,r)||(c.adaptive&&skillBaselineIssue(t,r))
+   const issue=measureUI.issue({c},t,r)||((c.adaptive||c.classic2)&&skillBaselineIssue(t,r))
    if(issue){
     const index=items.indexOf(t)
     form.resumeStep?.(index+1)
@@ -627,7 +634,7 @@ function assessment(from=0,scroll=true){
  }else{
  const enableEffort=state.effortAdjustments!==false
  const next=normalizeState({c,...carryLearningPreferences(state),...carryModels(state),...carryRecovery(state),singles:state.singles,boxSetup:state.boxSetup,week:1,checks:{},logs:{},tests:{1:results}})
- if(effortGoals(c))next.effortAdjustments=enableEffort
+ if(!c.classic2&&effortGoals(c))next.effortAdjustments=enableEffort
  if(!commitBlock({next,archive:state},true))return
  }
  write(storage,{});panel.replaceChildren();go();if(typeof studio!=='undefined')studio.finish();toast(items.length?'Program updated from your tests':'Your plan is ready')
@@ -650,7 +657,8 @@ function waveTable(weeks,w){
  return '<td>Test<small>'+esc(testDay?.day||'')+'</small></td>'
  }
  const kg=y.note.match(/(?:^|· )([+][0-9.]+ kg|Bodyweight|Assist ~[0-9.]+ kg)/)?.[1]
- const extra=y.model?.applied&&y.model.kind==='depth'?Math.abs(y.model.next)+' cm':kg&&kg!=='Bodyweight'?kg:(kg?'BW':recovery(weeks[k])?'Easy':'')
+ const easy=state.c.classic2?classic2Recovery(state,weeks[k]):recovery(weeks[k])
+ const extra=y.model?.applied&&y.model.kind==='depth'?Math.abs(y.model.next)+' cm':kg&&kg!=='Bodyweight'?kg:(kg?'BW':easy?'Easy':'')
  return '<td class="'+(weeks[k]===w?'current':'')+'">'+(y.s?y.repsBySet?esc(dose(y)):esc(setCount(y))+'×'+y.r:y.r)+(extra&&y.s?'<small>'+esc(extra)+'</small>':'')+'</td>'
  })
  rows.push('<tr><th scope="row"><small>'+d.day+'</small>'+esc(x.n)+(depth?'<small>'+esc(depth)+'</small>':'')+'</th>'+cells.join('')+'</tr>')
@@ -767,11 +775,18 @@ function editAccessories(){
  draw(start)
 }
 
+function classic2ModelText(m){
+ if(!Number.isFinite(m.rate)||!Number.isFinite(m.predicted)||!m.confidence)return 'Record first-set reps and reserve to check the estimate.'
+ const unit=m.kind==='depth'?'cm':'kg'
+ return 'Estimated first-set capacity · '+m.predicted+' reps. About '+(+m.rate.toFixed(2))+' '+unit+' per rep · '+m.confidence.toLowerCase()+' confidence. Log your actual reserve.'
+}
 function calibrationFields(a,x){
  const m=a.snapshot?.model||x.model
+ const reserve='<label>First-set RIR<select name="firstRir"><option value="">Unknown</option>'+['0','1','2','3','4','5+'].map(n=>opt(n,n,a.firstRir||(a.actual?.trim().match(/^\d+$/)?a.lastRir:''))).join('')+'</select></label>'
+ if(!m&&x.calibration?.kind==='reps')return reserve
  if(!m)return (x.modification==='peak'||x.n==='Box HSPU')?'<label class="field"><input type="checkbox" name="standardSet" '+(a.standardSet?'checked':'')+'>Confirmed all prescribed reps, grip, range, load and support</label>':''
  const depth=m.kind==='depth'
- return '<section class="brief"><strong>First set · performance model</strong><p>'+esc(m.summary)+'</p><details class="cue"><summary>How to log the setup</summary>Record each set. Matching measurements count automatically. '+(depth?'Check the distance below.':'Check added weight. Use 0 for bodyweight.')+'</details><label>First-set RIR<select name="firstRir"><option value="">Unknown</option>'+['0','1','2','3','4','5+'].map(n=>opt(n,n,a.firstRir||(a.actual?.trim().match(/^\d+$/)?a.lastRir:''))).join('')+'</select></label>'+
+ return '<section class="brief"><strong>First set · performance model</strong><p>'+esc(x.classic2&&!x.light?classic2ModelText(m):m.summary||x.basis||'')+'</p><details class="cue"><summary>How to log the setup</summary>Record each set. Matching measurements count automatically. '+(depth?'Check the distance below.':'Check added weight. Use 0 for bodyweight.')+'</details>'+reserve+
  '<label class="field"><input type="checkbox" name="cleanFirst" '+(a.cleanFirst?'checked':'')+'>If later sets slowed, my first set still had normal speed and clean form.</label>'+
  (depth?'<label>Actual '+(m.partial?'head target':'deficit')+' (cm)<input type="number" min="0" max="60" step=".25" name="modelValue" value="'+esc(a.modelValue??(a.needsReview||a.loggedAt?'':Math.abs(m.next)))+'"></label>':'')+
  '<label class="field"><input type="checkbox" name="standardSet" '+(a.standardSet?'checked':'')+'>I checked the setup, grip and support. This is optional for matching sets.</label></section>'

@@ -25,20 +25,28 @@ const studio=(()=>{
   const specific=Object.entries(goalOptions(side)).filter(([,v])=>v.length>1)
   return opt('general','General development',c[side])+'<optgroup label="Specific goal">'+specific.map(([k,v])=>opt(k,v[0],c[side])).join('')+'</optgroup>'+opt('none','Off',c[side])
  }
- const classicSchedule=new WeakMap()
+ const classicSchedule=new WeakMap(),vestSteps=new WeakMap()
  function programPicker(host,c,redraw){
+  const selected=c.classic2?'classic2':c.adaptive?'adaptive':'classic'
   host.innerHTML='<fieldset class="trainingStyle"><legend>Programming</legend><div class="programOptions">'+
-    [['classic','Classic'],['adaptive','Adaptive · 3&nbsp;days']].map(([key,title])=>'<button type="button" data-program="'+key+'" aria-pressed="'+(!!c.adaptive===(key==='adaptive'))+'">'+title+'</button>').join('')+
-    '</div><p class="detail">'+(c.adaptive?'':'Train 2–4 days a week. ')+'Choose a specific goal for practice and tests, General for strength and size, or Off to skip a direction.</p></fieldset>'
+    [['classic','Classic'],['classic2','Classic 2.0'],['adaptive','Adaptive · 3&nbsp;days']].map(([key,title])=>'<button type="button" data-program="'+key+'" aria-pressed="'+(selected===key)+'">'+title+'</button>').join('')+
+    '</div><p class="detail">'+(c.classic2?'Classic 2.0 learns from your logged sets. Check reps in reserve (RIR) on the first set of a new load or depth. ':'')+(c.adaptive?'':'Train 2–4 days a week. ')+'Choose a specific goal for practice and tests, General for strength and size, or Off to skip a direction.</p></fieldset>'
   host.onclick=e=>{
    const key=e.target.closest('[data-program]')?.dataset.program
-   if(!key||!!c.adaptive===(key==='adaptive'))return
+   if(!key||selected===key)return
+   if(key==='classic2'||c.classic2){
+    const steps=vestSteps.get(c)||{}
+    steps[c.classic2?'classic2':'other']=c.vestStep
+    vestSteps.set(c,steps)
+    c.vestStep=key==='classic2'?steps.classic2||1:steps.other||defaults.vestStep
+   }
+   if(c.adaptive)Object.assign(c,classicSchedule.get(c))
+   delete c.adaptive
+   delete c.classic2
+   if(key==='classic2')c.classic2=true
    if(key==='adaptive'){
     classicSchedule.set(c,{days:c.days,priority:c.priority||'balanced'})
     Object.assign(c,{adaptive:true,days:3,priority:'balanced'})
-   }else{
-    delete c.adaptive
-    Object.assign(c,classicSchedule.get(c))
    }
    redraw()
    host.querySelector('[data-program="'+key+'"]')?.focus({preventScroll:true})
@@ -67,7 +75,7 @@ const studio=(()=>{
    pair&&pair.every(k=>available.includes(k))&&all.findIndex(v=>String(v)===String(pair))===i)
   const summary=focusNames(c)
   host.innerHTML='<fieldset class="muscleOptions"><legend>Muscle priorities · optional</legend>'+
-   '<p class="detail">Choose up to two. '+(!c.adaptive&&c.push!=='general'&&c.pull!=='general'?'Tap a priority to replace the standard accessories. Deselect all to restore them. ':'')+
+   '<p class="detail">Choose up to two. '+(!c.adaptive&&!c.classic2&&c.push!=='general'&&c.pull!=='general'?'Tap a priority to replace the standard accessories. Deselect all to restore them. ':'')+
    'Arms includes biceps and triceps. Shoulders includes side and rear delts.'+
    (push&&pull?'':' Off excludes work for that direction.')+
    (c.pull==='one'?' One-arm pulling replaces curls.':'')+'</p>'+
@@ -210,7 +218,7 @@ const studio=(()=>{
    $('#dialog').close()
    controls();saveDraft($('#assessment'))
    if(next)next()
-   if(update.push==='dip'&&update.p===3||['pullup','chin'].includes(update.pull)&&update.q===3||['wall','ninety'].includes(update.push)&&update.p>1)details()
+   if(update.push==='dip'&&update.p===3||['pullup','chin'].includes(update.pull)&&update.q===3||['wall','ninety'].includes(update.push)&&(update.p>1||update.classic2))details()
   }
  }
  function requireSetup(){
@@ -404,7 +412,7 @@ const studio=(()=>{
   const priorities=usesRangeSlots(s.c)
   const focus=priorities?focusNames(s.c):''
   return '<div class="viewing"><b>'+(here?'Current week':preview?w>state.week?'Forecast':'History':'Browsing')+' · Week '+w+'</b>'+
-   (priorities?'<p>'+(s.c.adaptive?'Adaptive':'Classic')+' · '+esc(label(s.c))+(focus?' · '+esc(focus):'')+'</p>':'')+
+   (priorities?'<p>'+(s.c.classic2?'Classic 2.0':s.c.adaptive?'Adaptive':'Classic')+' · '+esc(label(s.c))+(focus?' · '+esc(focus):'')+'</p>':'')+
    '<p>'+(here?'Train opens here.':'Train stays on week '+state.week+'.')+(preview&&w>state.week?' Assumes clean work. Review each block to unlock targets.':'')+'</p></div>'+items
  }
  function session(days,w,i){

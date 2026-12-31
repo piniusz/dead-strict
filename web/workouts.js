@@ -58,12 +58,12 @@ function sessionWeek(s,w,forecast=false){
  if(primary&&t.name==='Wall HSPU partials')setup=wallGuide(s,a.depth??c.block)
  if(t.name==='Box HSPU')setup=boxDescription(s,t,a)
  if(t.weighted)setup='+'+testKg+' kg added · '+(weighted?safeGrip(a.grip):t.setup+' · '+(a.dipSetup||s.c.dipSetup||'Check dip equipment'))
- const skill=c.adaptive&&movementKind(t.name)
+ const skill=(c.adaptive||c.classic2)&&movementKind(t.name)
  const cue=skill==='balance'?'5 rested attempts · record entries, exits and best hold':
   skill==='transition'?'Up to 3 rested singles · count complete returns':
   skill==='unilateral'?'Up to 3 singles per side · record both sides, weaker side scores':''
  const target=cue||(t.seconds?'1 clean hold':weighted?'1 × 5–8 clean reps':'1 clean max set')
- const b={id,index,t,a,day,setup,target,record,weighted,testKg,primary,reason,eligible:!c.adaptive&&e.eligible,deep}
+ const b={id,index,t,a,day,setup,target,record,weighted,testKg,primary,reason,eligible:!c.adaptive&&!c.classic2&&e.eligible,deep}
  if(cue)b.adaptiveSkill=true
  d.benchmarks.push(b)
  if(reason||record?.skip)continue
@@ -71,7 +71,7 @@ function sessionWeek(s,w,forecast=false){
  for(const x of d.list)if(x.key===t.key)x.replaced=true
  // A Wednesday retest replaces the later duplicate pull in this deload.
  for(let n=day+1;n<days.length;n++)for(const x of days[n].list)if(x.key===t.key)x.replaced=true
- if(!c.adaptive&&wallMode&&c.days===3&&t.name==='Box HSPU'&&!deep&&!s.readiness?.[w+'-0']){
+ if(!c.adaptive&&!c.classic2&&wallMode&&c.days===3&&t.name==='Box HSPU'&&!deep&&!s.readiness?.[w+'-0']){
  const r=Math.min(3,Math.max(1,Math.floor(a.max/2)))
  days[0].practice.push({n:t.name,s:2,r,rest:3,rir:4,note:setup+' · Easy practice, assist as needed'})
  }
@@ -95,6 +95,7 @@ function sessionWeek(s,w,forecast=false){
  return days
 }
 function testScheduleText(s,w){
+ if(w===12&&s.c.classic2)return (classic2Recovery(s,w)?'Lighter week':'Normal work')+' · Review recovery without retesting.'
  if(classicExtras(s.c)&&!movements(s,w).length)return 'Deload · Review your rep ranges and recovery. No max tests.'
  if(w===12)return s.c.adaptive?'Review recovery and repeat the last good dose if needed. No retest.':'Deload only · Review each movement before weeks 13–16.'
  const plans=sessionWeek(s,w).map(d=>{
@@ -193,7 +194,7 @@ function liftScript(s,weeks,forecast=weeks.length>1){
  }
  for(const [date,tests] of booked)parts.push('// Confirm timing and recovery before testing. Warm up and rest fully.\n## Fresh tests '+date+'\n\n'+tests.join('\n\n'))
  const title=classicExtras(s.c)?trainingThemes(s.c)[phase(w)][0]:w>=13?fourthName(s):phaseNames[phase(w)]
- if(parts.length)chunks.push('// Dead Strict week '+w+(forecast||previewing(s,w)?' - projection only. Review in Dead Strict before training.':'')+' Warm up before work sets.\n# Week '+w+' '+title+(recovery(w)&&!(s.c.adaptive&&w===12)?' Deload':'')+'\n\n'+parts.join('\n\n'))
+ if(parts.length)chunks.push('// Dead Strict week '+w+(forecast||previewing(s,w)?' - projection only. Review in Dead Strict before training.':'')+' Warm up before work sets.\n# Week '+w+' '+title+((s.c.classic2?classic2Recovery(s,w):recovery(w)&&!(s.c.adaptive&&w===12))?' Deload':s.c.classic2&&w===15?' Taper':'')+'\n\n'+parts.join('\n\n'))
  }
  return {manifest,script:chunks.join('\n\n'),skipped,aliases:[...aliases],total}
 }

@@ -35,10 +35,10 @@ function pathPanel(s,w,days){
  const missing=days.flatMap(d=>d.list).filter(x=>x.missingWeek&&x.s&&!x.replaced).map(x=>x.missingWeek)
  const pending=Object.keys(s.logs).filter(k=>!s.logs[k].joints&&blockStart(parseInt(k))===active&&!s.logs[k].workoutDate&&!s.logs[k].date&&!s.logs[k].loggedAt)
  const blocked=days.flatMap(d=>d.list).find(x=>x.untested&&/rating|limit|grip/.test(x.note))
- const push=!s.c.adaptive&&tracks.find(t=>t.name==='Wall HSPU partials')
+ const push=!s.c.adaptive&&!s.c.classic2&&tracks.find(t=>t.name==='Wall HSPU partials')
  const test=push&&bench(s,w,push)
  const hint=push&&test&&!test.skip?reviewEvidence(s,push,active+4):null
- const status=paths.length?'Recovery active · '+paths.join(' and '):preview?'Viewing '+(w<active?'history':'a forecast'):pending.length?'Morning check due':blocked?'Check your equipment':missing.length?'Earlier work unlogged':(s.c.adaptive?adaptiveRecovery(s,w):recovery(w))?'Recovery week':'Your next step'
+ const status=paths.length?'Recovery active · '+paths.join(' and '):preview?'Viewing '+(w<active?'history':'a forecast'):pending.length?'Morning check due':blocked?'Check your equipment':missing.length?'Earlier work unlogged':(s.c.adaptive||s.c.classic2?adaptiveRecovery(s,w):recovery(w))?'Recovery week':s.c.classic2&&w===15?'Taper':'Your next step'
  const first=days.flatMap(d=>{
   const open=d.list.filter(x=>x.s&&(x.id||x.adaptive&&x.auxId)&&!s.logs[x.id||x.auxId]&&!x.replaced)
   if(classicExtras(s.c)&&typeof studio!=='undefined')studio.order(open,x=>x,s.c)
@@ -48,11 +48,11 @@ function pathPanel(s,w,days){
   preview?'Week '+active+' starts the current block. Open it for live targets.':
   pending.length?'Finish the recovery check before increasing the workload.':
   blocked?blocked.note:missing.length?'W'+Math.min(...missing)+' is missing. Log the work or mark the missed day as Rest. The dose stays on hold.':
-  recovery(w)?(usesRangeSlots(s.c)&&!tracks.length?'Review your rep ranges and recovery. No max tests.':testScheduleText(s,w)):first||'Main work logged or held. Check the recovery notes below.'
+  (s.c.classic2?classic2Recovery(s,w):recovery(w))?(usesRangeSlots(s.c)&&!tracks.length?'Review your rep ranges and recovery. No max tests.':testScheduleText(s,w)):first||'Main work logged or held. Check the recovery notes below.'
  const badge=!preview&&hint&&!paths.length&&!recovery(w)?'<div class="depthTrack"><span>Wall HSPU · '+esc(signedWall(test.depth??s.c.block))+' · '+(test.full?'Full ROM confirmed':hint.qualifying+'/2 qualifying weeks')+'</span><span class="meter"><i style="width:'+Math.min(100,hint.qualifying*50)+'%"></i></span></div>':''
  return (preview?'':equipmentNotice(s,w)+pullNotice(s,w))+'<section class="nextStep'+(paths.length||blocked?' attention':'')+'"><div class="eyebrow">'+status+'</div><strong>'+esc(message)+'</strong>'+badge+
   '<div class="coachActions">'+(preview?'<button data-w="'+active+'">Active block</button>':pending.length?'<button data-log="'+pending[0]+'">Morning check</button>':missing.length?'<button data-w="'+Math.min(...missing)+'">Open W'+Math.min(...missing)+'</button>':'')+
-  '<button data-path="recovery">Recovery</button><button data-path="goals">Goal settings</button>'+(pull&&!s.c.adaptive?'<button data-path="single">Pull-up goal</button>':'')+'</div></section>'
+  '<button data-path="recovery">Recovery</button><button data-path="goals">Goal settings</button>'+(pull&&!s.c.adaptive&&!s.c.classic2?'<button data-path="single">Pull-up goal</button>':'')+'</div></section>'
 }
 function goalSettings(){
  const original=state,s=structuredClone(state),c=s.c,wall=['wall','ninety'].includes(c.push),pull=['pullup','chin','general'].includes(c.pull)||c.adaptive&&c.pull!=='none'
@@ -60,7 +60,7 @@ function goalSettings(){
  const current=wt&&bench(s,activeStart(s)+3,wt)
  const confirmGrip=current&&!current.skip&&safeGrip(current.grip)==='Grip unconfirmed'
  const num=(k,t,max)=>pathNumber(k,t,c[k]||0,max)
- const adjustable=!c.adaptive&&effortGoals(c)
+ const adjustable=!c.adaptive&&!c.classic2&&effortGoals(c)
  const tracking=adjustable&&!!read(liveKey,null)
  show('Goal settings','<form id="goalSettings">'+
  (typeof studio!=='undefined'?studio.priorityPicker(s):'')+

@@ -1,7 +1,11 @@
-function vestField(value,max){
- return '<label>Actual test vest (kg)<input name="vest" type="number" step=".25" min="0" max="'+max+'" required value="'+esc(value)+'"></label>'
+function vestField(value,max,fixed=false){
+ return '<label>Actual test vest (kg)<input name="vest" type="number" step=".25" min="0" max="'+max+'" '+(fixed?'readonly ':'')+'required value="'+esc(value)+'"></label>'
 }
 function boxField(s,t,w,a,v,eligible,liveReview=false){
+ if(s.c.classic2){
+  const vest=boxVest(s.c,t,a)
+  return '<p>Repeat the same test vest and deficit. Keep the current test if that setup is unavailable.</p>'+vestField(vest,vest,true)
+ }
  const {vest,cap,after,targetStage}=boxTrial(s,t,w,a||{max:0},eligible,liveReview)
  const hint='<p class="vestHint">'+(cap>vest?'Optional next test · +'+cap+' kg if secure for '+esc(phaseNames[targetStage])+'. Estimated clean capacity · '+after.toFixed(1)+' reps. Keep wall depth fixed.':'Repeat at the same load or lighter.')+'</p>'
  const field=hint+vestField(v.vest??vest,cap)
@@ -20,10 +24,11 @@ function boxStageLabel(t,p){
 function boxDialog(){
  const c=state.c,w=activeStart(state)+3
  const field=(k,title,min,max)=>'<label>'+title+'<input type="number" name="'+k+'" min="'+min+'" max="'+max+'" step=".25" required value="'+(c[k]??defaults[k]??c.kgPerRep??2.5)+'"></label>'
- show('Box loads','<form id="boxForm"><p>Use a vest that stays secure upside down. The limit is a hard ceiling. Zero means bodyweight only. With a fixed vest, keep exactly the tested load or use bodyweight. Fixed mode replaces the adjustable limit.</p><label class="field"><input type="checkbox" name="fixedVest" '+(c.fixedVest?'checked':'')+'>Fixed vest · Only tested loads</label><div class="testfields">'+field('vestLimit','Vest limit (kg)',0,40)+field('vestStep','Smallest step (kg)',.25,40)+field('volumeRate','Volume kg per rep',.5,5)+field('strengthRate','Strength kg per rep',.5,5)+'</div><div id="estimates"></div><p>These are starting estimates. Enabled models use the fitted rate or your override for retest decisions. Use 2.5 kg per rep if unsure. Only adjust from comparable results close together with identical bodyweight, depth and foot support. Different training blocks can reflect strength gains.</p><p>Heavier tests require two recovered sessions of at least three sets at the top of the range. Increase by one available step up to 2.5 kg, with wall depth unchanged. Record the actual test load before using it.</p><button class="primary wide">Save load settings</button></form>')
+ show('Box loads','<form id="boxForm"><p>Use a vest that stays secure upside down. The limit is a hard ceiling. Zero means bodyweight only. With a fixed vest, keep exactly the tested load or use bodyweight. Fixed mode replaces the adjustable limit.</p><label class="field"><input type="checkbox" name="fixedVest" '+(c.fixedVest?'checked':'')+'>Fixed vest · Only tested loads</label><div class="testfields">'+field('vestLimit','Vest limit (kg)',0,40)+field('vestStep','Smallest step (kg)',.25,40)+field('volumeRate','Volume kg per rep',.5,5)+field('strengthRate','Strength kg per rep',.5,5)+'</div><div id="estimates"></div>'+(c.classic2?'<p>These starting estimates describe the added weight that costs about one clean rep. Classic 2.0 learns from matching sessions at each deficit. Check your first set when the vest load changes. Keep the test vest fixed for retests.</p>':'<p>These are starting estimates. Enabled models use the fitted rate or your override for retest decisions. Use 2.5 kg per rep if unsure. Only adjust from comparable results close together with identical bodyweight, depth and foot support. Different training blocks can reflect strength gains.</p><p>Heavier tests require two recovered sessions of at least three sets at the top of the range. Increase by one available step up to 2.5 kg, with wall depth unchanged. Record the actual test load before using it.</p>')+'<button class="primary wide">Save load settings</button></form>')
  const form=$('#boxForm'),values=()=>({...Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,+v])),fixedVest:form.elements.fixedVest.checked})
  form.oninput=()=>{
  form.elements.vestLimit.readOnly=form.elements.fixedVest.checked
+ if(c.classic2)return
  const s={...state,c:{...c,...values()}}
  $('#estimates').innerHTML=movements(s).filter(boxDay).map(t=>{
  const a=bench(s,w,t)

@@ -29,7 +29,7 @@ const measureUI=(()=>{
   const values=v.setupValues||(!importing?initial(s,t,w,a):{})
   const omit=isWeightedPull({n:t.name})?['grip']:[]
   const both=movementKind(t.name)==='unilateral'
-  const skill=s.c.adaptive&&['transition','balance','lever','planche','unilateral'].includes(movementKind(t.name))
+  const skill=(s.c.adaptive||s.c.classic2)&&['transition','balance','lever','planche','unilateral'].includes(movementKind(t.name))
   return '<details class="testMeasure"'+(both||skill?' open':'')+'><summary>Test setup'+(both?' · Enter both sides':v.setupVerified?' · Recorded':'')+'</summary>'+
    (skill?'<p>'+esc(skillCheckIssue(t.name)||'Check your line and support at the end of the hold.')+'</p>':'')+
    '<p class="detail">The displayed setup counts automatically. Record any differences.'+(both?' The lower count is used.':'')+'</p>'+
@@ -72,7 +72,7 @@ const measureUI=(()=>{
   const z=a.setupValues||{},kind=movementKind(t.name)
   const msg=measuredIssue(t.name,z,false)
   if(msg)return msg
-  if(s.c.adaptive&&['unilateral','transition','balance'].includes(kind)){
+  if((s.c.adaptive||s.c.classic2)&&['unilateral','transition','balance'].includes(kind)){
    const problem=skillCheckIssue(t.name,z)
    if(problem)return problem
    if(!(a.max>=adaptiveTestMin(s.c,t)&&a.max<=adaptiveTestMax(s.c,t)))return 'Check the clean result or skip this test if no attempt was successful.'
@@ -107,6 +107,7 @@ const measureUI=(()=>{
    '<p role="alert" class="measureError"></p><button class="primary wide">Apply set details</button>'+
    (live.quick&&r.done&&!live.hold?'<button type="button" class="btn wide" id="undoOne">Undo this set only</button>':'')+'</form>')
   const form=$('#setDetails')
+  if(c.fixedTest)form.elements.mass.readOnly=true
   const undo=form.querySelector('#undoOne')
   if(undo)undo.onclick=()=>{
    if(live?.cards[i]!==c||!sessionStore.current(state,live)||!sessionStore.sameDraft(live))return sessionStore.keepConflict(live)
@@ -124,6 +125,7 @@ const measureUI=(()=>{
    const z=readFields(form),els=form.elements
    const reps=measureValue(n,z,+els.count.value)
    let problem=measuredIssue(n,z,els.verified.checked)
+   if(c.fixedTest&&(+els.mass.value!==c.val||c.x.reference?.boxDepth!=null&&+z.boxDepth!==+c.x.reference.boxDepth))problem='Repeat the measured box depth and vest load.'
    if(!problem&&skill)problem=skillCheckIssue(n,z,!!c.b)
    if(!problem&&c.b?.adaptiveSkill&&!(reps>=1&&reps<=adaptiveTestMax(state.c,c.b.t)))problem='Check the result or skip this test in Plan if no attempt was successful.'
    if(implementLoad(c.x)&&!(+els.mass.value>0))problem='Enter the weight in kg.'

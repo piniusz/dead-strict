@@ -10,7 +10,7 @@ function goalOptions(side){
 // Existing Classic plans keep their original isolation slots and log IDs.
 // General and muscle priorities opt into the shared range-based exercises.
 function usesRangeSlots(c){
- return !!c&&(!!c.adaptive||c.push==='general'||c.pull==='general'||Array.isArray(c.focus)&&c.focus.length>0)
+ return !!c&&(!!c.adaptive||!!c.classic2||c.push==='general'||c.pull==='general'||Array.isArray(c.focus)&&c.focus.length>0)
 }
 function classicExtras(c){
  return usesRangeSlots(c)&&!c.adaptive
@@ -20,12 +20,12 @@ function classicStrengthConfig(c){
   side:false,arms:false,rings:false}
 }
 function adaptiveTestMin(c,t){
- if(c.adaptive&&t.name==='Wall HSPU partials')return 1
- return c.adaptive&&['transition','unilateral','balance'].includes(movementKind(t.name))?1:t.seconds?4:2
+ if((c.adaptive||c.classic2)&&t.name==='Wall HSPU partials')return 1
+ return (c.adaptive||c.classic2)&&['transition','unilateral','balance'].includes(movementKind(t.name))?1:t.seconds?4:2
 }
 function adaptiveTestMax(c,t){
- if(c.adaptive&&['transition','unilateral'].includes(movementKind(t.name)))return 3
- if(c.adaptive&&t.name==='Wall heel pulls')return 5
+ if((c.adaptive||c.classic2)&&['transition','unilateral'].includes(movementKind(t.name)))return 3
+ if((c.adaptive||c.classic2)&&t.name==='Wall heel pulls')return 5
  return isWeightedPull({n:t.name})?999:t.seconds?600:100
 }
 const defaults={push:'wall',pull:'pullup',p:2,q:2,days:3,side:true,arms:true,rings:true,kg:99,target:75,block:12,shallow:11,deep:22,load:0,vest:0,volumeVest:0,vestLimit:0,vestStep:2.5,kgPerRep:2.5}
@@ -162,7 +162,12 @@ function missedWork(a){
  if(!(sets>0&&target>0)||a.stopReason==='Failed')return ''
  const reps=String(a.actual||'').trim().split(/[, ]+/).slice(0,sets).map(Number)
  if(!a.actual?.trim()||reps.some(n=>!Number.isInteger(n)||n<=0))return ''
- const deficit=reps.reduce((sum,n,j)=>sum+Math.max(0,targetAt(plan,j)-n),0)
+ // A reduced target accepted after a miss changes only later sets.
+ const adjusted=plan.classic2&&a.calibration?.field==='reps'&&a.calibration.delta<0?a.calibration.targets:null
+ const deficit=reps.reduce((sum,n,j)=>{
+  const change=j>0&&adjusted?.find(t=>t.number===j+1)
+  return sum+Math.max(0,(change?change.reps:targetAt(plan,j))-n)
+ },0)
  if(deficit>1&&!(deficit===2&&sets*target>=20))return ''
  if(reps.length<sets&&a.stopReason!=='Fatigue')return 'Hold'
  return deficit||a.stopReason==='Fatigue'?'Repeat':''
@@ -244,11 +249,11 @@ function easierSetIssue(a){
 }
 // Resolve from history so editing a prior workout also corrects the streak.
 function previousMiss(s,id,a){
- if(!s||!id||recovery(parseInt(id))&&!(s.c?.adaptive&&parseInt(id)===12&&!a.easy))return false
+ if(!s||!id||recovery(parseInt(id))&&!((s.c?.adaptive||s.c?.classic2)&&parseInt(id)===12&&!a.easy))return false
  const suffix=id.slice(id.indexOf('-'))
  for(let w=parseInt(id)-1;w>0;w--){
   const prior=s.logs[w+suffix]
-  if(!prior||recovery(w)&&!(s.c?.adaptive&&w===12&&!prior.easy))continue
+  if(!prior||recovery(w)&&!((s.c?.adaptive||s.c?.classic2)&&w===12&&!prior.easy))continue
   if(prior.snapshot?.n!==a.snapshot.n||prior.snapshot?.testKey!==a.snapshot.testKey||prior.joints==='worse'||highSymptoms(prior))return false
   const step=stepUpOutcome(prior)
   if(step==='Hold')continue
@@ -267,7 +272,12 @@ function verdict(a,s,id){
   return z.recovery==='pending'?'Morning check':'Hold'
  }
  if(z.technique==='no')return 'Reduce'
+ if(a.snapshot?.classic2&&a.calibration&&classic2Adjusted(a))return z.recovery==='pending'?'Morning check':'Hold'
  if(a.snapshot?.adaptiveSkill&&!a.resumed&&!a.snapshot.returning&&!a.snapshot.reentry&&a.stopReason!=='Failed'&&adaptiveSkillSetIssue(a))return z.recovery==='pending'?'Morning check':'Hold'
+ if(a.snapshot?.classic2&&a.complete==='yes'&&!a.easy&&!a.stopReason&&!a.snapshot.finalRir){
+  const goal=+a.snapshot.rir
+  if([a.firstRir,a.lastRir,...(a.sets||[]).map(r=>r.rir)].some(v=>parseInt(v)<goal))return z.recovery==='pending'?'Morning check':'Hold'
+ }
  const step=stepUpOutcome(a)
  // An easier set holds the session unless a planned-weight miss takes priority.
  if(a.stopReason!=='Failed'&&easierSetIssue(a))return z.recovery==='pending'?'Morning check':'Hold'
@@ -541,7 +551,7 @@ function reviewEvidence(s,t,from,start=Math.max(1,from-4)){
  const records=historyFor(s,t,start,from)
  const measured=s.evidenceVersion===2||records.some(r=>r.a.sets?.some(z=>z.unit))
  if(measured)records.sort(actualOrder)
- const loading=r=>s.c.adaptive?![4,8,15,16].includes(r.n)&&!(r.n===12&&r.a.easy):!recovery(r.n)
+ const loading=r=>s.c.adaptive||s.c.classic2?![4,8,15,16].includes(r.n)&&!(r.n===12&&r.a.easy):!recovery(r.n)
  const work=records.filter(loading)
  const proof=measured?proofFor(s,t,work):null
  // Older plans can still prove a lighter set even without the full v2
@@ -643,6 +653,7 @@ function reviewComparison(s,t,start,fresh){
  return {base,measured,lower,confirmed,difficulty,outside,delta:lower&&!confirmed&&!outside?0:raw}
 }
 function decision(s,t,start,fresh,mode){
+ if(s.c.classic2)return classic2Decision(s,t,start,fresh,mode)
  if(s.c.adaptive)return adaptiveDecision(s,t,start,fresh,mode)
  const comparison=reviewComparison(s,t,start,fresh)
  const rule=blockDecision(s,t,start,fresh,comparison)
@@ -789,11 +800,11 @@ function phaseWork(s,t,w,i,test,stage){
 // An existing plan stays unchanged until its athlete opts in. A new cycle
 // inherits an explicit choice, but never a previous session's time limit.
 function effortGoals(c){
- if(c.adaptive)return false
+ if(c.adaptive||c.classic2)return false
  return c.push==='wall'&&c.p>=2||c.pull==='pullup'&&c.q===3
 }
 function effortLift(s,x){
- if(s.c.adaptive)return false
+ if(s.c.adaptive||s.c.classic2)return false
  if(x.n==='Weighted pull-up')return s.c.pull==='pullup'
  return s.c.push==='wall'&&s.c.p>=2&&['Wall HSPU partials','Box HSPU'].includes(x.n)
 }
@@ -931,7 +942,7 @@ function dayHasWork(s,key){
 }
 function budgetAvailable(s,w,i,d){
  const ready=s.readiness?.[w+'-'+i]
- return !!(s.tests&&s.logs&&blockStart(w)===activeStart(s)&&!recovery(w)&&(!ready||ready==='normal')&&
+ return !!(s.tests&&s.logs&&blockStart(w)===activeStart(s)&&!(s.c.classic2?classic2Recovery(s,w):recovery(w))&&(!ready||ready==='normal')&&
   !returnStatus(s,'pull').mode&&!returnStatus(s,'push').mode&&
   d.time&&d.list.every(x=>x.optionalOff||x.s&&!x.returning&&!x.paused&&!x.untested&&!x.modification&&!x.light))
 }
@@ -953,7 +964,7 @@ function timeBudget(list,limit){
 function setTimeBudget(s,w,i,limit){
  const key=w+'-'+i
  if(![0,30,45,60].includes(limit)||!Number.isInteger(w)||w<1||w>16||!Number.isInteger(i)||
-    i<0||i>=s.c.days||blockStart(w)!==activeStart(s)||recovery(w)||dayHasWork(s,key))return null
+    i<0||i>=s.c.days||blockStart(w)!==activeStart(s)||(s.c.classic2?classic2Recovery(s,w):recovery(w))||dayHasWork(s,key))return null
  const timeBudgets={...s.timeBudgets}
  delete timeBudgets[key]
  if(limit){
@@ -989,6 +1000,7 @@ function budgetNote(d){
 }
 
 function plan(s,w,forecast=false){
+ if(s.c.classic2)return classic2Plan(s,w,forecast)
  if(s.c.adaptive)return adaptivePlan(s,w,forecast)
  if(!s.tests||!s.logs)return classicExtras(s.c)?bundle(s,w):priorPlan(s,w)
  const days=applyActions(s,w,basePlan(s,w,forecast))
@@ -1065,6 +1077,7 @@ function reducedLoad(s,a,n,w,p){
  return +(Math.max(0,units)*step).toFixed(2)
 }
 function basePlan(s,w,forecast=false){
+ if(s.c.classic2)return classic2Plan(s,w,forecast)
  if(s.c.adaptive)return adaptivePlan(s,w,forecast)
  const first=blockStart(w),b=phase(w),deload=recovery(w),preview=first>activeStart(s)
  const days=bundle(s,w),items=movements(s,w)
@@ -1547,7 +1560,7 @@ function applyActions(s,w,days){
     else if(path.mode&&path.latest===w*10+i)holdExercise(x,'Recovery check first · No more related work today')
     else if(path.mode||needsReentry(s,w,i,group))holdExercise(x,'Held during '+group+' recovery · Review in Recovery')
    }
-   if(recovery(w)||log)continue
+   if((s.c.classic2?classic2Recovery(s,w):recovery(w))||log)continue
    if(!x.adaptive&&slot&&x.s&&!x.paused)accessoryDose(s,x,w,i)
    if(!x.adaptive&&slot&&x.s&&!x.paused)accessoryProgress(s,x,w,i)
    const rules=(s.interventions||[]).filter(r=>actionMatches(x,r,w,i))
@@ -1557,6 +1570,7 @@ function applyActions(s,w,days){
     else if(rules.some(r=>r.kind==='cut')&&x.s>1){
      x.s--
      if(x.repsBySet)x.repsBySet=x.repsBySet.slice(0,x.s)
+     if(x.classic2)delete x.calibration
      x.modification='review'
     }else continue
     x.note+=' · Review adjustment'
@@ -1784,7 +1798,8 @@ function modelParameters(s,t,a){
   const partial=!a.wallSlot
   return {key:partial?'wall-floor':'wall-'+a.wallSlot,kind:'depth',unit:'cm',name:partial?'Wall · head target':'Wall deficit · '+a.wallSlot,prior:1,base:partial?-(a.depth??c.block):a.wallDeficit,step:1,limit:partial?0:a.wallDeficit,partial}
  }
- if(isWeightedPull({n:t.name})&&a.kg>0)return {key:t.name+' '+(a.grip||'unconfirmed'),kind:'pull',name:t.name+' · '+(a.grip||'grip unconfirmed'),unit:'kg',prior:+Math.min(8,((a.bw||c.kg)+a.kg)/30).toFixed(2),base:a.kg,step:c.increment||2.5,limit:200}
+ if(s.c.classic2&&t.name==='Weighted dip'&&a.kg>=0)return {key:'dip-'+(a.dipSetup||c.dipSetup),kind:'dip',name:t.name,unit:'kg',prior:Math.min(8,((a.bw||c.kg)+a.kg)/30),base:a.kg,step:c.increment||2.5,limit:200}
+ if(isWeightedPull({n:t.name})&&(a.kg>0||s.c.classic2&&a.kg===0))return {key:t.name+' '+(a.grip||'unconfirmed'),kind:'pull',name:t.name+' · '+(a.grip||'grip unconfirmed'),unit:'kg',prior:+Math.min(8,((a.bw||c.kg)+a.kg)/30).toFixed(2),base:a.kg,step:c.increment||2.5,limit:200}
 }
 function wallLimitConflict(s,t,a){
  if(a?.skip)return false
@@ -1795,7 +1810,7 @@ function wallLimitConflict(s,t,a){
  return limit!=null&&a.wallDeficit>limit
 }
 function observationReason(a,w,strict=!!a.snapshot?.reference){
- if(recovery(w)||highSymptoms(a)||a.easy||a.resumed||a.snapshot?.modified||a.snapshot?.modification)return 'Recovery or modified work'
+ if((a.snapshot?.classic2?w===15||[4,8,16].includes(w):recovery(w))||highSymptoms(a)||a.easy||a.resumed||a.snapshot?.modified||a.snapshot?.modification)return 'Recovery or modified work'
  if(!a.joints)return 'Recovery pending'
  if(a.joints!=='ok'||+a.discomfort>0)return 'Joint feedback'
  if(a.form!=='yes'||((a.slow!=='no'||a.speed==='Slower')&&!a.cleanFirst))return 'Form or speed'
@@ -1834,7 +1849,8 @@ function testPoint(s,t,r,w){
 }
 function trainingPoints(s,before=170){
  const out=[]
- for(const [id,a] of Object.entries(s.logs||{})){
+ for(const [id,log] of Object.entries(s.logs||{})){
+  const a=log.snapshot?.classic2&&log.calibration?classic2Observation(log):log
   const [w,i]=id.split('-').map(Number),m=a.snapshot?.model
   if(!m||w*10+i>=before)continue
   const match=a.snapshot?.testKey||(!a.snapshot?.modification&&s.c&&s.reviews?.[blockStart(w)]?movements(s,w).find(t=>t.tracks.includes(id.slice(id.indexOf('-')+1)))?.key:null)
@@ -1871,7 +1887,7 @@ function fitModel(s,spec,before=170){
  const clean=rows.filter(p=>!p.reason&&Number.isFinite(Date.parse(p.date))&&
   (s.evidenceVersion!==2||matchingContext(p.context,spec.context)&&trainingDayNumber({workoutDate:p.date})!=null))
   .sort((a,b)=>Date.parse(a.date)-Date.parse(b.date)||a.day-b.day).slice(-50)
- const adjusted=p=>p.value+(spec.kind==='pull'?p.bw:0)
+ const adjusted=p=>p.value+(['pull','dip'].includes(spec.kind)?p.bw:0)
  const prior=spec.prior,unit=spec.step||1,used=new Set(),pairs=[]
  const latest=Date.parse(clean.at(-1)?.date)
  const age=p=>(latest-Date.parse(p.date))/86400000
@@ -2003,6 +2019,7 @@ function recommendModel(s,t,a,x,w,i,reservation={}){
 function trainingConfig(config,weighted=false){
  const c={...config}
  if(usesRangeSlots(c)){
+  if(c.classic2){delete c.adaptive;c.vestStep=+c.vestStep||1}
   if(c.adaptive)c.days=3
   c.focus=adaptiveFocus(c)
   c.raiseSets=c.raiseSets===6?6:4
@@ -2904,6 +2921,7 @@ function evidenceIssue(s,t,a,n,includeRecovery=true,{ignoreReps=false}={}){
  const x=a?.snapshot
  if(!a||!x||!x.s)return 'Missing original dose'
  if(trainingDayNumber(a)==null)return 'Check the workout date'
+ if(x.classic2&&a.calibration&&classic2Adjusted(a))return 'First-set calibration · Confirm the adjusted target on a full visit'
  if(a.resumed||a.easy||x.returning||x.rehab||['assisted','easy','reduced','return','bridge','deload','support'].includes(x.modification))return 'Return or modified work'
  if(a.form!=='yes'||a.slow!=='no'||a.speed==='Slower')return 'Check form and speed'
  const easier=easierSetIssue(a)

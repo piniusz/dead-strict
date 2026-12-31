@@ -1,14 +1,14 @@
 // Use Node 24 from the root of a trusted Dead Strict checkout.
 // All data is fictional. No application files or accounts are changed.
 import fs from 'node:fs'
-const scripts = ['engine','adaptive','workouts','sync','pathways','coach','integrations','track','navigation']
+const scripts = ['engine','adaptive','classic2','classic2-skills','workouts','sync','pathways','coach','integrations','track','navigation']
 const code = scripts.map(f => fs.readFileSync('web/'+f+'.js','utf8')).join('\n')
 const stub={addEventListener(){}}
 export const api = new Function('window','document',code+`
 let state
 const localDate=()=>'2026-12-24', read=(k,fallback)=>fallback, esc=String
 return {
- adaptiveMode,adaptiveOffers,adaptiveBonus,adaptiveSaveMode,adaptiveSpecialization,adaptivePlan,adaptiveBundle,adaptiveFocus,adaptiveValidFocus,adaptiveRecovery,adaptiveSkillReview,adaptiveSkillSetIssue,adaptiveSkill,targetAt,dose,accessorySlots,normalizeTraining,trackOpen,liftScript,feedbackRecord,
+ classic2Recovery,classic2Carry,classic2Predict,calibrationOffer,adaptiveMode,adaptiveOffers,adaptiveBonus,adaptiveSaveMode,adaptiveSpecialization,adaptivePlan,adaptiveBundle,adaptiveFocus,adaptiveValidFocus,adaptiveRecovery,adaptiveSkillReview,adaptiveSkillSetIssue,adaptiveSkill,targetAt,dose,accessorySlots,normalizeTraining,trackOpen,liftScript,feedbackRecord,
  trainingDayNumber,verdictLabel,blockStats,highSymptoms,sessionMinutes,loadOn,boxDescription,
  syncRows,datedExport,changedPrescriptions,carryRecovery,benchmarkRecord,testPoint,testVisit,
  reviewComparison,measureValue,measuredIssue,testEvidenceIssue,referenceSetup,equipmentIssue,recoveryGroup,
@@ -122,7 +122,7 @@ export function review(s,start,variant='flat',weekOffset=0){
    modes.push(mode)
    const rule=decision(s,t,start,fresh?a:null,mode)
    rule.focus='none'
-   if(start===17&&!s.c.adaptive&&!rule.preserveStage&&!['Condition','Hold','Capacity','Transition','Reduce'].includes(rule.action)){
+   if(start===17&&!s.c.adaptive&&!s.c.classic2&&!rule.preserveStage&&!['Condition','Hold','Capacity','Transition','Reduce'].includes(rule.action)){
     rule.stage=0
     if(!rule.action.match(/Pause|Skip|Reduce/))rule.action='Reset'
    }

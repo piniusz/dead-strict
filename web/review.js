@@ -39,7 +39,7 @@ function trainingReview(start=blockStart(state.week)){
  const next=firstPending?'<button id="reviewPending" class="btn wide">Finish W'+parseInt(firstPending)+' morning check</button>':''
  const timeline='<div class="trend">'+rows.map(r=>'<div><b>W'+r.w+'</b><span><i style="width:'+100*r.progress/Math.max(1,r.count)+'%"></i></span><small>'+(r.count?r.progress+' / '+r.count:'No logs')+'</small></div>').join('')+'</div>'
  const measure=s.measurements?.[s.week]||{}
- const breakdown=classicExtras(s.c)&&!report?'<p>Compare your last two visits in Progress → General and muscle work. Review each block after the lighter week. No max tests are required.</p>':
+ const breakdown=s.c.classic2?'<h3>Classic 2.0</h3><p>'+esc(progressionHelp(s.c))+'</p>'+(report||'<p>Compare your last two visits in Progress → General and muscle work. No max tests are required.</p>'):classicExtras(s.c)&&!report?'<p>Compare your last two visits in Progress → General and muscle work. Review each block after the lighter week. No max tests are required.</p>':
   '<h3>Movement breakdown</h3>'+(report||'<p>Add your baseline tests for a movement review.</p>')+'<details class="path"><summary>How block decisions work</summary><p>Two clean weeks allow a volume build. Three unchanged comparable tests with clean work shift the focus to capacity. Adjustments in two loading weeks lead to easier conditioning. A form break or missed target reduces the dose. Missing evidence holds progression. Unresolved symptoms pause the movement. The block review applies these decisions.</p></details>'
  show('Training review','<div class="reviewPane"><label>Four-week block<select id="reviewRange">'+[1,5,9,13].map(w=>opt(w,'Weeks '+w+'–'+(w+3),start)).join('')+'</select></label>'+banner+'<div class="metrics">'+stats.map(([k,v])=>'<div><b>'+v+'</b>'+k+'</div>').join('')+'</div><div class="tip">'+notes.map(esc).join('<br>')+'</div>'+next+effortReview(s,start)+'<h3>Clean work by week</h3>'+timeline+'<p class="detail">Clean means the target, technique, speed and recovery checks passed. Pending checks are included in the total.</p>'+coachPanel(s,start)+breakdown+'</div>'+
  '<h3>Measurements · History only</h3>'+Object.entries(s.measurements||{}).map(([w,m])=>'<p>W'+esc(w)+' · '+esc(m.kg)+' kg'+(m.arm?' · Arm '+esc(m.arm)+' cm':'')+(m.waist?' · Waist '+esc(m.waist)+' cm':'')+'</p>').join('')+
@@ -83,11 +83,14 @@ function movementReport(s,t,start){
  const graph='<div class="repLegend"><span>Target</span><span>Logged '+unit+'</span></div><div class="repBars">'+bars.map(r=>'<div><strong>W'+r.w+'</strong><div><i style="width:'+r.target*100/max+'%"></i><i style="width:'+r.actual*100/max+'%"></i></div><small>'+(r.target||'—')+' / '+(r.known?r.actual+(r.partial?'*':''):'—')+'</small></div>').join('')+'</div>'
  let call=e.pause?'Pause':e.pending?'Review recovery':e.failed?'Reduce':e.slow?'Repeat':e.good?'Ready to build':'Gather evidence'
  let why=e.good?'Two clean weeks recorded. Confirm the next step at block review.':e.msg
- if(start===9||start===13&&!history.length){
+ if(s.c.classic2){
+  const route=decision(s,t,start+4)
+  call=route.action;why=route.reason
+ }else if(start===9||start===13&&!history.length){
   const route=fourthRule(s,t)
   call=(s.reviews?.[13]?'Block 4 · ':'Provisional · ')+route.action;why=route.reason
  }
- if((boxDay(t)||t.name==='Wall HSPU partials')&&start!==9&&!e.pause&&!e.pending&&!e.failed&&!e.slow){
+ if(!s.c.classic2&&(boxDay(t)||t.name==='Wall HSPU partials')&&start!==9&&!e.pause&&!e.pending&&!e.failed&&!e.slow){
   why+=' '+e.qualifying+'/2 weeks qualify for a harder setup. '+(boxDay(t)?'Record the load and three top-of-range sets.':'Confirm depth, support and actual reps at 4×2 or 3×3.')
  }
  const recorded=history.filter(r=>r.a.actual?.trim()).length
@@ -113,9 +116,9 @@ function goalPath(s,start){
   if(id==='none')continue
   const [name,...path]=goals[side][id]
   out+='<section class="brief"><div class="eyebrow">'+esc(name)+'</div>'+path.map((n,i)=>i+1==level?'<b>'+esc(n)+'</b>':esc(n)).join(' → ')
-  if(c.adaptive||id==='general'){
+  if(c.adaptive||c.classic2||id==='general'){
    const t=ts.find(t=>recoveryGroup(t.name)===side)
-   out+='<p>'+esc(id==='general'?'Build to the top of each rep range twice with reserve before increasing difficulty. No maximum test.':t?adaptiveMilestone(t):'Repeat controlled work, then reassess.')+'</p></section>'
+   out+='<p>'+esc(id==='general'?'Build to the top of each rep range twice with reserve before increasing difficulty. No maximum test.':t?c.classic2?milestone(s,t,start):adaptiveMilestone(t):'Repeat controlled work, then reassess.')+'</p></section>'
    continue
   }
   if(id==='wall'){
@@ -199,6 +202,16 @@ function signalSummary(a){
 function modelCards(s,start){
  if(s.c.adaptive)return ''
  const all=movements(s,start)
+ if(s.c.classic2){
+  const cards=all.map(t=>{
+   const spec=modelSpec(s,t,prescribedTest(s,start,t))
+   if(!spec)return ''
+   const f=fitModel(s,spec,(start+4)*10)
+   return '<section class="brief"><strong>'+esc(spec.name)+'</strong><p><b>'+(+f.learned.toFixed(2))+' '+esc(spec.unit)+' per rep</b> · '+(f.weak?'Starting estimate':'Learned estimate')+
+    '</p><p>'+f.clean.length+' matching results · '+esc(f.confidence)+' confidence</p></section>'
+  }).join('')
+  return cards?'<h3>Performance model</h3><p>These estimates show how much extra weight or depth costs one clean rep. The plan learns automatically. Check the first set after a change.</p>'+cards:''
+ }
  const next=blockStart(s.week)===start?s.week:start
  const upcoming=[]
  for(let w=next;w<start+4;w++){
@@ -246,6 +259,7 @@ function bindModels(start){
 }
 
 function weakPanel(s,start,preview,choices){
+ if(s.c.classic2)return ''
  const findings=preview?.findings||detectWeakPoints(s,start)
  const memory=preview?.memory||s.athleteMemory||{}
  const safety=weakSafety(s,start)

@@ -17,6 +17,12 @@ const generalThemes=[
  ['Review','Compare your training','Check reps and load at the same setup. Week 16 is lighter. Review recovery before the next cycle.']
 ]
 function trainingThemes(c){
+ if(c.classic2)return [
+  ['Calibrate','Find repeatable targets','Start from clean baselines. Log your first set and reps in reserve (RIR) to check a new load or depth. Review in week 4.'],
+  ['Build','Build on recovered work','Use a consistent setup. Log the actual work and confirm recovery the next morning. Review in week 8.'],
+  ['Progress','Check performance','Keep skill practice controlled. Week 12 is lighter if performance declines. Review recovery without retesting.'],
+  ['Review','Finish fresh','Leave extra reserve during the week 15 taper. Retest specific goals in week 16 when recovered.']
+ ]
  if(c.adaptive)return adaptiveThemes
  if(!classicExtras(c))return themes
  if([c.push,c.pull].every(goal=>goal==='general'||goal==='none'))return generalThemes
@@ -28,7 +34,7 @@ function previewing(s,w){return !!s.tests&&blockStart(w)>activeStart(s)}
 function roadmap(w){
  const b=phase(w),active=activeStart(state)
  const labels=trainingThemes(state.c)
- const route=b===3?movements(state).map(t=>esc(t.name+(boxDay(t)?' '+t.setup.split(' · ')[0]:''))+' · '+esc(fourthRule(state,t).action)).join('<br>'):''
+ const route=b===3&&!state.c.classic2?movements(state).map(t=>esc(t.name+(boxDay(t)?' '+t.setup.split(' · ')[0]:''))+' · '+esc(fourthRule(state,t).action)).join('<br>'):''
  return '<div class="road">'+labels.map(([label],k)=>'<button data-w="'+(4*k+1)+'" aria-pressed="'+(k===b)+'"><small>W'+(4*k+1)+'–'+(4*k+4)+'</small>'+label+'<small>'+(4*k+1===active?'Active':4*k+1>active?'Preview':'History')+'</small></button>').join('')+'</div>'+
  '<div class="focus"><b>'+labels[b][1]+'</b><button data-guide="overview">Coaching guide</button><p>'+labels[b][2]+(route?'<br><br>'+route:'')+'</p><button data-map="1">Compare all 16 weeks</button></div>'
 }
@@ -48,7 +54,7 @@ function nextAction(w){
  if(generalOnly&&future)text='Preview only · Review week '+(next-1)+' to unlock the next prescription.'
  if((state.c.adaptive||extras)&&latest){
   if(!items.length)text='Review week '+(next-1)+' · Check your rep ranges and recovery. No max tests.'
-  else if(state.c.adaptive&&next===13)text='Week 12 · Check recovery. Reduce volume only when needed. No retest.'
+  else if((state.c.adaptive||state.c.classic2)&&next===13)text='Week 12 · Check recovery. Reduce volume only when needed. No retest.'
   if(!pending.length&&adaptiveOffers(state,w).length)text+=' Bulk · Open Bodyweight to review an optional two extra weekly sets.'
  }
  if(pending.length)text+=' '+pending.length+' morning check'+(pending.length===1?'':'s')+' outstanding.'
@@ -60,7 +66,7 @@ function nextAction(w){
 }
 function mapView(){
  const active=activeStart(state)
- const intro=state.c.adaptive?'Future targets are estimates. Logged sessions and recovery determine your next step. Review every four weeks. Check specific goals in weeks 4, 8 and 16.':
+ const intro=state.c.adaptive||state.c.classic2?'Future targets are estimates. Logged sessions and recovery determine your next step. Review every four weeks. Check specific goals in weeks 4, 8 and 16.':
   classicExtras(state.c)?'Every fourth week is lighter. General and muscle work progress from logged sets and recovery. '+(movements(state).length?'Retest only specific goals in weeks 4, 8 and 16.':'No max tests are required.'):'The first three weeks build toward the last target shown. The fourth is a deload. Previews assume a successful review. Your recorded results take priority.'
  show('16-week roadmap','<p>'+intro+'</p>'+trainingThemes(state.c).map(([label,focus],k)=>{
  const start=k*4+1,blocks=[0,1,2,3].map(offset=>sessionWeek(state,start+offset,true))
@@ -93,6 +99,12 @@ function milestone(s,t,w){
  const a=prescribedTest(s,w,t),e=reviewEvidence(s,t,blockStart(w)+4)
  if(!a||a.skip)return 'Reintroduce only with a fresh comfortable test.'
  if(e.pause)return 'Pause this movement. Resolve symptoms before testing again.'
+ if(s.c.classic2){
+  if(t.name==='Wall HSPU partials')return 'Keep the retest height fixed. Check your first set at each new working height and keep a safe exit.'
+  if(boxDay(t))return 'Keep the same hand and foot positions at each deficit. Check reps in reserve on the first set when the vest load changes.'
+  if(t.weighted)return 'Log each set at the actual load. The next target uses your performance and recovery, rounded to the equipment step.'
+  return adaptiveMilestone(t)
+ }
  if(s.c.adaptive)return adaptiveMilestone(t)
  if(t.name==='Wall HSPU partials'){
  const next=wallNext(s,t,a)
@@ -107,6 +119,10 @@ function milestone(s,t,w){
 function explain(id){
  const [w,i,j]=id.split('-').map(Number),x=plan(state,w)[i].list[j]
  const t=movements(state,w).find(t=>t.key===x.key)
+ if(x.classic2)return show(x.n,'<div class="reading"><h3>Week '+w+' · '+esc(dose(x))+'</h3><p>'+esc(x.note||'')+'</p>'+
+  '<h3>Why this target?</h3><p>'+esc(x.basis||'Log the actual work and confirm recovery the next morning.')+'</p>'+
+  (x.model&&!x.light?'<p>'+esc(classic2ModelText(x.model))+'</p>':'')+
+  '<h3>When to progress</h3><p>'+esc(t?milestone(state,t,w):'Build reps in range. Repeat the top twice before increasing difficulty.')+'</p></div>')
  if(x.adaptive)return show(x.n,'<div class="reading"><h3>Week '+w+' · '+esc(dose(x))+'</h3><p>'+esc(x.note)+'</p><p>'+esc(x.basis||'Use full rest and keep the prescribed reserve.')+'</p><h3>When to progress</h3><p>'+esc(t?adaptiveMilestone(t):'Build reps in range. Repeat the top twice before increasing difficulty.')+'</p></div>')
  const a=prescribedTest(state,w,t)
  let math=a.max+(t.seconds?' clean seconds':' clean reps')+' on '+esc(a.date)+'. '+(t.seconds?'Hold durations are fractions of a clean timed hold.':'Start with roughly half your clean reps. Sets and rep grouping vary by block.')
@@ -144,6 +160,11 @@ function resultLabel(t,a){
  return (a.wallSlot?'Wall · '+a.wallDeficit+' cm · ':boxDay(t)||t.wallSlot?'Box · ':'')+(a.kg?'+'+a.kg+' kg × ':'')+a.max+(t.seconds?'s':a.max===1?' rep':' reps')+(a.depth!=null?' · '+signedWall(a.depth)+(a.full?' · Full ROM':''):'')+(a.vest!=null?' · '+a.vest+' kg vest':'')
 }
 function guide(){
+ if(state.c.classic2)return show('Classic 2.0','<div class="reading"><h3>Check the first set</h3><p>'+esc(progressionHelp(state.c))+'</p>'+
+  '<h3>Load and depth</h3><p>A step describes your equipment. Your training history estimates what you can handle. Record the actual load or depth and stop before form breaks down. Keep the same setup for retests.</p>'+
+  '<h3>Skill work</h3><p>Time only stable holds. Count controlled attempts and exits. For one-arm work, log both sides and use the weaker side to set the target.</p>'+
+  '<h3>General and muscle work</h3><p>Build reps in the displayed range before adding resistance. Bodyweight settings include Maintain, Bulk and Cut for isolation volume.</p>'+
+  '<h3>Finish fresh</h3><p>Leave extra reserve in week 15. In week 16, keep your current test if you cannot repeat it safely.</p></div>')
  if(state.c.adaptive)return show('Adaptive training','<div class="reading"><h3>Specific goals</h3><p>Practice first with full rest. Compare clean reps at a fixed standard. Retest specific goals in weeks 4, 8 and 16 when recovered.</p><h3>General development</h3><p>Keep two or three reps in reserve. Reach the top of the range twice before adding resistance or reducing support.</p><h3>Muscle priorities</h3><p>Pair arm exercises after the main lifts. Compare photos and measurements under similar conditions at weeks 1, 8 and 16. Follow the weekly doses in your plan.</p><h3>Weekly bodyweight</h3><p>Open Plan → Bodyweight to choose Maintain, Bulk or Cut. Bodyweight changes affect total load and station checks. Added weight follows your training results.</p><p>From week 9 in Bulk, you can accept two extra weekly isolation sets for one stalled priority at a time, up to four extra sets per cycle. Cut can reduce sets after repeated losses in reps.</p><h3>Recovery</h3><p>Record the next morning’s response. Week 12 can be a lighter week if performance is declining. Taper in week 15. Stop for pain or loss of control.</p></div>')
  const extras=classicExtras(state.c)
  const extraGuide=extras?`<h3>General and muscle work</h3>
@@ -189,7 +210,8 @@ function adaptiveWeigh(w){
  const locked='Finish or cancel the open workout before updating your weight or phase.'
  show('Weekly bodyweight','<form id="mass"><div class="eyebrow">Week '+w+' · '+localDate()+'</div>'+
   '<label>Average bodyweight (kg)<input name="bw" type="number" step=".1" min="30" max="250" required value="'+bodyAt(state,w)+'"></label>'+
-  (state.c.adaptive?'<p class="detail">Bodyweight can affect the starting load. If you gain weight between cycles, the added load drops in the increments you selected. Once you log a working load this cycle, a weigh-in alone keeps it steady. Total load and station checks use bodyweight plus added weight.</p>':
+  (state.c.classic2?'<p class="detail">Station checks use bodyweight plus added weight. Enter your weekly average. Logged work and original tests stay fixed.</p>':
+   state.c.adaptive?'<p class="detail">Bodyweight can affect the starting load. If you gain weight between cycles, the added load drops in the increments you selected. Once you log a working load this cycle, a weigh-in alone keeps it steady. Total load and station checks use bodyweight plus added weight.</p>':
    '<p class="detail">This weekly average updates unlogged weighted targets and station checks until your next weigh-in. Completed doses and original tests stay fixed.</p>')+
   '<label>Nutrition phase<select name="mode">'+Object.entries(nutritionLabels).map(([k,label])=>opt(k,label,mode)).join('')+'</select></label>'+
   '<p class="detail">Applies from week '+w+' until you change it. '+(state.c.adaptive?'Strength targets follow your training results.':'Phase changes affect isolation sets only.')+'</p>'+
@@ -280,17 +302,16 @@ function reviewHeadline(t,{action,delta,reviewHold,fromRetest}){
 }
 // Preview the same rollover and first-week prescriptions that Save uses.
 // The comparison starts at earned work, excluding taper and recovery days.
-function closingLoadPreview(s,items,cards,result){
+function closingLoadPreview(s,items,cards,result,upcoming){
  const modes=cards.map(card=>card.querySelector('[name=mode]').value)
- const {next}=prepareBlockReview(s,17,items,modes,result,new Map())
- const opening=adaptivePlan(next,1).flatMap(d=>d.list)
- const slots=adaptiveBundle(s,14).flatMap(d=>d.list)
+ const opening=(upcoming||adaptivePlan(prepareBlockReview(s,17,items,modes,result,new Map()).next,1)).flatMap(d=>d.list)
+ const slots=(s.c.classic2?classic2Slots(s,14):adaptiveBundle(s,14)).flatMap(d=>d.list)
  const weight=kg=>'+'+kg+' kg'
  items.forEach((t,i)=>{
   const reason=cards[i].querySelector('.reviewReason')
   if(!t.weighted||!reason||['Pause','Skip'].includes(result.reviews[t.key].action))return
   let dropped=false
-  const rows=slots.filter(x=>x.key===t.key).sort((a,b)=>a.adaptiveRole.localeCompare(b.adaptiveRole)).map(x=>{
+  const rows=slots.filter(x=>x.key===t.key&&x.adaptiveRole!=='practice').sort((a,b)=>a.adaptiveRole.localeCompare(b.adaptiveRole)).map(x=>{
    const previous=adaptiveHistory(s,17,x,t).work.findLast(row=>row.good)
    const from=previous&&plannedLoad(previous.a.snapshot)
    const first=opening.find(y=>y.track===x.track&&y.n===x.n)
@@ -325,18 +346,18 @@ function reviewBlock(start){
  const html=items.map((t,i)=>{
  const a=old[i],e=evidence[i],v=drafts[i]||{},pull=isWeightedPull({n:t.name})
  const recommendCondition=decision(s,t,start).action==='Condition'
- const transition=canSwitch(s,t,start),locked=(pull&&s.peaks?.[start-4]?.key===t.key)||e.pause||e.pending||e.failed||e.slow||condition||!c.adaptive&&!!transitionRule(s,t,start)
+ const transition=!c.classic2&&canSwitch(s,t,start),locked=(pull&&s.peaks?.[start-4]?.key===t.key)||e.pause||e.pending||e.failed||e.slow||condition||!c.adaptive&&!c.classic2&&!!transitionRule(s,t,start)
  const depth=t.name==='Wall HSPU partials'?(a?.depth??c.block):null
  const vest=boxDay(t)?boxVest(c,t,a):null
- const nextDepth=wallNext(s,t,a),change=!c.adaptive&&e.eligible&&!locked&&nextDepth!=null&&!wallLimitConflict(s,t,a)
+ const nextDepth=wallNext(s,t,a),change=!c.adaptive&&!c.classic2&&e.eligible&&!locked&&nextDepth!=null&&!wallLimitConflict(s,t,a)
  const h=historyFor(s,t,start-4,start)
  return '<section class="testitem"><div class="line reviewHeading"><h3>'+esc(t.name)+(t.name==='Box HSPU'?' · '+(boxRole(t)==='strength'?'Deep':'Shallow'):t.name==='Weighted dip'?' · '+esc(t.setup):'')+'</h3><button type="button" class="reviewToggle" aria-controls="reviewOptions'+i+'" aria-expanded="false" aria-label="Change settings for '+esc(t.name)+'">Change</button></div>'+
  '<div class="result" aria-live="polite"></div>'+
  '<div class="reviewOptions" id="reviewOptions'+i+'" hidden>'+
- (locked||c.adaptive?'':focusChoices(t,v))+'<label>Next step<select name="mode">'+(recommendCondition?'<option value="condition">Use recommended conditioning</option>':'')+(e.pause?'<option value="keep">Pause until cleared</option>':(a&&!a.skip?'<option value="keep">Keep current test</option>':'')+((!locked||condition&&!e.pause&&!e.pending&&!e.failed&&!e.slow)&&!e.good&&a&&!a.skip&&!finish&&!s.evidenceVersion?'<option value="offline">Confirm training done offline</option>':'')+(!locked||formRetestAllowed(s,t,start,e)?'<option value="test">Enter a fresh test</option>':'')+(transition?'<option value="wall">Switch to tested wall deficit</option>':'')+'<option value="skip">Skip this movement</option>')+'</select></label></div>'+
+ (locked||c.adaptive||c.classic2?'':focusChoices(t,v))+'<label>Next step<select name="mode">'+(recommendCondition?'<option value="condition">Use recommended conditioning</option>':'')+(e.pause?'<option value="keep">Pause until cleared</option>':(a&&!a.skip?'<option value="keep">Keep current test</option>':'')+((!locked||condition&&!e.pause&&!e.pending&&!e.failed&&!e.slow)&&!e.good&&a&&!a.skip&&!finish&&!s.evidenceVersion?'<option value="offline">Confirm training done offline</option>':'')+(!locked||formRetestAllowed(s,t,start,e)?'<option value="test">Enter a fresh test</option>':'')+(transition?'<option value="wall">Switch to tested wall deficit</option>':'')+'<option value="skip">Skip this movement</option>')+'</select></label></div>'+
  '<label class="field offline" hidden><input type="checkbox" name="offline" required>I completed two clean weeks with reserve, steady speed and normal recovery, including both volume and strength where scheduled.</label>'+
  (transition?transitionFields(t,today,a,s):'')+
- '<div class="fresh" hidden><p>'+testCue(t)+'</p>'+
+ '<div class="fresh" hidden><p>'+testCue(t,c.classic2?c:null)+'</p>'+
  (vest!=null?boxField(s,t,end,a,v,e.eligible&&!locked,true):'')+
  (change?'<label class="field"><input type="checkbox" name="change">Use '+wallGuide(s,nextDepth)+' after a successful test</label>':'')+
  (depth!=null?romField(v,a):'')+
@@ -410,7 +431,7 @@ function reviewBlock(start){
  decisionFor.action='Advance'
  decisionFor.reason='Two clean weeks confirmed in the block review. Keep the tested setup.'
  }
- if(finish&&!c.adaptive&&!decisionFor.preserveStage&&!['Condition','Hold','Capacity','Transition','Reduce'].includes(decisionFor.action)){
+ if(finish&&!c.adaptive&&!c.classic2&&!decisionFor.preserveStage&&!['Condition','Hold','Capacity','Transition','Reduce'].includes(decisionFor.action)){
  decisionFor.stage=0
  if(!decisionFor.action.match(/Pause|Skip|Reduce/)){decisionFor.action='Reset';decisionFor.reason='Rebuild clean volume with the latest benchmark.'}
  }
@@ -432,7 +453,7 @@ function reviewBlock(start){
  if(t.weighted&&upcoming.some(d=>d.list.some(x=>x.key===t.key&&x.restoredLoad))){
   reason='Your week 4 test confirmed the earlier benchmark. Resume the earned loads shown above.'
  }
- }else if(!c.adaptive&&test&&!test.skip&&action!=='Pause'){
+ }else if(!c.adaptive&&!c.classic2&&test&&!test.skip&&action!=='Pause'){
  sample=t.tracks.map(tr=>{
  const i=+tr.split('-')[0],p=reviewWork(reviewState,t,start,i,decisionFor.doseTest||test,decisionFor,stage),x=p.steps[0]
  const easier=action==='Reduce'&&!decisionFor.performanceCut
@@ -444,10 +465,25 @@ function reviewBlock(start){
  updateReviewVests(cards,items,tests)
  write(storage,store)
  const preview=weakReview(s,start-4,reviews,confirmed)
+ if(c.classic2&&items.length&&form.elements.bw.validity.valid){
+  // Use the complete block and the same rollover as Save so that previews
+  // account for all tests, the weigh-in and previously earned targets.
+  const modes=cards.map(card=>card.querySelector('[name=mode]').value)
+  const {next}=prepareBlockReview(s,start,items,modes,{bw,tests,reviews,preview},weakChoices)
+  const opening=plan(next,next.week)
+  if(finish&&items.some(t=>t.weighted))closingLoadPreview(s,items,cards,{bw,tests,reviews,preview},opening)
+  items.forEach((t,index)=>{
+   const reason=cards[index].querySelector('.reviewReason')
+   if(!reason||['Pause','Skip'].includes(reviews[t.key].action))return
+   const rows=opening.flatMap(d=>d.list.filter(x=>x.key===t.key).map(x=>
+    '<div class="reviewTarget"><span>'+esc(d.day)+'</span><b>'+esc(x.s?dose(x):x.r)+'</b><span>'+esc(x.note||'')+'</span></div>'))
+   reason.insertAdjacentHTML('beforebegin',rows.join(''))
+  })
+ }
  if(finish&&c.adaptive&&form.elements.bw.validity.valid&&items.some(t=>t.weighted)){
   closingLoadPreview(s,items,cards,{bw,tests,reviews,preview})
  }
- if(!submitting)bindWeakPanel($('#weakReview'),s,start-4,preview,weakChoices)
+ if(!submitting&&!c.classic2)bindWeakPanel($('#weakReview'),s,start-4,preview,weakChoices)
  return {bw,tests,reviews,changes,preview}
  }
  form.oninput=e=>{
@@ -563,7 +599,8 @@ function prepareBlockReview(current,start,items,modes,result,weakChoices){
   next.adaptiveNutrition={modes:{1:adaptiveMode(s,end)},bonuses:{}}
   if(s.evidenceVersion)next.evidenceVersion=s.evidenceVersion
  }
- if(effortGoals(renewed))next.effortAdjustments=s.effortAdjustments!==false
+ if(renewed.classic2)next.classic2Carry=classic2Carry(s,tests)
+ if(!renewed.classic2&&effortGoals(renewed))next.effortAdjustments=s.effortAdjustments!==false
  if(s.recoveredWorkouts?.length)next.recoveredWorkouts=[...s.recoveredWorkouts]
  s.athleteMemory=structuredClone(next.athleteMemory)
  }else{
