@@ -37,12 +37,45 @@ function rowIndex(c,j){
 function trackerSetTarget(c,j){
  return targetAt(c.x,rowIndex(c,j))
 }
+function trackerValue(c,j){
+ return c.x.valuesBySet?.[rowIndex(c,j)]??(implementLoad(c.x)&&!c.val?'':c.val)
+}
+// A raised head target and the floor share the same scale. Keep the setup
+// in sync when stepping across zero, including calibration and its undo.
+function trackerDepthSetup(x,value,setup){
+ if(!x.classic2||x.model?.kind!=='depth'||!x.model.partial||!specified(value)||
+    !['Floor','Raised target'].includes(setup?.direction))return setup
+ return {...setup,direction:+value===0?'Floor':'Raised target'}
+}
+function setTrackerValue(c,r,value){
+ r.value=value
+ if(r.setup)r.setup=trackerDepthSetup(c.x,value,r.setup)
+}
+function prescribedSetup(x,i){
+ return {...(x.valuesBySet||x.setupsBySet?classic2SetRef(x,i):x.reference)}
+}
+function setCue(x,i,unit){
+ const v=x.valuesBySet?.[i],detail=x.setNotes?.[i]??(v!=null?recapLoad(v,unit,x):'')
+ if(!detail)return ''
+ const label=x.progression?.top?(i<x.progression.top?'Top set':'Back-off'):''
+ return [label,detail].filter(Boolean).join(' · ')
+}
+function trackerNote(c,j){
+ const {x}=c
+ const cue=setCue(x,rowIndex(c,j),c.unit)
+ const original=c.calibrated?.targets.some(t=>t.number===j+1)?'Original plan':''
+ return [x.primer?'Technique singles':original,cue,x.note].filter(Boolean).join(' · ')
+}
+function calibratedRir(c,j,value){
+ const bias=rowIndex(c,j)===0?c.x.calibration?.bias||0:0
+ return +Math.max(0,parseInt(value)-bias).toFixed(2)
+}
 function trackerFinishRir(c,j){
  return !c.splitDone&&!c.f.stop&&!c.f.pain&&rowIndex(c,j)===c.x.s-1&&isolationFinishRir(c.x)
 }
 function trackerLowRir(c,j,value){
  const last=trackerFinishRir(c,j)
- return specified(value)&&parseInt(value)<(last?parseInt(last):+c.x.rir)
+ return specified(value)&&calibratedRir(c,j,value)<(last?parseInt(last):+c.x.rir)
 }
 function rowGoal(c,j){
  if(c.calibrated?.field==='reps'){
@@ -76,22 +109,23 @@ function trackItems(s,w,i){
   const unit=depth?(wall?(a.depth??s.c.block)>=0:x.model?.partial)?'Target cm':'Deficit cm':'kg'
   const previous=b?resultLabel(t,a):last?'W'+parseInt(prior[0])+' · '+(last.actual||dose(last.snapshot))+(depth&&last.modelValue!=null?' at '+last.modelValue+' cm':last.actualLoad?' at '+last.actualLoad+' kg':''):''
   // The next rep is optional. Grade against the minimum of the prescribed range.
-  cards.push({x,id,b,unit,step,depth:!!depth,previous,target,val,next,cap,timed:String(x.r).endsWith('s'),rows:Array.from({length:x.s},(_,j)=>({reps:x.repAim??targetAt(x,j),value:implementLoad(x)&&!val?'':val,done:false})),f:{}})
+  const card={x,id,b,unit,step,depth:!!depth,previous,target,val,next,cap,timed:String(x.r).endsWith('s'),f:{}}
+  card.rows=Array.from({length:x.s},(_,j)=>({reps:x.repAim??targetAt(x,j),value:trackerValue(card,j),done:false}))
+  cards.push(card)
   if(s.c.classic2&&box&&b)cards.at(-1).fixedTest=true
   if(s.evidenceVersion===2){
-   const card=cards.at(-1)
    if(b){
     const baseline=referenceSetup(s,b.t,x,w,b.a)
     card.x.reference=baseline
    }
-   for(const r of card.rows)r.setup={...card.x.reference}
+   for(const [j,r] of card.rows.entries())r.setup=prescribedSetup(x,j)
   }
   if(id&&!b&&s.splitSets?.[id]){
-   const card=cards.at(-1),start=Math.min(x.s,s.splitSets[id])
+   const start=Math.min(x.s,s.splitSets[id])
    card.splitDone=start
    // All sets permits out-of-order logging. Use the actual saved numbers
    // for ladders, falling back to the sequential count in older records.
-   if(x.repsBySet){
+   if(x.repsBySet||x.valuesBySet||x.setupsBySet){
     const recorded=Object.entries(s.logs).filter(([k,a])=>k.startsWith(id+'-part-')&&a.split)
      .flatMap(([,a])=>a.sets?.map(r=>r.number)||[])
     if(recorded.length===s.splitSets[id]&&recorded.every(n=>Number.isInteger(n)&&n>0)){
@@ -118,12 +152,14 @@ function trackItems(s,w,i){
  d.list.forEach((x,j)=>{if(trackOpen(s,w,i,x,j))add(x,w+'-'+i+'-'+j)})
  d.practice.forEach(x=>add(x,null))
  if(typeof studio!=='undefined')studio.order(cards,c=>c.x,s.c,c=>c.b)
+ else if(s.c.classic2&&typeof orderWallPrimer==='function')orderWallPrimer(cards,c=>c.x,c=>c.b)
  return cards
 }
 function trackSignature(cards){
  // Append new fields only when present to preserve existing drafts.
  return JSON.stringify(cards.map(({id,x,b,val,cap,next,splitRows})=>[id,x.n,x.s,x.r,x.note,x.rir,x.modification,x.model?.key,x.testKey,x.handHeight,x.grip,x.boxSetup,b?.a,val,cap,next,
   ...(x.adjustment?[x.adjustment.kind,x.minSets]:[]),...(x.repsBySet?[x.repsBySet]:[]),...(x.skillAttempts?[x.skillAttempts]:[]),
+  ...(x.valuesBySet||x.setupsBySet?[x.valuesBySet,x.setupsBySet,x.setNotes]:[]),
   ...(splitRows?[splitRows]:[]),...(x.finalRir?[x.finalRir]:[])]))
 }
 function trackFeedback(c,date){
@@ -144,7 +180,7 @@ function trackFeedback(c,date){
  const mixed=changedUnit||rows.some(r=>r.value!==first.value)
  const loads=changedUnit?rows.map(r=>r.value+' '+r.unit).join(', '):rows.map(r=>r.value).join(', ')+' '+first.unit
  const complete=rows.length>=x.s&&rows.slice(0,x.s).every((r,j)=>
-  (!x.repsBySet||r.number===j+1)&&r.reps>=targetAt(x,j))
+  (!(x.repsBySet||x.valuesBySet||x.setupsBySet)||r.number===j+1)&&r.reps>=targetAt(x,j))
  const a={workoutDate:date,actual:rows.map(r=>r.reps).join(', '),complete:complete?'yes':'no',joints:'',form:f.form?'no':'yes',speed:f.slow?'Slower':'Similar',slow:f.slow?'yes':'no',lastRir:f.last??'',location:f.pain?f.location:'',sticking:f.stick?f.point||'':'',notes:[f.changed&&f.note,mixed&&'Per set · '+loads].filter(Boolean).join(' · ')}
  a.sets=sets
  if(c.calibrated&&calibrationMatches(c)&&c.calibrated.targets.some(t=>sets.some(r=>
@@ -185,6 +221,8 @@ function trackBenchmark(s,c,date,w){
  const {b,f}=c,{t,a}=b,{value,setup}=c.rows[0],reps=measureValue(t.name,setup,c.rows[0].reps)
  if(date<a.date||!Number.isInteger(reps))throw Error('Check the test date and enter whole reps or seconds.')
  const r={date,max:reps,mode:'test',confirmed:false,change:false,testRir:modelSpec(s,t,a)?f.test??'':null}
+ const nextSupport=c.rows[0].nextSupport??a.nextSupport
+ if(s.c.classic2&&nextSupport!=null)r.nextSupport=nextSupport
  if(f.changed)r.setupChanged=true
  if(f.form)r.form='no'
  if(f.slow)r.slow='yes'
@@ -427,22 +465,25 @@ function calibrationOffer(s,d,c){
     x.light||x.paused||x.returning||x.reentry||x.modification||x.untested||x.adaptiveSkill||c.timed||
     calibrationFlagged(d,c)||
     !r?.done||r.reps<1||rows.slice(1).some(z=>z.done)||!Number.isFinite(reserve)||
-    measuredUnit(c.unit,r.setup)!==c.unit||!compatibleSetup(x.n,x.reference,r.setup)||equipmentIssue(s,x.n,d.w,r))return
+    measuredUnit(c.unit,r.setup)!==c.unit||!compatibleSetup(x.n,prescribedSetup(x,0),r.setup)||equipmentIssue(s,x.n,d.w,r))return
  const {kind,confidence}=m,step=+m.step,rate=+m.rate,first=setData(c,r,0)
  if(first.value!==c.val&&!(kind==='reps'&&implementLoad(x)&&!c.val))return
+ const short=Math.max(0,trackerSetTarget(c,0)-first.reps)
+ const split=!!x.valuesBySet
+ // One top set still needs a rating, even with no other top sets to adjust.
  const pending=rows.flatMap((z,j)=>j>0&&j<x.s&&!z.loadEdited&&!z.repEdited&&z.value===r.value&&
+  (!split||trackerValue(c,j)===r.value)&&
   z.reps===(x.repAim??trackerSetTarget(c,j))&&compatibleSetup(x.n,r.setup,z.setup)?
   [{number:j+1,reps:z.reps,value:z.value}]:[])
+ if(!specified(first.rir))return !short&&(split||pending.length&&(m.trial||d.w===1))?{prompt:true}:undefined
  if(!pending.length)return
- const short=Math.max(0,trackerSetTarget(c,0)-first.reps)
- if(!specified(first.rir))return (m.trial||d.w===1)&&!short?{prompt:true}:undefined
  // A missed rep already signals the shortfall. Avoid charging it again
  // through the expected reserve, which can triple the correction.
- const effort=parseInt(first.rir)-reserve
+ const effort=calibratedRir(c,0,first.rir)-reserve
  const extra=Math.max(0,first.reps-trackerSetTarget(c,0))
  const gap=short?-short:effort<0?Math.min(0,effort+extra):effort,up=gap>=2
  // Leave one spare rep for fatigue. Never push depth further during a visit.
- if(!(gap<0||up)||up&&(short||!m.allowUp||reserve<2||kind==='depth'||
+ if(!(gap<0||up)||up&&(short||split||!m.allowUp||reserve<2||kind==='depth'||
     d.cards.some(other=>other.x.calibration?.trial||other.calibrated?.delta>0)))return
  let field='reps',delta=up?1:-1
  if(kind!=='reps'&&rate>0&&step>0&&Number.isFinite(step+rate)){
@@ -450,9 +491,12 @@ function calibrationOffer(s,d,c){
   if(up&&step>(gap-1)*rate)return
   const steps=up?1:Math.max(1,Math.round(-gap*rate/step))
   const value=+(r.value+(up||target?1:-1)*steps*step).toFixed(2)
-  const next=depth?Math.min(60,Math.max(target?0:step,value)):Math.max(0,value)
+  // Return a difficult second top set to the established dose. The planned
+  // back-offs stay intact and are never reduced again by the first-set offer.
+  const next=split?x.valuesBySet.at(-1):depth?Math.min(60,Math.max(target?0:step,value)):Math.max(0,value)
   if((up?next>r.value:target?next>r.value:next<r.value)&&!fixed&&(!up||next<=Math.min(m.limit??200,200))&&
-     !(target&&r.setup?.direction==='Floor')&&!equipmentIssue(s,x.n,d.w,{...r,value:next})){
+     (kind!=='box'||classic2VestChange(s,r.value,next))&&
+     !equipmentIssue(s,x.n,d.w,{...r,value:next})){
    field='value'
    delta=+(target?r.value-next:next-r.value).toFixed(2)
   }else if(up)return
@@ -465,14 +509,15 @@ function calibrationOffer(s,d,c){
 function calibrationMatches(c){
  const r=c.rows[0],first=c.calibrated?.first
  return first&&r?.done&&first.reps===r.reps&&first.rir===r.rir&&first.value===r.value&&
-  first.unit===measuredUnit(c.unit,r.setup)&&compatibleSetup(c.x.n,c.x.reference,r.setup)
+  first.unit===measuredUnit(c.unit,r.setup)&&compatibleSetup(c.x.n,prescribedSetup(c.x,0),r.setup)
 }
 function restoreCalibration(c){
  const {field,targets}=c.calibrated
  for(const t of targets){
   const r=c.rows[t.number-1]
   if(!r||r.done||r[field]!==t[field]||(field==='value'?r.loadEdited:r.repEdited))continue
-  r[field]=field==='value'?c.val:c.x.repAim??trackerSetTarget(c,t.number-1)
+  if(field==='value')setTrackerValue(c,r,trackerValue(c,t.number-1))
+  else r.reps=c.x.repAim??trackerSetTarget(c,t.number-1)
  }
  delete c.calibrated
 }
@@ -491,8 +536,10 @@ function remainingLoad(s,d,c){
  const missing=trackerSetTarget(c,from)-r.reps
  if(!(missing>0))return
  const estimate=load-.03*(bw+load)*missing
- const kg=box&&s.c.fixedVest?0:Math.max(0,+(Math.min(Math.round(estimate/step),Math.ceil(load/step)-1)*step).toFixed(2))
+ const kg=x.valuesBySet&&load===c.val?x.valuesBySet.at(-1):box&&s.c.fixedVest?0:Math.max(0,+(Math.min(Math.round(estimate/step),Math.ceil(load/step)-1)*step).toFixed(2))
+ if(box&&s.c.classic2&&!classic2VestChange(s,load,kg))return
  const pending=rows.flatMap((z,j)=>j>from&&!z.done&&!z.loadEdited&&z.value>kg&&(z.value===c.val||z.value===r.value)&&
+  (!x.valuesBySet||trackerValue(c,j)===load&&z.value===load)&&
   !equipmentIssue(s,x.n,d.w,{...z,value:kg})?[j]:[])
  if(pending.length)return {from,kg,pending,reason:missing+' rep'+(missing===1?'':'s')+' short'}
 }
@@ -518,8 +565,8 @@ function trackCard(c,i){
   const held=!r.done&&!busy&&(blocked||f.pain)
   const label=held?'Held':busy?'Stop & log':r.done?'✓':c.timed&&!x.skillAttempts?'Start':'✓'
   const val=wall?'<b>'+Math.abs(f.deeper?c.next:c.val)+' cm</b>':trackStepper(c,r,'value',c.unit,true)
-  const index=rowIndex(c,j)
-  return '<div class="trow'+(r.done?' checked':'')+'" data-row="'+j+'"><span>'+(index+1)+'</span><span>'+esc(b?'Test':rowGoal(c,j))+'</span>'+trackStepper(c,r,'reps',c.timed?'seconds':'reps',true)+val+trackBtn('done',label,r.done,held?'Paused for recovery':busy?'Stop & log':(r.done?'Undo':c.timed&&!x.skillAttempts?'Start':'Complete')+' set '+(index+1),held)+'</div>'+(prior[index]?'<small class="lastSet">'+esc(prior[index])+'</small>':'')+(typeof measureUI!=='undefined'&&(detail||b)?measureUI.editButton(c,r,j):'')
+  const index=rowIndex(c,j),cue=setCue(x,index,c.unit)
+  return (cue?'<small class="lastSet">'+esc(cue)+'</small>':'')+'<div class="trow'+(r.done?' checked':'')+'" data-row="'+j+'"><span>'+(index+1)+'</span><span>'+esc(b?'Test':rowGoal(c,j))+'</span>'+trackStepper(c,r,'reps',c.timed?'seconds':'reps',true)+val+trackBtn('done',label,r.done,held?'Paused for recovery':busy?'Stop & log':(r.done?'Undo':c.timed&&!x.skillAttempts?'Start':'Complete')+' set '+(index+1),held)+'</div>'+(prior[index]?'<small class="lastSet">'+esc(prior[index])+'</small>':'')+(typeof measureUI!=='undefined'&&(detail||b)?measureUI.editButton(c,r,j):'')
  }).join('')
  let feedback=''
  if(b){
@@ -837,8 +884,8 @@ function updatedWorkout(draft,old,s,cards,signature){
  for(const [i,card] of draft.cards.entries()){
   if(!card.id||card.b||!Array.isArray(signed[i])||signed[i][0]!==card.id)return
   const untouched=!Object.keys(card.f).length&&card.rows.length===card.x.s&&card.rows.every((r,j)=>
-   !r.done&&r.rir==null&&r.reps===(card.x.repAim??trackerSetTarget(card,j))&&r.value===(implementLoad(card.x)&&!card.val?'':card.val)&&
-   JSON.stringify(r.setup||{})===JSON.stringify(card.x.reference||{}))
+   !r.done&&r.rir==null&&r.reps===(card.x.repAim??trackerSetTarget(card,j))&&r.value===trackerValue(card,j)&&
+   JSON.stringify(r.setup||{})===JSON.stringify(prescribedSetup(card.x,j)))
   if(card.x.rehab){
    if(!untouched||draft.hold?.i===i||draft.pair?.includes(i))return
    continue
@@ -931,7 +978,10 @@ function trackInput(e){
    if(r.done)input.setCustomValidity('Enter the weight in kg.')
   }else if(input.value!==''&&input.validity.valid&&(k!=='reps'||Number.isInteger(+input.value)))r[k]=+input.value
   else input.setCustomValidity('Enter a nonnegative value and whole reps.')
-  if(k==='value'&&input.validity.valid)r.loadEdited=true
+  if(k==='value'&&input.validity.valid){
+   r.loadEdited=true
+   if(r.setup)r.setup=trackerDepthSetup(c.x,r.value,r.setup)
+  }
   if(k==='reps'&&c.x.calibration&&input.validity.valid)r.repEdited=true
   if(c.calibrated&&r===c.rows[0]&&!calibrationMatches(c)){
    restoreCalibration(c)
@@ -1136,6 +1186,10 @@ function trackClick(e){
  if(act==='add'&&c.rows.length<40){
   const next={...c.rows.at(-1),done:false}
   if(c.x.repsBySet)next.reps=trackerSetTarget(c,c.rows.length)
+  if((c.x.valuesBySet||c.x.setupsBySet)&&rowIndex(c,c.rows.length)<c.x.s){
+   next.value=trackerValue(c,c.rows.length)
+   next.setup=prescribedSetup(c.x,rowIndex(c,c.rows.length))
+  }
   delete next.lab
   delete next.loadEdited
   delete next.repEdited
@@ -1158,7 +1212,13 @@ function trackClick(e){
   delete r.autoLoad
   if(key==='value')r.loadEdited=true
   if(key==='reps'&&c.x.calibration)r.repEdited=true
-  r[key]=Math.max(0,+(Number(r[key])+(act==='plus'?step:-step)).toFixed(2))
+  const next=Math.max(0,+(Number(r[key])+(act==='plus'?step:-step)).toFixed(2))
+  if(state.c.classic2&&c.x.n==='Box HSPU'&&key==='value'){
+   const first=+state.c.vestMin||step
+   const value=state.c.fixedVest?(act==='minus'?0:c.val):next<first?(act==='minus'?0:first):next
+   if(classic2VestAllowed(state,value))r.value=value
+  }else if(key==='value')setTrackerValue(c,r,next)
+  else r[key]=next
  }
  if(act==='done'||act==='stop'){
   if(d.hold&&(i!==d.hold.i||j!==d.hold.j))return alert('Finish the running hold first.')
@@ -1209,6 +1269,10 @@ window.addEventListener('DOMContentLoaded',()=>{
 function verdictLabel(a,s,id){
  const v=verdict(a,s,id),z=assessmentSignals(a)
  if(rangeMet(a.snapshot,a)&&['Progress','Morning check'].includes(v))return v+' · Planned range met at '+a.snapshot.minSets+' sets'
+ if(v==='Hold'&&a.snapshot?.classic2){
+  if(classic2TrialMiss(a))return 'Hold · Top set missed. Keep the established dose.'
+  if(a.calibration&&classic2Adjusted(a))return 'Hold · First-set adjustment used. The original target stays on record.'
+ }
  const easier=v==='Hold'&&easierSetIssue(a)
  if(easier)return 'Hold · '+easier
  if(stepUpOutcome(a)&&v==='Progress')return 'Progress · Original target met'
@@ -1234,7 +1298,8 @@ function recapSets(s,c,sets){
  const base=c.f.deeper?(c.next<0?'Deficit cm':'Target cm'):c.unit
  const mixed=sets.some(r=>r.value!==sets[0].value||measuredUnit(base,r.setup)!==measuredUnit(base,sets[0].setup))
  const previous=previousSets(s,c,true)
- const selected=mixed||c.x.repsBySet?sets:[sets.reduce((a,b)=>a.reps>=b.reps?a:b)]
+ const varied=c.x.repsBySet||c.x.valuesBySet||c.x.setupsBySet
+ const selected=mixed||varied?sets:[sets.reduce((a,b)=>a.reps>=b.reps?a:b)]
  return selected.map(row=>{
   const unit=measuredUnit(base,row.setup)
   const i=rowIndex(c,c.rows.indexOf(row)),prior=previous[i],past=prior?.log.snapshot
@@ -1244,7 +1309,8 @@ function recapSets(s,c,sets){
    past.handHeight===c.x.handHeight&&past.step===c.x.step&&past.modification===c.x.modification&&
    prior.log.form==='yes'&&!prior.log.supportUsed&&
    (!(c.x.model||c.x.n==='Box HSPU')||standardWork(prior.log))
-  const label=c.x.repsBySet?'Set '+(i+1)+(i<c.x.s?' · Goal '+targetAt(c.x,i):' · Extra'):comparable?'Best this session':mixed?'Set '+(i+1):'This session'
+  const goal=[targetAt(c.x,i)+(c.timed?' s':''),setCue(c.x,i,c.unit)].filter(Boolean).join(' · ')
+  const label=varied?'Set '+(i+1)+(i<c.x.s?' · Goal '+esc(goal):' · Extra'):comparable?'Best this session':mixed?'Set '+(i+1):'This session'
   const result=row.reps+(c.timed?' sec':' reps')+' @ '+recapLoad(row.value,unit,c.x)
   const last=prior?'Last: '+prior.n+(c.timed?' sec':' reps')+' @ '+recapLoad(prior.value,prior.unit,c.x):''
   return '<p>'+label+' · '+esc(result)+'</p>'+(last?'<small>'+esc(last)+'</small>':'')

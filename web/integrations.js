@@ -2,7 +2,11 @@ function feedbackRecord(x,fields,old={},resume=x.paused||old.resumed){
  const a={...fields,aux:!!x.auxId,loggedAt:old.loggedAt||new Date().toISOString(),updatedAt:new Date().toISOString(),easy:x.light||old.easy,resumed:resume,snapshot:old.snapshot||{focus:x.focus,testKey:x.testKey,boxSetup:x.boxSetup,returning:x.returning||resume,handHeight:x.handHeight,grip:x.grip,stage:x.stage,loadKg:x.loadKg,model:x.model,modification:x.modification,modified:!!(x.modification||x.light||resume),basis:x.basis||'',n:x.n,s:resume?1:x.s,r:resume?'easy set':x.r,rir:x.rir,note:resume?'Assisted return':x.note}}
  if(old.calibration)a.calibration=old.calibration
  if(!old.snapshot&&!resume){
-  if(x.classic2){a.snapshot.classic2=true;if(x.calibration)a.snapshot.calibration={...x.calibration}}
+  if(x.classic2){
+   a.snapshot.classic2=true
+   for(const k of ['calibration','progression','valuesBySet','setupsBySet','setNotes','primer','rirBias','rirConflict'])
+    if(x[k]!=null)a.snapshot[k]=structuredClone(x[k])
+  }
   if(x.repsBySet)a.snapshot.repsBySet=x.repsBySet.slice(0,x.s)
   if(x.adaptive)for(const k of ['adaptive','adaptiveRole','adaptiveSkill','skillAttempts','range','reentry',
     'finalRir','repAim','boxDepth','boxStep','baseSets','volumeBonus','cutSets']){

@@ -71,13 +71,13 @@ function mapView(){
  show('16-week roadmap','<p>'+intro+'</p>'+trainingThemes(state.c).map(([label,focus],k)=>{
  const start=k*4+1,blocks=[0,1,2,3].map(offset=>sessionWeek(state,start+offset,true))
  let rows=''
- blocks[0].forEach((d,i)=>d.list.forEach((x,j)=>{
- if(!x.id&&!x.adaptive)return
+ blocks[0].forEach((d,i)=>displaySlots(d,state.c).forEach(({x,j})=>{
+ if(!x.id&&!x.adaptive&&!x.primer)return
  const cells=blocks.map(days=>days[i]?.list[j])
- rows+='<div class="maprow"><b>'+d.day+' · '+x.n+'</b><span>'+esc(x.note)+'</span><div>'+cells.map((y,q)=>{
+ rows+='<div class="maprow"><b>'+d.day+' · '+x.n+(x.primer?' · Primer':'')+'</b><span>'+esc(x.note)+'</span><div>'+cells.map((y,q)=>{
   if(!y||!state.c.adaptive&&x.adaptive&&x.n!==y.n)return '<span><small>W'+(start+q)+'</small>—</span>'
-  const depth=y.s&&!y.replaced&&y.adaptive&&y.model?.kind==='depth'?'<small>'+Math.abs(y.model.next)+' cm '+(y.model.next>0?'deficit':'target')+'</small>':''
-  const extra=depth|| (y.s&&!y.replaced&&y.note!==x.note&&loadOn(y)!==loadOn(x)?'<small>'+(loadOn(y)?'+'+loadOn(y)+' kg':'Unloaded')+'</small>':'')
+  const depth=y.s&&!y.replaced&&!y.valuesBySet&&y.adaptive&&y.model?.kind==='depth'?'<small>'+Math.abs(y.model.next)+' cm '+(y.model.next>0?'deficit':'target')+'</small>':''
+  const extra=y.valuesBySet||y.setNotes?'':depth|| (y.s&&!y.replaced&&y.note!==x.note&&loadOn(y)!==loadOn(x)?'<small>'+(loadOn(y)?'+'+loadOn(y)+' kg':'Unloaded')+'</small>':'')
   return '<span><small>W'+(start+q)+'</small>'+(y.replaced?'Retest':y.s?esc(dose(y)):y.r)+extra+'</span>'
  }).join('')+'</div></div>'
  }))
@@ -100,7 +100,8 @@ function milestone(s,t,w){
  if(!a||a.skip)return 'Reintroduce only with a fresh comfortable test.'
  if(e.pause)return 'Pause this movement. Resolve symptoms before testing again.'
  if(s.c.classic2){
-  if(t.name==='Wall HSPU partials')return 'Keep the retest height fixed. Check your first set at each new working height and keep a safe exit.'
+  if(t.name==='Wall HSPU partials')return 'Use the same target for retests. At a new height, confirm all the singles twice with reserve before attempting doubles. Always keep a safe exit.'
+  if(boxDay(t)==='volume')return 'Build clean reps at the shallow deficit, up to 10 per set. Keep the same hand and foot positions.'
   if(boxDay(t))return 'Keep the same hand and foot positions at each deficit. Check reps in reserve on the first set when the vest load changes.'
   if(t.weighted)return 'Log each set at the actual load. The next target uses your performance and recovery, rounded to the equipment step.'
   return adaptiveMilestone(t)
@@ -120,9 +121,9 @@ function explain(id){
  const [w,i,j]=id.split('-').map(Number),x=plan(state,w)[i].list[j]
  const t=movements(state,w).find(t=>t.key===x.key)
  if(x.classic2)return show(x.n,'<div class="reading"><h3>Week '+w+' · '+esc(dose(x))+'</h3><p>'+esc(x.note||'')+'</p>'+
-  '<h3>Why this target?</h3><p>'+esc(x.basis||'Log the actual work and confirm recovery the next morning.')+'</p>'+
+  '<h3>'+(stageLabel(x)?esc(stageLabel(x))+' · ':'')+'Why this target?</h3><p>'+esc(x.basis||'Log the actual work and confirm recovery the next morning.')+'</p>'+
   (x.model&&!x.light?'<p>'+esc(classic2ModelText(x.model))+'</p>':'')+
-  '<h3>When to progress</h3><p>'+esc(t?milestone(state,t,w):'Build reps in range. Repeat the top twice before increasing difficulty.')+'</p></div>')
+  '<h3>When to progress</h3><p>'+esc(x.primer?'Keep these singles easy. The working wall sets determine the next height.':t?milestone(state,t,w):'Build reps in range. Repeat the top twice before increasing difficulty.')+'</p></div>')
  if(x.adaptive)return show(x.n,'<div class="reading"><h3>Week '+w+' · '+esc(dose(x))+'</h3><p>'+esc(x.note)+'</p><p>'+esc(x.basis||'Use full rest and keep the prescribed reserve.')+'</p><h3>When to progress</h3><p>'+esc(t?adaptiveMilestone(t):'Build reps in range. Repeat the top twice before increasing difficulty.')+'</p></div>')
  const a=prescribedTest(state,w,t)
  let math=a.max+(t.seconds?' clean seconds':' clean reps')+' on '+esc(a.date)+'. '+(t.seconds?'Hold durations are fractions of a clean timed hold.':'Start with roughly half your clean reps. Sets and rep grouping vary by block.')
@@ -138,7 +139,7 @@ function explain(id){
  const prev=historyFor(state,t,Math.max(1,w-4),w).filter(r=>r.tr===x.track&&!recovery(r.n)&&!r.a.easy&&!r.a.resumed&&r.a.snapshot?.n===x.n&&(!x.grip||r.a.snapshot?.grip===x.grip)).at(-1)
  const prior=prev?'W'+prev.n+' · '+(prev.a.actual||'Reps unrecorded')+' · '+prev.v+' · '+prev.a.snapshot.note:'No recent training log for this slot. Use the measured baseline.'
  const why=x.adjustment?'Original target · '+x.adjustment.base+(x.adjustment.kg?' at +'+x.adjustment.kg+' kg':'')+'. '+x.adjustment.reason:x.returning?'Protected return. Record the morning response before your next assisted day.':x.missingWeek?'W'+x.missingWeek+' is still open. Record it or mark the day Rest.':x.light||recovery(w)||x.modification==='peak'?x.basis:x.status||x.reason||themes[phase(w)][2]
- show(x.n,'<div class="reading"><h3>Week '+w+' · '+(x.s?dose(x):x.r)+'</h3><p>'+esc(x.note)+'</p>'+sessionBasis(x,false)+'<h3>Last session on this day</h3><p>'+esc(prior)+'</p><h3>Why this dose?</h3><p>'+esc(why)+'</p><h3>When to progress</h3><p>'+esc(milestone(state,t,w))+'</p><details class="path"><summary>Calculation and planned steps</summary><p>'+math+'</p><p>Planned steps · '+x.steps.map(z=>z.join(' × ')).join(' / ')+'. Repeats, low readiness and deloads can lower today’s dose.</p></details><h3>Technique check</h3><p>'+technique(x.n)+'</p></div>')
+ show(x.n,'<div class="reading"><h3>Week '+w+' · '+esc(x.s?dose(x):x.r)+'</h3><p>'+esc(x.note)+'</p>'+sessionBasis(x,false)+'<h3>Last session on this day</h3><p>'+esc(prior)+'</p><h3>Why this dose?</h3><p>'+esc(why)+'</p><h3>When to progress</h3><p>'+esc(milestone(state,t,w))+'</p><details class="path"><summary>Calculation and planned steps</summary><p>'+math+'</p><p>Planned steps · '+x.steps.map(z=>z.join(' × ')).join(' / ')+'. Repeats, low readiness and deloads can lower today’s dose.</p></details><h3>Technique check</h3><p>'+technique(x.n)+'</p></div>')
 }
 function testHistory(){
  show('Test history',movements(state).map(t=>'<section class="roaditem"><h3>'+t.name+'</h3><p>'+esc(setupLabel(t))+'</p>'+Object.keys(state.tests).map(w=>{
@@ -161,10 +162,11 @@ function resultLabel(t,a){
 }
 function guide(){
  if(state.c.classic2)return show('Classic 2.0','<div class="reading"><h3>Check the first set</h3><p>'+esc(progressionHelp(state.c))+'</p>'+
-  '<h3>Load and depth</h3><p>A step describes your equipment. Your training history estimates what you can handle. Record the actual load or depth and stop before form breaks down. Keep the same setup for retests.</p>'+
+  '<h3>Load and depth</h3><p>Follow the order shown. Use the harder setup for the first sets and switch back when indicated. Check your vest and station limits in Goal settings. The plan compares your logged reserve with clean retests and adjusts optimistic estimates.</p>'+
+  (state.c.push==='wall'&&state.c.p!==1||state.c.push==='ninety'&&state.c.p===1?'<h3>Wall and box work</h3><p>Keep the wall retest height fixed. '+(state.c.days===3?'Test wall strength, shallow box reps and deep box strength on separate days. ':'')+'Use the same box deficits and test vest. Keep any wall primer easy before deep box work.</p>':'')+
   '<h3>Skill work</h3><p>Time only stable holds. Count controlled attempts and exits. For one-arm work, log both sides and use the weaker side to set the target.</p>'+
   '<h3>General and muscle work</h3><p>Build reps in the displayed range before adding resistance. Bodyweight settings include Maintain, Bulk and Cut for isolation volume.</p>'+
-  '<h3>Finish fresh</h3><p>Leave extra reserve in week 15. In week 16, keep your current test if you cannot repeat it safely.</p></div>')
+  '<h3>Finish fresh</h3><p>Keep familiar setups in weeks 13 and 14. Leave extra reserve in week 15. In week 16, keep your current test if you cannot repeat it safely.</p></div>')
  if(state.c.adaptive)return show('Adaptive training','<div class="reading"><h3>Specific goals</h3><p>Practice first with full rest. Compare clean reps at a fixed standard. Retest specific goals in weeks 4, 8 and 16 when recovered.</p><h3>General development</h3><p>Keep two or three reps in reserve. Reach the top of the range twice before adding resistance or reducing support.</p><h3>Muscle priorities</h3><p>Pair arm exercises after the main lifts. Compare photos and measurements under similar conditions at weeks 1, 8 and 16. Follow the weekly doses in your plan.</p><h3>Weekly bodyweight</h3><p>Open Plan → Bodyweight to choose Maintain, Bulk or Cut. Bodyweight changes affect total load and station checks. Added weight follows your training results.</p><p>From week 9 in Bulk, you can accept two extra weekly isolation sets for one stalled priority at a time, up to four extra sets per cycle. Cut can reduce sets after repeated losses in reps.</p><h3>Recovery</h3><p>Record the next morning’s response. Week 12 can be a lighter week if performance is declining. Taper in week 15. Stop for pain or loss of control.</p></div>')
  const extras=classicExtras(state.c)
  const extraGuide=extras?`<h3>General and muscle work</h3>
@@ -476,7 +478,7 @@ function reviewBlock(start){
    const reason=cards[index].querySelector('.reviewReason')
    if(!reason||['Pause','Skip'].includes(reviews[t.key].action))return
    const rows=opening.flatMap(d=>d.list.filter(x=>x.key===t.key).map(x=>
-    '<div class="reviewTarget"><span>'+esc(d.day)+'</span><b>'+esc(x.s?dose(x):x.r)+'</b><span>'+esc(x.note||'')+'</span></div>'))
+    '<div class="reviewTarget'+(x.valuesBySet||x.setNotes?' splitTarget':'')+'"><span>'+esc(d.day)+'</span><b>'+esc(x.s?dose(x):x.r)+'</b><span>'+esc([stageLabel(x),x.note].filter(Boolean).join(' · '))+'</span></div>'))
    reason.insertAdjacentHTML('beforebegin',rows.join(''))
   })
  }

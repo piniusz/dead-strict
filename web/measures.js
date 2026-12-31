@@ -25,6 +25,10 @@ const measureUI=(()=>{
   const labels={bw:'kg bodyweight',handHeight:'cm hand height',fullDepth:'cm at full ROM',boxDepth:'cm deficit',lean:'cm lean',left:'left',right:'right',attempts:'attempts',entries:'stable',exits:'exits',best:'s best'}
   return measurementFields(n).filter(([k])=>specified(z[k])&&!(k==='support'&&z.assistance==='None')).map(([k])=>z[k]+(labels[k]?' '+labels[k]:'')).join(' · ')
  }
+ function supportField(s,t,value){
+  if(!s.c.classic2||!t||!/^Assisted /.test(t.name)||!['unilateral','transition'].includes(movementKind(t.name)))return ''
+  return '<label>Next lighter support you can safely use (optional)<textarea rows="1" class="expandField" data-next-support maxlength="100">'+esc(value??'')+'</textarea></label>'
+ }
  function testFields(s,t,w,a,v={},importing=false){
   const values=v.setupValues||(!importing?initial(s,t,w,a):{})
   const omit=isWeightedPull({n:t.name})?['grip']:[]
@@ -34,6 +38,7 @@ const measureUI=(()=>{
    (skill?'<p>'+esc(skillCheckIssue(t.name)||'Check your line and support at the end of the hold.')+'</p>':'')+
    '<p class="detail">The displayed setup counts automatically. Record any differences.'+(both?' The lower count is used.':'')+'</p>'+
    fields(t.name,values,omit)+
+   (importing?'':supportField(s,t,v.nextSupport??a?.nextSupport))+
    [[v.setupChanged,'setupChanged','Setup changed'],[v.form==='no','form','Form break'],[v.slow==='yes','slow','Slower rep']]
     .map(([flag,key,label])=>flag?'<label class="field"><input type="checkbox" data-flagged="'+key+'" checked>'+label+' during the test</label>':'').join('')+
    '<label class="field"><input type="checkbox" data-verified '+(v.setupVerified?'checked':'')+'>I checked these details (optional)</label></details>'
@@ -42,6 +47,8 @@ const measureUI=(()=>{
   const box=el.querySelector('.testMeasure')
   if(!box)return
   const z=readFields(box)
+  const next=box.querySelector('[data-next-support]')
+  if(next)a.nextSupport=next.value.trim().slice(0,100)
   if(a.grip)z.grip=a.grip
   if(t.name==='Weighted dip')a.dipSetup=z.dipSetup
   if(t.name==='Box HSPU')for(const k of ['feet','hands','boxDepth'])if(specified(z[k]))a[k]=z[k]
@@ -102,7 +109,8 @@ const measureUI=(()=>{
    '<label>Reps in reserve<select name="effort">'+effortOptions(r.rir??'')+'</select></label></div>'+
    '<p class="detail">Zero means no clean rep left. Unsure leaves this effort out of comparisons. End a hold as soon as the line breaks.</p>'+
    fields(n,initial)+(r.elapsed!=null?'<p>Elapsed time · '+esc(r.elapsed)+' s. Count only stable seconds.</p>':'')+
-   '<label class="field"><input type="checkbox" name="reuse" checked>Use this setup for remaining unlogged sets</label>'+
+   (c.b?supportField(state,c.b.t,r.nextSupport??c.b.a.nextSupport):'')+
+   '<label class="field"><input type="checkbox" name="reuse" checked>Use this setup for remaining unlogged sets'+(c.x.setupsBySet||c.x.valuesBySet?' with the same target':'')+'</label>'+
    '<label class="field"><input type="checkbox" name="verified" '+(c.f.confirmed?'checked':'')+'>I checked these details (optional)</label>'+
    '<p role="alert" class="measureError"></p><button class="primary wide">Apply set details</button>'+
    (live.quick&&r.done&&!live.hold?'<button type="button" class="btn wide" id="undoOne">Undo this set only</button>':'')+'</form>')
@@ -132,11 +140,20 @@ const measureUI=(()=>{
    if(r.elapsed!=null&&reps>r.elapsed)problem='Clean time cannot exceed elapsed time'
    if(problem){form.querySelector('.measureError').textContent=problem;return}
    if(+els.mass.value!==r.value)r.loadEdited=true
-   Object.assign(r,{reps,value:+els.mass.value,rir:els.effort.value,setup:z})
+   if(reps!==r.reps&&c.x.calibration)r.repEdited=true
+   const next=form.querySelector('[data-next-support]')
+   if(next)r.nextSupport=next.value.trim().slice(0,100)
+   const setup=z.direction===initial.direction?trackerDepthSetup(c.x,els.mass.value,z):z
+   Object.assign(r,{reps,value:+els.mass.value,rir:els.effort.value,setup})
    if(els.reuse.checked){
     const ref={...z}
     for(const k of ['left','right','attempts','entries','exits','best','lower','transition','press','line'])delete ref[k]
-    for(const other of c.rows)if(!other.done&&other!==r)other.setup={...ref}
+    for(const [k,other] of c.rows.entries()){
+     if(other.done||other===r)continue
+     if(c.x.valuesBySet&&trackerValue(c,k)!==trackerValue(c,j))continue
+     if(c.x.setupsBySet&&skillSignature(n,prescribedSetup(c.x,rowIndex(c,k)))!==skillSignature(n,prescribedSetup(c.x,rowIndex(c,j))))continue
+     other.setup={...ref}
+    }
    }
    c.f.confirmed=els.verified.checked
    if(z.line==='Broke'||['lower','transition','press'].some(k=>['Break','Missed'].includes(z[k])))c.f.form=true
@@ -161,14 +178,15 @@ const measureUI=(()=>{
  }
  function manualFields(a,x,importing){
   const known=a.sets?.length
+  const varied=!importing&&!a.loggedAt&&(x.valuesBySet||x.setupsBySet)
   const values=known?a.sets[0].setup:importing||a.loggedAt?{}:x.reference||{}
   const standard=!x.model&&x.n!=='Box HSPU'&&x.modification!=='peak'
-  return '<details class="testMeasure" id="manualMeasurements"'+(x.adaptiveSkill?' open':'')+'><summary>Set measurements'+(known?' · '+known+' recorded':'')+'</summary>'+
+  return '<details class="testMeasure" id="manualMeasurements"'+(x.adaptiveSkill||varied?' open':'')+'><summary>Set measurements'+(known?' · '+known+' recorded':'')+'</summary>'+
    '<p>Record the work performed. Matching sets count automatically. Edit individual sets if anything differed.</p>'+
    (a.snapshot&&!a.snapshot.reference?'<label class="field"><input type="checkbox" name="reviewReference">I checked these original measurements against my training record.</label>':'')+
    (importing||a.importPending?'<p class="caution">Imported work needs explicit review of each load, setup and range. Missing measurements stay out of progression.</p>':'')+
    fields(x.n,values)+(standard?'<label class="field"><input type="checkbox" name="standardSet" '+(a.standardSet?'checked':'')+'>I used the recorded setup</label>':'')+
-   '<label class="field"><input type="checkbox" id="separateMeasures" '+(known?'checked':'')+'>Edit individual sets</label><div id="individualSets"></div></details>'
+   '<label class="field"><input type="checkbox" id="separateMeasures" '+(known||varied?'checked':'')+'>Edit individual sets</label><div id="individualSets"'+(varied?' data-planned':'')+'></div></details>'
  }
  function manualRows(form,a,x){
   const host=form.querySelector('#individualSets'),toggle=form.querySelector('#separateMeasures')
@@ -178,10 +196,13 @@ const measureUI=(()=>{
    host.hidden=!toggle.checked
    for(let i=host.children.length;i<count()&&i<40;i++){
     const r=a.sets?.[i],depth=(a.snapshot?.model||x.model)?.kind==='depth'
+    const planned=host.hasAttribute('data-planned')
+    const value=(depth&&r?.unit==='kg'?'':r?.value)??(planned?x.valuesBySet?.[i]:null)??(depth?form.elements.modelValue?.value:form.elements.actualLoad?.value)??''
+    const setup=r?.setup||(planned?prescribedSetup(x,i):readFields(form.querySelector('#manualMeasurements > .measureGrid')))
     const box=document.createElement('fieldset')
     box.innerHTML='<legend>'+esc(x.n)+' · Set '+(i+1)+'</legend><div class="measureGrid"><label>'+(depth?'Distance (cm)':'Load (kg)')+
-     '<input type="number" data-individual="value" min="0" max="'+(depth?60:300)+'" step=".01" value="'+esc((depth&&r?.unit==='kg'?'':r?.value)??(depth?form.elements.modelValue?.value:form.elements.actualLoad?.value)??'')+'"></label><label>RIR<select data-individual="effort">'+effortOptions(r?.rir??'')+'</select></label></div>'+
-     fields(x.n,r?.setup||readFields(form.querySelector('#manualMeasurements > .measureGrid')))
+     '<input type="number" data-individual="value" min="0" max="'+(depth?60:300)+'" step=".01" value="'+esc(value)+'"></label><label>RIR<select data-individual="effort">'+effortOptions(r?.rir??'')+'</select></label></div>'+
+     fields(x.n,setup)
     host.append(box)
    }
    for(const [i,el] of [...host.children].entries())el.disabled=el.hidden=!toggle.checked||i>=count()
@@ -202,7 +223,8 @@ const measureUI=(()=>{
   const rows=data.actual.trim().split(/[, ]+/).filter(Boolean).map((count,i)=>{
    const el=form.querySelector('#separateMeasures').checked&&list.children[i]
    const v=el?el.querySelector('[data-individual=value]').value:depth?data.modelValue:data.actualLoad
-   const z=depthSetup(unit,v,el?readFields(el):single)
+   const setup=el?readFields(el):single
+   const z=depthSetup(unit,v,trackerDepthSetup(x,v,setup))
    const row={...a.sets?.[i],number:i+1,value:specified(v)?+v:'',unit:measuredUnit(unit,z),setup:z,reps:measureValue(x.n,z,+count),rir:el?el.querySelector('[data-individual=effort]').value:''}
    if(unit==='kg'&&specified(z.bw)&&specified(v))row.systemKg=+(+z.bw+Number(v)).toFixed(2)
    else delete row.systemKg

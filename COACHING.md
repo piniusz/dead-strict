@@ -17,13 +17,15 @@ Choosing General in either direction or selecting a priority replaces the standa
 
 ### Classic 2.0
 
-- Choose **Classic 2.0** when creating a plan. Existing plans keep their current programming. Keep the two box deficits and the wall target separate. Enter the smallest secure vest step and your actual vest limit. The step defaults to 1 kg. A zero limit keeps adjustable-vest training at bodyweight.
-- With two clean wall reps at a 12 cm head target, start with three singles. Build to four, then five singles. Confirm three-rep capacity with a test or two matching first-set readings before training doubles. Build from 2/1/1/1 to 4 × 2. Two recovered top sessions can earn a deeper trial beginning with singles. Retest at the original height.
-- For box HSPU, pause for one second at the measured deficit. With eight clean bodyweight reps at 12 cm and five at 22 cm, start with 3 × 5 and 2 × 3. Add a total rep after recovered work. Build to 3 × 8 on the shallow day and 3 × 5 on the deep day twice before adding weight. A fixed vest stays at its tested load.
-- Weighted pulls, chins and dips use bodyweight plus added weight. Build the heavier work to 3 × 4 and volume work to 3 × 8. The model estimates how many kilograms or centimetres cost a clean rep. It rounds an earned trial to available equipment and limits the change when evidence is sparse.
-- Log the first work set and the number of clean reps left in reserve (RIR). The check is optional. Keeping the plan, accepting the suggested change and undoing a change all preserve the first set. Adjustments apply only to remaining untouched sets. A completed adjusted session holds progression. A miss at the original target still counts.
-- Rep-based work without a matching weight or depth model can adjust remaining reps. General work and muscle priorities use rep ranges. Holds, balance and technical singles use clean time, controlled attempts, the weaker side or a complete transition. A skill check takes precedence over a reserve estimate.
-- Check recovery the following morning. Retest specific goals in weeks 4, 8 and 16. Week 12 is lighter if at least two movements show repeated declines. Week 15 tapers. Keep the current test when a comparable retest is unavailable. The closing review previews the next cycle before you save.
+- Choose **Classic 2.0** when creating a plan. The wall target, shallow box deficit and deep box deficit each have their own benchmark. Enter your first wearable vest weight including the shell, balanced increment, limit and smallest useful change between sets. Set the first weight to zero to start at one increment. The default step is 1 kg. Disable between-set changes to keep the vest unchanged throughout a visit. A fixed vest stays at its tested weight for working sets.
+- **Explore** starts with one harder set and keeps the remaining sets at the proven setup. **Establish** moves one more set to the harder setup after each clean visit. **Consolidate** puts all sets there. A small load change can go straight to all sets. Two extra reps in reserve on a clean trial can accelerate the next visit. An isolated miss on the first trial holds progression. Pain, deteriorating technique and missed back-offs keep their usual safety checks.
+- With two clean wall reps at a 12 cm head target, start with three singles. Build to four, then five singles. Confirm capacity for three before doubles. Two recovered four-set visits starting with a double can earn one deeper single. At the new height, confirm four singles twice with at least two reps in reserve before doubles. Keep retests at the benchmark height. On a three-day partials plan, log two easy singles on the third visit when fresh, usually 2 cm above the established target. They count as practice only.
+- For box HSPU, pause for one second at the measured deficit. With eight clean bodyweight reps at 12 cm and five at 22 cm, start with 3 × 5 and 2 × 3. The shallow day builds volume, one total rep per recovered visit up to 3 × 10 with two in reserve. The deeper day builds to three sets of at least three. Two recovered visits there can earn a vest increase if the model predicts sufficient reserve.
+- Weighted pulls, chins and dips use bodyweight plus added weight. Build the heavier work to 3 × 4 and volume work to 3 × 8. The model learns how much weight or depth costs a rep. It rounds an earned trial down to available equipment. Each direction can start one new trial per week through week 12. Weeks 13 and 14 can finish existing steps. Week 15 tapers.
+- Log the first work set and estimate clean reps in reserve (RIR). The check is optional. Keeping the plan, accepting the suggested change and undoing a change all preserve the first set. Adjustments apply only to remaining untouched sets at that target. A completed adjusted session holds progression. The app compares each back-off against its own prescription.
+- Confirm recovery the following morning. Retest specific goals in weeks 4, 8 and 16. In the three-day wall plan, test wall, shallow box and deep box on successive visits. Week 12 gets lighter if at least two movements show repeated declines. Choose **Keep current test** if a comparable retest is unavailable. The closing review previews the next cycle before you save.
+- When repeated first sets overestimate a fresh maximum, the app discounts future RIR estimates for that exercise and holds new trials. A matching check can clear the discount. Your logged effort stays unchanged. An accurate flat test carries no penalty.
+- General work and muscle priorities use rep ranges. Timed holds require two clean 10-second tests and two recovered 3 × 8-second visits before trying a harder measured shape or lean. Assisted one-arm pulls and 90° push-ups use a lighter support you specify. Balance, weaker-side reps and complete transitions still require technical control. Keep the original setup for retests.
 
 ### Adaptive strength progression
 
@@ -245,6 +247,8 @@ node tests/classic-general.mjs
 node tests/classic2.mjs
 node tests/classic2-weighted.mjs
 node tests/classic2-skills.mjs
+node tests/classic2-retests.mjs
+node tests/classic2-cycles.mjs
 ```
 
 With the published baseline commit `17a384f` available locally, run `node tests/classic-parity.mjs` to compare all 723 Classic configurations across 16 weeks.

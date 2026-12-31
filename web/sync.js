@@ -21,11 +21,20 @@ function boxStageLabel(t,p){
  const target=boxPolicy(boxDay(t),p.targetStage)
  return current+'<br>Next · '+phaseNames[p.targetStage]+' · '+target.low+'–'+target.high+' reps at '+target.rir+' RIR'
 }
+// Shared by the draft profile and both active equipment dialogs.
+function classic2VestFields(c){
+ const field=(k,title,min,fallback)=>'<label for="'+k+'">'+title+'<input id="'+k+'" name="'+k+'" type="number" min="'+min+'" max="40" step=".25" required value="'+esc(c[k]??fallback)+'"></label>'
+ return '<div class="testfields">'+field('vestMin','Lightest wearable vest (kg)',0,0)+field('vestStep','Balanced step (kg)',.25,1)+'</div>'+
+  '<p class="detail">Include the shell and the first balanced pair of weights. Enter 0 to start at one step. A 2 kg minimum and a 1 kg step allow bodyweight, 2 kg, 3 kg and up to your limit.</p>'+
+  '<label class="field"><input type="checkbox" id="vestAdjust" name="vestAdjust" '+(c.vestAdjust!==false?'checked':'')+'>Allow vest changes between sets</label>'+
+  field('vestChange','Smallest change while keeping the vest (kg)',.25,3)+
+  '<p class="detail">When changes are allowed, you can also remove the whole vest. A fixed vest skips intermediate loads.</p>'
+}
 function boxDialog(){
  const c=state.c,w=activeStart(state)+3
  const field=(k,title,min,max)=>'<label>'+title+'<input type="number" name="'+k+'" min="'+min+'" max="'+max+'" step=".25" required value="'+(c[k]??defaults[k]??c.kgPerRep??2.5)+'"></label>'
- show('Box loads','<form id="boxForm"><p>Use a vest that stays secure upside down. The limit is a hard ceiling. Zero means bodyweight only. With a fixed vest, keep exactly the tested load or use bodyweight. Fixed mode replaces the adjustable limit.</p><label class="field"><input type="checkbox" name="fixedVest" '+(c.fixedVest?'checked':'')+'>Fixed vest · Only tested loads</label><div class="testfields">'+field('vestLimit','Vest limit (kg)',0,40)+field('vestStep','Smallest step (kg)',.25,40)+field('volumeRate','Volume kg per rep',.5,5)+field('strengthRate','Strength kg per rep',.5,5)+'</div><div id="estimates"></div>'+(c.classic2?'<p>These starting estimates describe the added weight that costs about one clean rep. Classic 2.0 learns from matching sessions at each deficit. Check your first set when the vest load changes. Keep the test vest fixed for retests.</p>':'<p>These are starting estimates. Enabled models use the fitted rate or your override for retest decisions. Use 2.5 kg per rep if unsure. Only adjust from comparable results close together with identical bodyweight, depth and foot support. Different training blocks can reflect strength gains.</p><p>Heavier tests require two recovered sessions of at least three sets at the top of the range. Increase by one available step up to 2.5 kg, with wall depth unchanged. Record the actual test load before using it.</p>')+'<button class="primary wide">Save load settings</button></form>')
- const form=$('#boxForm'),values=()=>({...Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,+v])),fixedVest:form.elements.fixedVest.checked})
+ show('Box loads','<form id="boxForm"><p>Use a vest that stays secure upside down. The limit is a hard ceiling. Zero means bodyweight only. With a fixed vest, keep exactly the tested load or use bodyweight. Fixed mode replaces the adjustable limit.</p><label class="field"><input type="checkbox" name="fixedVest" '+(c.fixedVest?'checked':'')+'>Fixed vest · Only tested loads</label><div class="testfields">'+field('vestLimit','Vest limit (kg)',0,40)+(c.classic2?'':field('vestStep','Smallest step (kg)',.25,40))+field('volumeRate','Volume kg per rep',.5,5)+field('strengthRate','Strength kg per rep',.5,5)+'</div>'+(c.classic2?classic2VestFields(c):'')+'<div id="estimates"></div>'+(c.classic2?'<p>These starting estimates describe the added weight that costs about one clean rep. Classic 2.0 learns from matching sessions at each deficit. Check your first set when the vest load changes. Keep the test vest fixed for retests.</p>':'<p>These are starting estimates. Enabled models use the fitted rate or your override for retest decisions. Use 2.5 kg per rep if unsure. Only adjust from comparable results close together with identical bodyweight, depth and foot support. Different training blocks can reflect strength gains.</p><p>Heavier tests require two recovered sessions of at least three sets at the top of the range. Increase by one available step up to 2.5 kg, with wall depth unchanged. Record the actual test load before using it.</p>')+'<button class="primary wide">Save load settings</button></form>')
+ const form=$('#boxForm'),values=()=>({...Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,+v])),fixedVest:form.elements.fixedVest.checked,...(c.classic2?{vestAdjust:form.elements.vestAdjust.checked}:{})})
  form.oninput=()=>{
  form.elements.vestLimit.readOnly=form.elements.fixedVest.checked
  if(c.classic2)return
@@ -78,7 +87,8 @@ function syncRows(records,manifest,s){
  const data={date,workoutDate:date,title:x.n+(x.test?' retest':'')+' · '+x.day,actual:x.time?'':reps.join(', '),notes:('Liftosaur · '+date+' · '+work).slice(0,180)}
  if(!x.test&&!x.time){
   data.sets=perSet
-  if(loads.some(v=>v!==loads[0]))data.setupChanged=true
+  const matched=x.valuesBySet?.length===perSet.length&&perSet.every((set,i)=>set.value===x.valuesBySet[i])
+  if(!matched&&loads.some(v=>v!==loads[0]))data.setupChanged=true
  }
  if(Number.isFinite(loads[0])&&loads.every(kg=>kg===loads[0]))data.actualLoad=loads[0]
  else if(loads.some(Number.isFinite))data.actualLoad=accessoryIndex.has(x.n)?'':loads[0]??''

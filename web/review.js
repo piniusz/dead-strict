@@ -208,7 +208,7 @@ function modelCards(s,start){
    if(!spec)return ''
    const f=fitModel(s,spec,(start+4)*10)
    return '<section class="brief"><strong>'+esc(spec.name)+'</strong><p><b>'+(+f.learned.toFixed(2))+' '+esc(spec.unit)+' per rep</b> · '+(f.weak?'Starting estimate':'Learned estimate')+
-    '</p><p>'+f.clean.length+' matching results · '+esc(f.confidence)+' confidence</p></section>'
+    '</p><p>'+f.clean.length+' matching results · '+esc(f.confidence)+' confidence</p><p>'+esc(reserveConfidence(classic2Reliability(s,t,start+4)))+'</p></section>'
   }).join('')
   return cards?'<h3>Performance model</h3><p>These estimates show how much extra weight or depth costs one clean rep. The plan learns automatically. Check the first set after a change.</p>'+cards:''
  }

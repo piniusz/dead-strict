@@ -1,6 +1,6 @@
 // Skill quality is independent of the number of completed sets. Keep the
 // Classic exercise roles and measure each one against its own tested setup.
-function classic2Skill(s,w,x,t,base,history,blocked){
+function classic2Skill(s,w,x,t,base,history,blocked,changed=false){
  const kind=adaptiveSkillType(x.n)
  const last=history.at(-1),snap=last?.a.snapshot
  const same=snap?.n===x.n&&compatibleSetup(x.n,snap.reference,referenceSetup(s,t,x,w,base),true)
@@ -21,11 +21,19 @@ function classic2Skill(s,w,x,t,base,history,blocked){
   // The early-cycle ceiling limits new increases. An established 8 s
   // hold can continue at that duration when the new check supports it.
   if((kind==='lever'||kind==='planche')&&same&&snap.r==='8s'&&base.max>=10)x.r='8s'
-  if(kind==='planche'&&t.setup==='Easy lean'){
+  if(kind==='balance'){
+   // Log one round, including misses. A sixth attempt is a volume
+   // increase, never permission to change the balance drill or support.
+   if(w>=13&&snap?.skillAttempts!==6&&x.skillAttempts===6){
+    x.skillAttempts=5
+    x.note=x.note.replace(/^6 /,'5 ')
+   }
+   if(w>=13)x.basis='Keep the same drill and stop if controlled exits become unreliable.'
+  }else if(kind==='planche'&&t.setup==='Easy lean'){
    x.s=2
    x.r=Math.min(parseInt(x.r),Math.max(1,Math.floor(+base.max/2)))+'s'
    x.basis='Easy support after the main hold. Preserve the same reach and clean line.'
-  }
+  }else classic2SkillStage(s,w,x,t,kind,base,history,blocked,changed,same)
   return
  }
  const advance=same&&last.good&&!blocked
@@ -40,12 +48,98 @@ function classic2Skill(s,w,x,t,base,history,blocked){
   x.basis='Build one clean second at a time at the same support. Stop when the line breaks.'
   return
  }
- classic2Bodyweight(x,t,base,history,same,advance)
+ classic2Bodyweight(x,t,base,history,same,advance,w>=13||changed)
 }
 
-function classic2Bodyweight(x,t,base,history,same,advance){
+// Use only the next measured shape, the smallest lean mark, or a
+// specific lighter support the athlete has chosen. Never rank band colors.
+function classic2SkillOption(kind,x,base,previous){
+ const z=base.setupValues
+ if(!z||!z.assistance||z.assistance!=='None'&&!specified(z.support))return
+ if(kind==='lever'||kind==='planche'){
+  if(z.legs==='Lean'&&x.n==='Planche lean'&&specified(z.lean)&&+z.lean>=0&&+z.lean<=99.5)
+   return {change:'lean',base:+z.lean,candidate:+z.lean+.5}
+  const next={Tuck:'Advanced tuck','Advanced tuck':'Straddle',Straddle:kind==='lever'?'Full':null}[z.legs]
+  if(next)return {change:'legs',base:z.legs,candidate:next}
+ }else if(/^Assisted /.test(x.n)&&['Band','Feet','Counterweight'].includes(z.assistance)){
+  const current=String(z.support).trim()
+  const next=base.nextSupport??(previous?.change==='support'?previous.candidate:'')
+  if(typeof next!=='string')return
+  const target=next.trim()
+  if(!target||target.length>100||target.toLowerCase()===current.toLowerCase())return
+  if(z.assistance==='Counterweight'){
+   const kg=v=>Number(v.match(/^(\d+(?:\.\d+)?)\s*(?:kg)?$/i)?.[1])
+   if(!(kg(target)>0&&kg(target)<kg(current)))return
+  }
+  return {change:'support',base:current,candidate:target}
+ }
+}
+
+function classic2SkillStage(s,w,x,t,kind,base,history,blocked,changed,same){
+ const last=history.at(-1),snap=same&&last.a.snapshot
+ const timed=kind==='lever'||kind==='planche'
+ const main=x.track===(kind==='lever'||kind==='unilateral'?t.tracks.at(-1):t.tracks[0])
+ const prior=snap?.progression
+ const count=timed?3:4
+ const option=classic2SkillOption(kind,x,base,prior)
+ const match=p=>option&&p?.change===option.change&&p.base===option.base&&p.candidate===option.candidate
+ const eligible=+base.max>=(timed?10:2)&&!testEvidenceIssue(t,base)&&
+  !adaptiveSkillResultIssue(x.n,base.setupValues,base.max,5)
+ // Assisted practice need not reset to three singles when a new support
+ // is unavailable. The measured benchmark always uses the tested setup.
+ if(!timed&&eligible&&snap?.s===4&&(last.good||!last.w)){
+  x.s=4
+  if(/^Assisted /.test(x.n))x.basis='Keep four clean singles at the tested support. Stop if control slips.'
+ }
+ const checks=timed&&eligible&&!blocked&&adaptiveSkillChecks(s,t,w,base)
+ if(checks)x.basis=main&&option?
+  'Two clean 10 s checks. Earn two recovered 3 × 8 s visits before the next leverage trial.':
+  'Two clean 10 s checks. Keep this slot at the tested shape and support.'
+ if(timed&&w>=13)x.basis='Consolidate this shape. Save new leverage trials for the next cycle.'
+ if(!eligible||!main||!option)return
+ let top=0,proven
+ if(match(prior)){
+  // A poor trial cannot replace the last controlled dose. Preserve
+  // completed stages across a review, rest week or cycle boundary.
+  proven=history.findLast(r=>r.good||!r.w)?.a.snapshot
+  if(!match(proven?.progression)){
+   x.s=count
+   x.r=timed?'8s':1
+   x.basis='Return to the proven setup. Rebuild control before the next trial.'
+   return
+  }
+  top=proven.progression.top
+  if(!blocked&&last.good)top=Math.min(count,top+1)
+ }else{
+  if(w>=13||blocked||changed||!same||timed&&!checks)return
+  if(!adaptivePair(history,z=>z.n===x.n&&!z.setupsBySet&&z.s===count&&
+    z.r===(timed?'8s':1)&&!z.repsBySet))return
+  top=1
+ }
+ const state=top===count?'Consolidate':top===1?'Explore':'Establish'
+ x.progression={...option,state,top,newTrial:!proven}
+ const label=v=>option.change==='support'?(v===option.base?'Tested support':'Lighter support'):v+(option.change==='lean'?' cm lean':'')
+ x.s=count
+ x.setupsBySet=Array.from({length:count},(_,i)=>({[option.change]:i<top?option.candidate:option.base}))
+ x.setNotes=x.setupsBySet.map(z=>label(z[option.change]))
+ if(timed){
+  // Five seconds is the minimum clean new hold. Once all three are
+  // controlled, add a single total second at a time, up to 3 × 8 s.
+  const full=proven?.progression.top===count
+  const seconds=full?Math.min(8*count,adaptiveUnits(proven)+Number(last.good&&!blocked)):5*count
+  adaptiveReps(x,Array.from({length:count},(_,i)=>i>=top?8:Math.floor(seconds/count)+Number(i<seconds%count)))
+  x.r+='s'
+ }else x.rir=1
+ const mastered=top===count&&adaptivePair(history,z=>match(z.progression)&&
+  z.progression.top===count&&(!timed||adaptiveUnits(z)===count*8))
+ x.basis=state+' · '+top+' of '+count+' at '+label(option.candidate)+'. '+
+  (mastered?'Record a new baseline at this setup before going harder.':'Keep the original setup for retests.')
+ x.note=(timed?'Stop at the first loss of line. ':x.note+' ')+'Restore the previous setup if control slips.'
+}
+
+function classic2Bodyweight(x,t,base,history,same,advance,frozen){
  const previous=same&&history.at(-1).a.snapshot
- const capacity=benchmarkCapacity(base)
+ const capacity=Math.max(+base.max,benchmarkCapacity(base)-Math.ceil(x.rirBias||0))
  const first=x.track===t.tracks[0]
  const volume=t.tracks.length>1&&(movementKind(x.n)==='pull'?first:!first)
  const vertical=/^(Freestanding|Full-ROM wall) HSPU$/.test(x.n)
@@ -74,7 +168,7 @@ function classic2Bodyweight(x,t,base,history,same,advance){
  x.rir=capacity>1?reserve:'–'
  const confirmed=advance&&adaptivePair(history,z=>z.s===x.s&&z.r===ceiling&&!z.repsBySet)
  if(capacity<=1)x.basis='Choose easier support and record a fresh baseline before repeating hard singles.'
- else if(confirmed&&ceiling===top){
+ else if(confirmed&&ceiling===top&&!frozen){
   const nextStage=/^Feet-assisted/.test(x.n)?'Try slightly less foot support':
    x.n==='Pike push-up'?'Try slightly higher feet':
    /^(Strict (pull|chin)-up|Parallel bar dip)$/.test(x.n)?'Check readiness for the next goal level':'Test a harder progression separately'

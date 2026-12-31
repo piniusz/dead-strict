@@ -77,7 +77,7 @@ for(const [id,level,field,invalid] of [
 }
 {
  // A fresh test alone cannot unlock an advanced shape. Two quality
- // checks can suggest a separate trial while keeping working holds intact.
+ // checks can qualify the primary slot, but the hold volume must be earned.
  let s=fixture({push:'planche',p:2,pull:'lever',q:3,classic2:true,days:2,focus:[]})
  const holds=w=>work(s,w).filter(x=>['Tuck planche','Straddle front lever'].includes(x.n))
  for(let w=1;w<=8;w++){
@@ -88,7 +88,8 @@ for(const [id,level,field,invalid] of [
    assert.equal(next.length,4)
    for(const x of next){
     assert.equal(x.r,w===4?'7s':'8s')
-    assert.equal(/separate trial/i.test(x.basis),w===8)
+    assert.equal(/two clean 10 s checks/i.test(x.basis),w===8)
+    assert.equal(x.setupsBySet,undefined)
    }
   }
  }
@@ -106,4 +107,106 @@ for(const [id,level,field,invalid] of [
   else assert.deepEqual([x.n,x.s,x.r],['One-arm pull-up',4,1])
  }
 }
-console.log('Classic 2.0 skill standards, timed holds, bodyweight progression and reserve passed')
+
+
+// A top hold is an individual set, not a change to the tested shape or
+// the secondary slot. Both directions can earn a trial in the same week.
+const staged=(s,w)=>work(s,w).filter(x=>x.progression?.change)
+const train=(s,start,end)=>{
+ for(let w=start;w<=end;w++){
+  s=logweek(s,w)
+  if(w%4===0)s=review(s,w+1).next
+ }
+ return s
+}
+{
+ const initial=fixture({push:'planche',p:2,pull:'lever',q:3,classic2:true,days:2,focus:[]})
+ const ready=train(initial,1,9)
+ let s=ready
+ for(const [w,state,count,seconds] of [
+  [10,'Explore',1,[5,8,8]],[11,'Establish',2,[5,5,8]],[12,'Consolidate',3,[5,5,5]],
+  [13,'Consolidate',3,[6,5,5]],[14,'Consolidate',3,[6,6,5]]
+ ]){
+  const trials=staged(s,w)
+  assert.equal(trials.length,2,'W'+w)
+  s=train(s,w,w)
+  for(const x of trials){
+   const {base,candidate,top,newTrial}=x.progression
+   assert.deepEqual([x.progression.state,top,newTrial],[state,count,count===1])
+   assert.equal(base,x.reference.legs)
+   assert.equal(candidate,base==='Tuck'?'Advanced tuck':'Full')
+   assert.deepEqual(reps(x),seconds)
+   const a=s.logs[x.id]
+   assert.equal(api.verdict(a,s,x.id),'Progress')
+   assert.deepEqual(a.sets.map(r=>r.setup.legs),seconds.map((_,j)=>j<count?candidate:base))
+   const mismatch=structuredClone(a)
+   mismatch.sets.at(-1).setup.legs=count===3?base:candidate
+   assert.equal(api.verdict(mismatch,s,x.id),'Hold')
+  }
+ }
+ for(const w of [15,16])assert.equal(staged(s,w).length,0)
+ const next=staged(JSON.parse(JSON.stringify(train(s,15,16))),1)
+ assert.equal(next.length,2)
+ for(const x of next){
+  assert.deepEqual(reps(x),[6,6,5])
+  assert.equal(x.progression.state,'Consolidate')
+ }
+ // A failed top hold returns to full old holds; even after two clean
+ // visits there is no isolated new trial just before the taper.
+ const missed=logweek(ready,10,c=>{if(c.x.progression?.change)c.rows[0].reps=4})
+ for(const x of staged(ready,10)){
+  assert(api.classic2TrialMiss(missed.logs[x.id]))
+  const retry=work(missed,11).find(y=>y.track===x.track)
+  assert.equal(retry.progression,undefined)
+  assert.deepEqual(reps(retry),[8,8,8])
+ }
+ const late=train(missed,11,12)
+ assert.equal(staged(late,13).length,0)
+ assert.equal(staged(train(late,13,13),14).length,0)
+}
+{
+ const lean=train(athlete('planche',1),1,9)
+ const x=staged(lean,10)[0]
+ assert.equal(x.progression.change,'lean')
+ assert.deepEqual(x.setupsBySet,[{lean:.5},{lean:0},{lean:0}])
+ assert.equal(api.verdict(logweek(lean,10).logs[x.id],lean,x.id),'Progress')
+}
+{
+ const assisted=(name='red band')=>{
+  const s=fixture({push:'ninety',p:3,pull:'one',q:2,classic2:true,days:3,focus:[]})
+  for(const a of Object.values(s.tests[1]))if(a.setupValues.assistance==='Band')a.nextSupport=name
+  return s
+ }
+ let s=train(assisted(),1,5)
+ for(const [w,count] of [[6,1],[7,2],[9,3],[10,4]]){
+  const trial=staged(s,w)
+  assert.equal(trial.length,2)
+  s=logweek(s,w)
+  for(const x of trial){
+   assert.deepEqual([x.r,x.s,x.progression.top],[1,4,count])
+   const a=s.logs[x.id]
+   assert.equal(api.verdict(a,s,x.id),'Progress')
+   assert.deepEqual(a.sets.map(z=>z.setup.support),reps(x).map((_,j)=>j<count?'red band':x.reference.support))
+   const wrong=structuredClone(a)
+   wrong.sets[0].setup.support=''
+   assert.equal(api.verdict(wrong,s,x.id),'Hold')
+  }
+  if(w===7)s=train(s,8,8)
+ }
+ const none=train(assisted(''),1,5)
+ assert.equal(staged(none,6).length,0)
+ const heavier=assisted('15 kg')
+ for(const a of Object.values(heavier.tests[1]))if(a.nextSupport)Object.assign(a.setupValues,{assistance:'Counterweight',support:'10 kg'})
+ assert.equal(staged(train(heavier,1,5),6).length,0)
+}
+{
+ // Inflated first-set estimates at bodyweight cannot overrule a flat check.
+ let s=athlete('chin',2)
+ for(let w=1;w<=4;w++)s=logweek(s,w,c=>{if(c.x.key)c.f.first=c.f.last='4'})
+ const flat=review(s,5).next
+ for(const x of work(flat,5)){
+  assert(x.rirConflict&&x.rirBias>0&&!x.calibration.allowUp)
+  assert.deepEqual(reps(x),reps(work(s,3).find(y=>y.track===x.track)))
+ }
+}
+console.log('Classic 2.0 skill standards, staged holds, assisted trials, rollover and reserve passed')

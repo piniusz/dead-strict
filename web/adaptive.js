@@ -124,7 +124,7 @@ function adaptiveDeclines(s,from,until){
  const slots=new Map(),declines=new Set()
  for(const [id,a] of Object.entries(s.logs||{})){
   const [week,day,j,part]=id.split('-')
-  if(+week<from||+week>=until||rangeRestWeek(s,+week)||part||!a.snapshot||a.easy||a.resumed)continue
+  if(+week<from||+week>=until||rangeRestWeek(s,+week)||part||!a.snapshot||a.snapshot.primer||a.easy||a.resumed)continue
   const key=day+'-'+j,rows=slots.get(key)||[]
   rows.push({week:+week,id,a});slots.set(key,rows)
  }
@@ -461,7 +461,7 @@ function adaptiveWeightedReturn(s,t,history,step){
    miss.ready=row.good
    miss.reduced=kg
   }else{
-   if(row.good)proven=kg
+   if(row.good)proven=z.classic2&&classic2Pending(z)?z.progression.base:kg
    miss=undefined
   }
  }
@@ -571,7 +571,7 @@ function adaptiveWeighted(s,w,t,base,x,visits,preview,blocked,changed=false){
  }
  x.loadKg=+kg.toFixed(2)
  x.note='+'+x.loadKg+' kg · '+(pull?x.grip:x.dipSetup||'Check dip equipment')
- if(x.classic2)classic2Weighted(s,w,t,base,x,history,earned&&!changed&&!retry&&!report?.a.calibration,blocked||changed||!!retry)
+ if(x.classic2)classic2Weighted(s,w,t,base,x,history,earned&&!changed&&!retry&&!report?.a.calibration,blocked||!!retry)
  else if(pull)x.model={...modelSpec(s,t,base),kind:'pull',next:x.loadKg,bw}
 }
 // Failed trials revert immediately. At an established height, two actual
@@ -786,15 +786,18 @@ function adaptiveCycleCarry(s,tests,days=adaptiveBundle(s,14)){
     if(snap.model?.kind!=='depth'||!Number.isFinite(snap.model.next))continue
     // A weak retest and repeated misses can describe the same setback.
     // Take the easier of the two targets without applying the cut twice.
-    const previous=-snap.model.next
+    const previous=x.classic2&&classic2Pending(snap)?-snap.progression.base:-snap.model.next
     const depth=Math.max(previous+Number(change.lower),adaptiveWallBackoff(history,reference)??previous)
     carry.wall={reference,depth:Math.min(reference,depth),date}
+    if(x.classic2&&depth===previous&&!change.lower)classic2CarrySlot(s,carry,x,t,proven,fresh,end)
    }else{
     const step=+s.c.increment||2.5,retry=adaptiveWeightedReturn(s,t,feedback,step)
     // An unearned trial cannot replace the last completed load. Preserve
     // a one-step rebuild, but never transfer the temporary 2×2 weight.
     const loss=retry?.rebuild||retry?.rebuildKg!=null?step:0
-    const kg=+Math.max(0,plannedLoad(snap)-loss).toFixed(2)
+    const partial=x.classic2&&classic2Pending(snap)
+    const kg=+Math.max(0,(partial?snap.progression.base:plannedLoad(snap))-loss).toFixed(2)
+    if(partial&&!loss&&!change.lower)classic2CarrySlot(s,carry,x,t,proven,fresh,end)
     if(Number.isFinite(kg)&&kg<=200){
      const slot=carry.weighted[x.track]={n:x.n,kg,bw,scale:change.scale,date}
      if(change.lower&&change.benchmark)slot.benchmark=change.benchmark
@@ -904,7 +907,9 @@ function adaptiveSkillSetIssue(a){
   if(!r||r.lineBreak||r.interrupted&&!r.stableConfirmed)return 'Confirm clean time and technique.'
   const issue=adaptiveSkillResultIssue(x.n,r.setup,r.reps,x.skillAttempts||5)
   if(issue)return issue
-  if(!compatibleSetup(x.n,x.reference,r.setup))return 'Match the tested position and assistance or record a new baseline.'
+  const support=x.setupsBySet?.[r.number-1]?.support
+  if(support&&support!==r.setup?.support)return 'Match the assigned support.'
+  if(!compatibleSetup(x.n,x.setupsBySet?classic2SetRef(x,r.number-1):x.reference,r.setup))return 'Match the tested position and assistance or record a new baseline.'
  }
  return ''
 }
@@ -1073,9 +1078,14 @@ function prescribeAdaptiveSlots(s,w,forecast,days,items){
  const slots=days.flatMap(d=>d.list).filter(x=>x.adaptiveRole==='isolation')
  // An already-saved trial consumes this week's allowance, even if a later
  // visit was logged first. Never allocate a second trial after reload.
+ const trials=new Set()
+ if(s.c.classic2)for(const d of days)for(const x of d.list){
+  const a=s.logs[x.id||x.auxId],snap=a?.snapshot
+  if((snap?.progression?.newTrial??snap?.calibration?.trial)||a?.calibration?.delta>0)trials.add(recoveryGroup(x.n))
+ }
  let changed=days.some(d=>d.list.some(x=>{
   const snap=s.logs[x.id]?.snapshot
-  if(x.classic2)return !!(snap?.calibration?.trial||s.logs[x.id]?.calibration?.delta>0)
+  if(x.classic2)return false
   if(!snap||x.adaptiveRole!=='primary')return false
   const previous=adaptiveHistory(s,w,x,items.find(t=>t.key===x.key)).work.at(-1)
   return adaptiveHarder(x.main?snap:x,previous?.a.snapshot)
@@ -1109,15 +1119,17 @@ function prescribeAdaptiveSlots(s,w,forecast,days,items){
     const frequency=slots.filter(z=>z.slot===x.slot).length
     adaptiveIsolation(s,w,x,visits.work,preview,gap,frequency,declines)
    }
-   if(x.classic2&&t)classic2Dose(s,w,x,t,base,visits,blocked,changed)
+   if(x.classic2&&t)classic2Dose(s,w,x,t,base,visits,blocked,trials.has(recoveryGroup(x.n)))
    else adaptiveDose(s,w,x,t,base,visits,preview,blocked)
    if(!x.s)continue
    if(x.classic2&&!t&&x.s>1&&x.range&&+x.rir>0&&!x.light&&!x.modification&&!path.mode){
     const ceiling=parseInt(x.range.split('–')[1])
     const room=(x.repAim??targetAt(x,0))<ceiling
-    x.calibration={kind:'reps',confidence:'Low',allowUp:!!(room&&!blocked&&last?.good&&!x.holdLoad)}
+    x.calibration={kind:'reps',confidence:'Low',allowUp:!!(w<13&&room&&!blocked&&last?.good&&!x.holdLoad)}
    }
-   if(x.classic2?x.calibration?.trial:adaptiveHarder(x,last?.a.snapshot))changed=true
+   if(x.classic2){
+    if(x.progression?.newTrial)trials.add(recoveryGroup(x.n))
+   }else if(adaptiveHarder(x,last?.a.snapshot))changed=true
    if(missing&&!s.readiness?.[prior+'-'+i]&&!deload&&!taper){
     x.missingWeek=prior;x.status='Held · W'+prior+' unlogged'
    }else if(report&&!report.good&&!deload&&!x.weightedRecovery){
@@ -1157,7 +1169,7 @@ function prescribeAdaptiveSlots(s,w,forecast,days,items){
     }
    }
    if(t){
-    if(x.classic2&&boxDay(t)&&!vestAllowed(s,x.loadKg))holdExercise(x,'Check the vest limit or use a lighter benchmark.')
+    if(x.classic2&&boxDay(t)&&!(x.valuesBySet||[x.loadKg]).every(v=>classic2VestAllowed(s,v)))holdExercise(x,'Check the vest limit or use a lighter benchmark.')
     else if(wallLimitConflict(s,t,base)||x.model?.kind==='depth'&&x.model.next>wallCeiling(s))holdExercise(x,'Check the hand height and usable wall deficit.')
     else if(x.n==='Weighted dip'&&!dipAllowed(s,w,x.loadKg))holdExercise(x,'Check dip supports and combined working limit.')
     else if(isWeightedPull(x)&&(x.grip==='Grip unconfirmed'||!pullAllowed(s,w,x.loadKg)))holdExercise(x,'Check grip and station limit in Goal settings.')
@@ -1171,7 +1183,7 @@ function prescribeAdaptiveSlots(s,w,forecast,days,items){
     }
     if(!x.s||x.returning||x.modification==='reduced')delete x.repsBySet
     if(x.returning)delete x.loadKg
-    if(x.classic2&&(!x.s||x.returning||x.reentry||x.light))delete x.calibration
+    if(x.classic2&&(!x.s||x.returning||x.reentry||x.light))classic2ClearStage(x)
     if(x.paused||x.returning||x.reentry){
      // These checks use a single supported effort, never an attempt at
      // the original strength or balance standard.

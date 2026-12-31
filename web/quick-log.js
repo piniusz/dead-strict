@@ -83,11 +83,11 @@ const quickLog=(()=>{
  function card(d,i,letter=''){
   const c=d.cards[i],{x,f,rows}=c,j=open(c),r=rows[j],done=rows.filter(z=>z.done).length
   const stop=stopped(d,c),closed=stop||!r,offset=c.splitDone||0
-  const goalValue=c.timed?x.r:repText(rowGoal(c,j))
+  const goalValue=c.timed?(x.repsBySet?trackerSetTarget(c,j)+' s':x.r):repText(rowGoal(c,j))
   const finish=trackerFinishRir(c,j)
   const reserve=finish?' · Final set · '+esc(finish)+' RIR':x.rir!=null&&x.rir!=='–'?' · '+esc(x.rir)+' RIR':''
   const target=c.b?esc(c.b.adaptiveSkill?c.b.target:'One clean test'):x.skillAttempts?esc(dose(x)):esc(goalValue)+reserve+' · '+esc(x.rest)+' min rest'
-  const note=(c.calibrated&&x.note?'Original plan · ':'')+esc(f.deeper?wallGuide(state,c.next):x.note||'')
+  const note=esc(f.deeper?wallGuide(state,c.next):trackerNote(c,j))
   const headline='<button type="button" class="quickTitle" data-do="jumpSet:'+i+':'+(j<0?rows.length-1:j)+'" aria-label="'+
    esc(x.n)+' · Open exercise details">'+(letter?'<span class="sideLetter">'+letter+'</span>':'')+'<strong>'+esc(x.n)+
    '</strong><span class="setCount">'+(done+offset)+' / '+(rows.length+offset)+'</span><span class="chevron" aria-hidden="true">›</span></button>'

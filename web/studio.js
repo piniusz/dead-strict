@@ -242,17 +242,17 @@ const studio=(()=>{
   }
   saveDraft(form,from)
  }
- function coreMovement(x){return x.key||x.testKey||x.adaptiveRole==='general'}
+ function coreMovement(x){return x.key||x.testKey||x.primer||x.adaptiveRole==='general'}
  function order(array,get,c,isTest=()=>false){
   if(c.adaptive)return array.sort((a,b)=>Number(!!isTest(b))-Number(!!isTest(a)))
-  if(!['push','pull'].includes(c.priority))return array
   const rank=v=>{
    if(isTest(v))return -1
    const x=get(v)
    if(!coreMovement(x))return 3
    return recoveryGroup(x.n)===c.priority?0:1
   }
-  return array.sort((a,b)=>rank(a)-rank(b))
+  if(['push','pull'].includes(c.priority))array.sort((a,b)=>rank(a)-rank(b))
+  return c.classic2?orderWallPrimer(array,get,isTest):array
  }
  function priorityPicker(s){
   if(!s.tests||s.c.adaptive||s.c.push==='none'||s.c.pull==='none')return ''
@@ -399,7 +399,7 @@ const studio=(()=>{
    const ordered=order(d.list.map((x,j)=>({x,j})),r=>r.x,s.c)
    const tags=ordered.filter(({x})=>!x.optionalOff&&!x.replaced).map(({x,j})=>{
     const log=s.logs?.[w+'-'+i+'-'+j],button=log?'button':'div'
-    return '<'+button+(log?' type="button" data-log="'+w+'-'+i+'-'+j+'"':'')+' class="planLine"><span>'+esc(x.n)+(log?' · '+esc(verdict(log,s,w+'-'+i+'-'+j)):'')+'<small>'+esc(x.note||'')+'</small></span><b>'+esc(x.s?dose(x):x.r)+'</b></'+button+'>'
+    return '<'+button+(log?' type="button" data-log="'+w+'-'+i+'-'+j+'"':'')+' class="planLine"><span>'+esc(x.n)+(log?' · '+esc(verdict(log,s,w+'-'+i+'-'+j)):'')+'<small>'+esc([stageLabel(x),x.note].filter(Boolean).join(' · '))+'</small></span><b>'+esc(x.s?dose(x):x.r)+'</b></'+button+'>'
    }).join('')
    const tests=d.benchmarks?.map(b=>{
     if(!here||preview)return benchmarkCard(b,w,true)

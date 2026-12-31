@@ -68,7 +68,11 @@ const workoutUI=(()=>{
    else if(act==='calibrationRir'&&offer?.prompt)setReserve(card,0,key)
    else if(act==='calibrate'&&offer?.field===key&&offer.delta===+v){
     card.calibrated=offer
-    for(const t of offer.targets)card.rows[t.number-1][key]=t[key]
+    for(const t of offer.targets){
+     const row=card.rows[t.number-1]
+     if(key==='value')setTrackerValue(card,row,t.value)
+     else row.reps=t.reps
+    }
    }
   }
   else if(act==='reduceLoad'||act==='undoLoad'){
@@ -285,7 +289,8 @@ const workoutUI=(()=>{
   const label=field==='reps'?delta<0?'1 fewer rep':'1 more rep':
    c.depth?value+(c.unit==='Target cm'?' cm target':' cm deficit'):value?'+'+value+' kg':'bodyweight'
   const short=trackerSetTarget(c,0)-m.first.reps
-  const reason=short>0?repText(short)+' short':esc(m.first.rir)+' RIR (goal '+esc(c.x.rir)+')'
+  const bias=c.x.calibration?.bias>0?' · adjusted to '+calibratedRir(c,0,m.first.rir)+' after retest':''
+  const reason=short>0?repText(short)+' short':esc(m.first.rir)+' RIR'+bias+' (goal '+esc(c.x.rir)+')'
   const note=applied?'Set 1 kept. '+n+' set'+(n===1?'':'s')+' adjusted · '+label+'.':
    'Set 1 · '+reason+'. Rest fully. Adjust '+n+' remaining set'+(n===1?'':'s')+'?'
   const buttons=applied?trackBtn('undoCalibration','Undo change',false,'',!!d.hold):
@@ -326,7 +331,7 @@ const workoutUI=(()=>{
   const segments=rows.map((v,k)=>'<button data-do="jumpSet:'+i+':'+k+'" class="'+(v.done?'logged ':'')+(j===k?'now':'')+'" aria-label="'+esc(x.n)+' · Set '+(rowIndex(c,k)+1)+(v.done?' logged':' unlogged')+'" '+(j===k?'aria-current="step"':'')+'><i></i></button>').join('')
   return '<section class="focusSet" data-card="'+i+'"><div class="movementTitle"><div><div class="eyebrow">'+(b?'Retest':'Set '+badge)+'</div><h1 tabindex="-1">'+esc(x.n)+'</h1></div>'+labCardAction(c)+'</div>'+
    '<div class="setSegments" aria-label="Select set">'+segments+'</div>'+
-   '<b class="focusNote">'+(c.calibrated?'Original plan · ':'')+esc(f.deeper?wallGuide(state,c.next):x.note)+'</b><p class="focusTarget">'+target+' · '+esc(x.rest)+' min rest</p>'+pending+
+   '<b class="focusNote">'+esc(f.deeper?wallGuide(state,c.next):trackerNote(c,j))+'</b><p class="focusTarget">'+target+' · '+esc(x.rest)+' min rest</p>'+pending+
    (x.adjustment||x.checkSetup?'<p class="effortNote">'+esc(x.adjustment?.reason||x.checkSetup)+'</p>':'')+
    guidance(live,i)+'<section class="setPanel" data-row="'+j+'"><div class="setPair"><div><small>'+(c.timed?'Clean seconds':'Reps')+'</small>'+trackStepper(c,row,'reps',c.timed?'seconds':'reps')+'</div><div><small>'+amount+'</small>'+
    (b&&c.depth?'<b>'+esc(f.deeper?Math.abs(c.next):row.value)+' cm</b>':trackStepper(c,row,'value',c.unit))+'</div></div>'+

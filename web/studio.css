@@ -224,6 +224,10 @@ button:focus-visible,summary:focus-visible,[tabindex]:focus-visible,input:focus-
  .weekPreviewDay[open] summary::after{content:"−"}
  .weekPreviewDay summary span{font-size:.9rem;font-weight:400;margin-left:auto;color:var(--muted);flex-shrink:0}
  .planLine b{font-variant-numeric:tabular-nums;flex-shrink:0;max-width:38%}
+ .doseStage{display:inline-block;font-size:.81rem;font-weight:600;background:var(--mint);color:var(--green);border-radius:.4rem;padding:.2rem .45rem}
+ #review .reviewTarget.splitTarget{grid-template-columns:2.7rem minmax(0,1fr)}
+ #review .reviewTarget.splitTarget b{white-space:normal;overflow-wrap:anywhere}
+ #review .reviewTarget.splitTarget>*:nth-child(3){grid-column:2}
  [data-use-week]{margin:.75rem 0}
  #days>.day{background:var(--paper);border-radius:1.18rem;overflow:clip}
  #days .launch{background:var(--brand);color:var(--active);font-size:1.02rem;letter-spacing:-.01em;margin:.95rem auto;width:calc(100% - 2rem);display:flex}

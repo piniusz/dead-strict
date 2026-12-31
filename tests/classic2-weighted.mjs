@@ -87,8 +87,11 @@ for(const pull of ['chin','pullup','none']){
  const held=logweek(s,w,c=>{
   if(c.id!==x.id)return
   firstSet(c,0)
-  const offer=calibrate(s,w,c)
-  assert(offer.delta<0)
+  if(x.valuesBySet){
+   assert.equal(x.progression.top,1)
+   assert.equal(api.calibrationOffer(s,{w,cards:[c]},c),undefined,'Back-offs are already lighter')
+   assert.deepEqual(c.rows.slice(1).map(r=>r.value),[before.loadKg,before.loadKg])
+  }else assert(calibrate(s,w,c).delta<0)
   finish(c)
  })
  const a=held.logs[x.id]
@@ -120,4 +123,49 @@ for(const pull of ['chin','pullup','none']){
  assert.equal(offer.delta,-1)
  assert.equal(c.rows[0].reps,c.rows[1].reps+1)
  console.log('PASS General rep-range calibration without assigning a strength model')
+}
+{
+ let s=fixture({...baseline,push:'dip',p:3})
+ for(let w=1;w<=6;w++){
+  s=logweek(s,w)
+  if(w===4)s=review(s,5,'gain').next
+ }
+ const primary=(state,w)=>lifts(state,w).filter(x=>x.adaptiveRole==='primary')
+ const stage=(state,w)=>primary(state,w).map(x=>x.progression?.state)
+ assert.deepEqual(stage(s,7),['Explore','Explore'],'One push and one pull can qualify independently')
+ const originals=primary(s,7)
+ for(const x of originals)assert.deepEqual(x.valuesBySet,[x.loadKg,x.progression.base,x.progression.base])
+ const attempted=logweek(s,7,c=>{
+  if(c.x.progression?.state==='Explore')c.rows[0].reps--
+ })
+ for(const x of originals){
+  const a=attempted.logs[x.id]
+  assert.equal(api.verdict(a,attempted,x.id),'Hold')
+  const bad=structuredClone(a)
+  bad.sets[1].reps--
+  assert(!api.classic2TrialMiss(bad))
+ }
+ const next=review(logweek(attempted,8),9,'gain').next
+ assert.deepEqual(primary(next,9).map(x=>x.loadKg),[25,30])
+ s=review(logweek(logweek(s,7),8),9,'gain').next
+ assert.deepEqual(stage(s,9),['Establish','Establish'])
+ for(const x of primary(s,9)){
+  const rows=x.valuesBySet
+  assert.deepEqual(rows,[x.loadKg,x.loadKg,x.progression.base])
+  const prior=s.logs['7-'+x.track]
+  assert.equal(api.measuredSetsIssue(prior,true),'')
+  assert.equal(api.measuredSetsIssue(prior,true,'exact'),'')
+  const bad=structuredClone(prior)
+  bad.sets[1].value--
+  assert.match(api.measuredSetsIssue(bad,true),/Set 2|individual set/)
+  assert.equal(api.verdict(bad,s,'7-'+x.track),'Hold')
+ }
+ s=logweek(s,9)
+ assert.deepEqual(stage(s,10),['Consolidate','Consolidate'])
+ for(let w=10;w<=14;w++){
+  if(w>=13)assert(!lifts(s,w).some(x=>x.progression?.newTrial||x.calibration?.allowUp))
+  s=logweek(s,w)
+  if(w===12)s=review(s,13).next
+ }
+ console.log('PASS push and pull trials, protected Explore, exact back-offs, stage continuity, pre-taper freeze')
 }

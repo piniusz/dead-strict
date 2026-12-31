@@ -15,8 +15,9 @@ function equipmentNotice(s,w){
  const items=movements(s,w)
  const active=items.map(t=>({t,a:bench(s,w,t)})).filter(({a})=>a&&!a.skip)
  const notes=[]
- const heavy=active.filter(({t})=>boxDay(t)).map(({t,a})=>boxVest(s.c,t,a)).filter(kg=>!vestAllowed(s,kg))
- if(heavy.length)notes.push('<p>Your saved box test uses +'+Math.max(...heavy)+' kg. The adjustable vest limit is '+(s.c.vestLimit||0)+' kg. Over-limit loads are held. If zero meant a fixed vest in your previous plan, choose Fixed vest. Otherwise enter your actual limit.</p><div class="coachActions"><button data-path="box">Box loads</button></div>')
+ const heavy=active.filter(({t})=>boxDay(t)).map(({t,a})=>boxVest(s.c,t,a)).filter(kg=>!(s.c.classic2?classic2VestAllowed:vestAllowed)(s,kg))
+ if(s.c.classic2&&heavy.length)notes.push('<p>The saved +'+Math.max(...heavy)+' kg box test is unavailable. Check your vest minimum, balanced step and limit before retesting.</p><div class="coachActions"><button data-path="box">Box loads</button></div>')
+ else if(heavy.length)notes.push('<p>Your saved box test uses +'+Math.max(...heavy)+' kg. The adjustable vest limit is '+(s.c.vestLimit||0)+' kg. Over-limit loads are held. If zero meant a fixed vest in your previous plan, choose Fixed vest. Otherwise enter your actual limit.</p><div class="coachActions"><button data-path="box">Box loads</button></div>')
  const pull=active.find(({t})=>isWeightedPull({n:t.name}))
  if(pull){
   const checks=[]
@@ -68,10 +69,10 @@ function goalSettings(){
   '<p>Use your recent sets to adjust open HSPU and weighted pull-up sessions. Repeat a changed setup, make the last set optional after two late fades, or lower a heavy start by one step.</p>'+
   '<p>Log first and last reps in reserve (RIR) and confirm recovery. Effort changes need two comparable workouts at least seven days apart. Your completed workouts stay intact.</p>'+
   (tracking?'<p role="status">Finish your saved workout before changing this setting.</p>':'')+'</section>':'')+
- (wall?'<h3>Wall depth</h3><p>Measure from your hand surface to the head target. After the floor, use a stable elevated hand position. Enter only a height with full lockout clearance and a safe exit. Leave both at 0 to stop at the floor.</p><div class="testfields">'+num('handHeight','Hand surface above floor (cm)',60)+num('wallLimit','Maximum usable deficit (cm)',60)+'</div><p>Example · On 10 cm handles a 9 cm head target gives a 1 cm deficit. Progress at most 1 cm per review. Shoulder level must be verified separately.</p>'+
+ (wall?'<h3>Wall depth</h3><p>Measure from your hand surface to the head target. After the floor, use a stable elevated hand position. Enter only a height with full lockout clearance and a safe exit. Leave both at 0 to stop at the floor.</p><div class="testfields">'+num('handHeight','Hand surface above floor (cm)',60)+num('wallLimit','Maximum usable deficit (cm)',60)+'</div><p>Example · On 10 cm handles a 9 cm head target gives a 1 cm deficit. '+(c.classic2?'Keep the test height fixed while training at the prescribed heights.':'Progress at most 1 cm per review.')+' Shoulder level must be verified separately.</p>'+
  '<h3>Box setup</h3><p>Keep foot position, hand spacing and the bottom target consistent. Editing these notes changes which logged box sessions count for progression. Mark Setup changed when they differ.</p><label>Repeatable setup notes<textarea rows="1" class="expandField" name="boxSetup" maxlength="160" placeholder="Foot height and position, hand spacing, scale reference">'+esc(s.boxSetup||'')+'</textarea></label>':'')+
  (pull?'<h3>Pulling station</h3>'+(confirmGrip?'<p>Identify the setup actually used for your current test. Leave blank if unsure.</p>'+gripField(wt,''):'')+num('stationKg','Verified combined working limit (kg)',600)+'<p>Use a limit confirmed for weighted pulling on this installed setup. This includes bodyweight. Set 0 if unverified. Weighted work stays on hold until confirmed.</p>':'')+
- (wall?'<h3>Vest</h3>'+num('vestLimit','Active vest limit in kg · Enter 0 for bodyweight only',40):'')+
+ (wall?'<h3>Vest</h3>'+num('vestLimit','Active vest limit in kg · Enter 0 for bodyweight only',40)+(c.classic2?classic2VestFields(c):''):'')+
  (c.push==='dip'?'<h3>Dip station</h3><label>Bar type and width<textarea rows="1" class="expandField" maxlength="80" name="dipSetup" placeholder="Parallel bars, 55 cm">'+esc(c.dipSetup||'')+'</textarea></label>'+num('dipLimit','Verified dip limit, bodyweight plus load (kg)',600)+'<p>This limit is independent of the pull-up station. Leave 0 to pause weighted dips.</p>':'')+
  (usesRangeSlots(c)?'<h3>Training priorities</h3><p>'+esc(adaptiveDescription(c))+'</p>'+adaptiveRaiseSetting(c):'<h3>Accessory volume</h3><label>Weekly approach<select name="accessoryVolume">'+[['smart','Adaptive · Start lower, earn extra sets'],['low','Lower · Keep the starting volume'],['full','Full · Use the original allocation']].map(([k,v])=>opt(k,v,c.accessoryVolume||'smart')).join('')+'</select></label><p>'+(c.days>=3?'Days 1 and 3 each start with up to 2 lateral sets, 2 triceps sets and 1 curl set when enabled. ':'')+'Two recovered weeks of each slot and its main work unlock extra volume in Adaptive. Recovery overrides still apply.</p>')+
  '<p role="alert" id="goalError"></p><button class="primary wide">Save settings</button></form>')
@@ -87,7 +88,8 @@ function goalSettings(){
   }
   if('vestLimit' in z&&+z.vestLimit!==c.vestLimit)c.vestCapSet=true
   if('dipSetup' in z)c.dipSetup=z.dipSetup.trim()
-  for(const key of ['handHeight','wallLimit','stationKg','vestLimit','dipLimit'])if(key in z)c[key]=+z[key]
+  if(e.target.elements.vestAdjust)c.vestAdjust=z.vestAdjust=e.target.elements.vestAdjust.checked
+  for(const key of ['handHeight','wallLimit','stationKg','vestLimit','vestStep','vestMin','vestChange','dipLimit'])if(key in z)c[key]=+z[key]
   if(confirmGrip&&z.grip){
    const log=s.tests[current.week],key=log[wt.key]?wt.key:wt.name+' • '+wt.setup
    if(log[key])log[key].grip=z.grip
@@ -103,7 +105,7 @@ function goalSettings(){
   }
   if('boxSetup' in z)s.boxSetup=z.boxSetup.trim()
   if(!persist(s)){$('#goalError').textContent='Could not save. Check device storage before trying again.';return}
-  for(const key of ['priority','raiseSets','handHeight','wallLimit','stationKg','accessoryVolume','dipSetup','dipLimit','vestLimit','vestCapSet'])if(key in z)draft[key]=c[key]
+  for(const key of ['priority','raiseSets','handHeight','wallLimit','stationKg','accessoryVolume','dipSetup','dipLimit','vestLimit','vestCapSet','vestStep','vestMin','vestChange','vestAdjust'])if(key in z)draft[key]=c[key]
   $('#dialog').close();render();toast('Updated open sessions')
  }
 }

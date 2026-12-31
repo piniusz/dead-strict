@@ -3,6 +3,9 @@
 function isolationFinishRir(x){
  return x.adaptive&&x.adaptiveRole==='isolation'&&!x.light&&!x.modified&&!x.modification&&!x.returning&&x.finalRir
 }
+function stageLabel(x){
+ return x.s&&(x.primer?'Technique primer':x.progression?.state)||''
+}
 function prescribedRirText(x){
  const last=isolationFinishRir(x)
  return last?(x.s>1?x.rir+' RIR earlier · ':'')+'Final set '+last+' RIR':x.rir+' RIR'
@@ -47,13 +50,16 @@ function sessionWeek(s,w,forecast=false){
  if(c.days===2&&items.length>2&&positions[0]===0&&!primary&&t.name!=='Weighted dip'&&!weighted)day=0
  if(c.days===2&&pull&&items.length>2)day=0
  if(c.adaptive)day=c.days===3&&pull&&c.push!=='general'&&c.push!=='none'?1:last
+ // The wall and both box tests use separate visits. Keep an existing
+ // appointment or a legacy cycle that already logged the first day.
+ if(c.classic2&&wallMode&&primary&&!t.tracks.some(tr=>s.logs?.[w+'-'+tr]))day=0
  if(record?.day!=null)day=record.day
  // Earlier practice on a shared track does not replace the scheduled test.
  if(t.tracks.some(tr=>parseInt(tr)>=day&&s.logs[w+'-'+tr]))continue
  const d=days[day],ready=s.readiness?.[w+'-'+day]
  const peak=weighted&&s.peaks?.[w-3]?.key===t.key
  if(peak)continue
- const reason=!record&&t.name==='Weighted dip'&&!dipAllowed(s,w,a.kg)?'Review dip supports and combined limit':!record&&returnStatus(s,recoveryGroup(t.name)).mode?'Paused · Review Recovery':weighted&&safeGrip(a.grip)==='Grip unconfirmed'?'Check grip in Goal settings':weighted&&!pullAllowed(s,w,testKg)?'Review station rating':boxDay(t)&&!vestAllowed(s,boxVest(c,t,a))?'Review vest limit':wallLimitConflict(s,t,a)?'Review wall deficit limit':e.pause?'Paused after symptoms':e.pending?'Morning check pending':e.failed&&!formRetestAllowed(s,t,w+1,e)||e.slow?'Recovery or form needs attention':ready&&ready!=='normal'?'Recovery day':''
+ const reason=!record&&t.name==='Weighted dip'&&!dipAllowed(s,w,a.kg)?'Review dip supports and combined limit':!record&&returnStatus(s,recoveryGroup(t.name)).mode?'Paused · Review Recovery':weighted&&safeGrip(a.grip)==='Grip unconfirmed'?'Check grip in Goal settings':weighted&&!pullAllowed(s,w,testKg)?'Review station rating':boxDay(t)&&!(c.classic2?classic2VestAllowed:vestAllowed)(s,boxVest(c,t,a))?(c.classic2?'Review vest minimum, step and limit':'Review vest limit'):wallLimitConflict(s,t,a)?'Review wall deficit limit':e.pause?'Paused after symptoms':e.pending?'Morning check pending':e.failed&&!formRetestAllowed(s,t,w+1,e)||e.slow?'Recovery or form needs attention':ready&&ready!=='normal'?'Recovery day':''
  let setup=t.setup
  if(primary&&t.name==='Wall HSPU partials')setup=wallGuide(s,a.depth??c.block)
  if(t.name==='Box HSPU')setup=boxDescription(s,t,a)
@@ -100,11 +106,27 @@ function testScheduleText(s,w){
  if(w===12)return s.c.adaptive?'Review recovery and repeat the last good dose if needed. No retest.':'Deload only · Review each movement before weeks 13–16.'
  const plans=sessionWeek(s,w).map(d=>{
  const tests=d.benchmarks.filter(b=>!b.reason&&!b.record?.skip)
- return tests.length?d.day+' · '+tests.map(b=>b.t.name+(b.separate?(s.visits?.[b.id]?.date?' (fresh day '+s.visits[b.id].date+')':' (choose a visit or carry)'):'')).join(' + '):''
+ return tests.length?d.day+' · '+tests.map(b=>b.t.name+(s.c.classic2&&boxDay(b.t)?' ('+boxDay(b.t)+')':'')+(b.separate?(s.visits?.[b.id]?.date?' (fresh day '+s.visits[b.id].date+')':' (choose a visit or carry)'):'')).join(' + '):''
  }).filter(Boolean)
  return plans.length?'Retests · '+plans.join('  /  '):'Easy work only. Carry forward any benchmark you cannot repeat safely.'
 }
 
+// Reorder a display copy only. The original slot index stays in each log ID.
+function orderWallPrimer(array,get,isTest=()=>false){
+ const i=array.findIndex(v=>!isTest(v)&&get(v).primer)
+ if(i<0)return array
+ const box=array.find(v=>!isTest(v)&&get(v).n==='Box HSPU')
+ if(box){
+  const [primer]=array.splice(i,1)
+  array.splice(array.indexOf(box),0,primer)
+ }
+ return array
+}
+function displaySlots(d,c){
+ const slots=d.list.map((x,j)=>({x,j}))
+ if(c.classic2)orderWallPrimer(slots,v=>v.x)
+ return slots
+}
 function liftName(n){
  if(accessoryIndex.has(n))return accessoryIndex.get(n).lift
  const dict={
@@ -137,13 +159,17 @@ function liftLine(x,tag,rest){
  const pause=(rest||Math.round(x.rest*60))+'s'
  const timer=time?r.split('-')[0]+'s'+(x.test?'+':'')+'|'+pause:pause
  const reps=x.test?(time?'1':x.weighted?'5-8':'1+'):time?'1':r
- const detail=[n,x.note,isWeightedPull(x)&&x.grip&&!x.note.includes(x.grip)?x.grip:'',x.missingWeek?'Earlier work unlogged. Check Dead Strict before training.':'',x.test?(x.testCue||'One clean test.')+' Stop before a grind or form loss. Enter result in Dead Strict.':x.skillAttempts?dose(x):x.rir!=='–'?prescribedRirText(x):'',time?(x.test?'Stop the count-up at your clean limit.':'Hold '+r+' seconds.'):''].filter(Boolean).join(' · ')
+ const split=x.valuesBySet||x.setNotes
+ const detail=[n,stageLabel(x),x.note,split?dose(x):'',isWeightedPull(x)&&x.grip&&!x.note.includes(x.grip)?x.grip:'',x.missingWeek?'Earlier work unlogged. Check Dead Strict before training.':'',x.test?(x.testCue||'One clean test.')+' Stop before a grind or form loss. Enter result in Dead Strict.':x.skillAttempts?dose(x):x.rir!=='–'?prescribedRirText(x):'',time&&!split?(x.test?'Stop the count-up at your clean limit.':'Hold '+r+' seconds.'):''].filter(Boolean).join(' · ')
  const adjustment=x.adjustment?' · '+dose(x)+' · '+x.adjustment.reason:x.checkSetup?' · '+x.checkSetup:''
  // Liftosaur has no conditional last set. Export the earned minimum and
  // keep the optional set and stop rule in the exercise instructions.
  const count=x.minSets||x.s
- const sets=x.repsBySet&&!time&&!x.test?Array.from({length:count},(_,j)=>'1x'+targetAt(x,j)+load+' '+timer).join(', '):
-  (x.skillAttempts||count)+'x'+reps+load+' '+timer
+ const sets=(split||x.repsBySet&&!time)&&!x.test?Array.from({length:count},(_,j)=>{
+  const kg=x.valuesBySet&&x.model?.kind!=='depth'?' '+x.valuesBySet[j]+'kg':load
+  const n=targetAt(x,j)
+  return '1x'+(time?1:n)+kg+' '+(time?n+'s|'+pause:timer)
+ }).join(', '):(x.skillAttempts||count)+'x'+reps+load+' '+timer
  return '// '+plain(detail+adjustment)+'\n'+title+': '+liftName(n)+equipment+' / '+sets+' / warmup: none'
 }
 function liftScript(s,weeks,forecast=weeks.length>1){
@@ -155,7 +181,7 @@ function liftScript(s,weeks,forecast=weeks.length>1){
  if(d.budget)notes.push(plain(budgetNote(d)))
  function emit(x,tag,rest,to=lines,dayName=''){
  if(/planche|front lever|90°|shrug|heel pulls|scapular|ring push|one-arm|assisted|close-grip|box hspu/i.test(x.n))aliases.add(x.n+' → '+liftName(x.n))
- if(x.id||x.auxId)manifest.push({week:chunks.length+1,w,day:dayName||(to===extra?'Separate test '+(extra.length+1)+' after '+d.day:d.day+' '+plain(d.title)),id:x.id||x.auxId,label:tag+liftLabel(x.n),name:liftName(x.n),n:x.n,test:!!x.test,time:String(x.r).endsWith('s'),note:x.note})
+ if(x.id||x.auxId)manifest.push({week:chunks.length+1,w,day:dayName||(to===extra?'Separate test '+(extra.length+1)+' after '+d.day:d.day+' '+plain(d.title)),id:x.id||x.auxId,label:tag+liftLabel(x.n),name:liftName(x.n),n:x.n,test:!!x.test,time:String(x.r).endsWith('s'),note:x.note,...(x.valuesBySet&&x.model?.kind!=='depth'?{valuesBySet:x.valuesBySet}:{})})
  to.push(liftLine(x,tag,rest))
  total++
  }
@@ -181,6 +207,7 @@ function liftScript(s,weeks,forecast=weeks.length>1){
  if(tests.length)notes.push('Two easy warm-up sets, then 3-5 min rest. Test only when recovered. Allow 8-10 min between tests or split across fresh days.')
  const exercises=d.list.concat(d.practice)
  if(typeof studio!=='undefined')studio.order(exercises,x=>x,s.c)
+ else if(s.c.classic2)orderWallPrimer(exercises,x=>x)
  for(const x of exercises){
  if(x.replaced)continue
  if(!x.s)continue

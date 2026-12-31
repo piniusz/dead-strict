@@ -122,7 +122,7 @@ const phase=w=>Math.floor((w-1)/4)
 const recovery=w=>w%4===0
 const setCount=x=>x.minSets?x.minSets+'–'+x.s:x.s
 function targetAt(x,j){return x.repsBySet?.[j]??(parseInt(x.r)||1)}
-const dose=x=>x.s&&x.skillAttempts?x.skillAttempts+' attempts':x.repsBySet?.length===x.s&&x.s?x.repsBySet.join('/')+' reps':setCount(x)+' × '+x.r
+const dose=x=>x.s&&(x.valuesBySet||x.setNotes)?classic2DoseText(x):x.s&&x.skillAttempts?x.skillAttempts+' attempts':x.repsBySet?.length===x.s&&x.s?x.repsBySet.join('/')+' reps':setCount(x)+' × '+x.r
 function assessmentSignals(a){
  const x=a.snapshot
  // A closer-to-failure finish applies only to the last prescribed isolation
@@ -156,7 +156,7 @@ function targetSets(x,a){
 // A skipped set is not a failed attempt. Keep complete=no for adherence.
 function missedWork(a){
  if(a?.complete!=='no'||a.form!=='yes'||+a.discomfort>0||a.resumed||a.snapshot?.rehab||a.snapshot?.returning)return ''
- if(stepUpOutcome(a))return ''
+ if(stepUpOutcome(a)||a.snapshot?.classic2&&classic2TrialMiss(a))return ''
  const plan=a.snapshot?.originalTarget||a.snapshot
  const sets=+plan?.s,target=parseInt(plan?.r)
  if(!(sets>0&&target>0)||a.stopReason==='Failed')return ''
@@ -186,7 +186,7 @@ function weightedMiss(a){
  if(!misses.length)return
  const i=misses[0],row=a.sets?.[i],loads=a.stepUpLoads??a.setLoads
  const kg=Array.isArray(a.sets)?row?.value:Array.isArray(loads)?loads[i]:a.actualLoad??a.modelValue
- if(misses.length===1&&(!row?.unit||row.unit==='kg')&&(!row||+row.reps===actual[i])&&+kg>plannedLoad(x))return 'heavier'
+ if(misses.length===1&&(!row?.unit||row.unit==='kg')&&(!row||+row.reps===actual[i])&&+kg>(x.valuesBySet?.[i]??plannedLoad(x)))return 'heavier'
  return 'regular'
 }
 // Keep the attempted dose and reported effort intact. Only the original
@@ -215,7 +215,7 @@ function easierSetIssue(a){
  const x=a?.snapshot
  if(!x||!x.s||a.resumed||x.returning||x.adaptive&&x.reentry||x.rehab||a.stopReason==='Pain')return ''
  const depth=x.model?.kind==='depth',ref=setupForRead(x.n,x.reference)
- const target=depth?x.model.next:plannedLoad(x)
+ const initial=depth?x.model.next:plannedLoad(x)
  const count=x.originalTarget?.s??x.s
  const rows=Array.isArray(a.sets)?a.sets.slice(0,count):[]
  const distance=(cm,direction)=>direction==='Deficit'?+cm:-cm
@@ -223,6 +223,8 @@ function easierSetIssue(a){
  let lightSet=''
  for(const r of rows){
   if(!r||r.number>count||!specified(r.reps)||!(+r.reps>=0))continue
+  const assigned=x.valuesBySet?.[(r.number||1)-1]
+  const target=assigned==null?initial:depth&&x.model.partial?-assigned:assigned
   const z=setupForRead(x.n,r.setup)
   if(specified(r.value)){
    if(depth){
@@ -239,6 +241,7 @@ function easierSetIssue(a){
   if(!depth&&a.complete==='no'&&+r.value===+target&&+r.reps<targetAt(x.originalTarget||x,(r.number||1)-1))return ''
  }
  if(rows.length)return lightSet
+ const target=initial
  // Older summaries can still establish a lower load without set objects.
  if(depth)return specified(a.modelValue)&&(x.model.partial?-a.modelValue:+a.modelValue)<target?'Easier wall depth than prescribed':''
  const loads=a.stepUpLoads??a.setLoads??[a.actualLoad??a.modelValue]
@@ -272,7 +275,7 @@ function verdict(a,s,id){
   return z.recovery==='pending'?'Morning check':'Hold'
  }
  if(z.technique==='no')return 'Reduce'
- if(a.snapshot?.classic2&&a.calibration&&classic2Adjusted(a))return z.recovery==='pending'?'Morning check':'Hold'
+ if(a.snapshot?.classic2&&(classic2TrialMiss(a)||a.calibration&&classic2Adjusted(a)))return z.recovery==='pending'?'Morning check':'Hold'
  if(a.snapshot?.adaptiveSkill&&!a.resumed&&!a.snapshot.returning&&!a.snapshot.reentry&&a.stopReason!=='Failed'&&adaptiveSkillSetIssue(a))return z.recovery==='pending'?'Morning check':'Hold'
  if(a.snapshot?.classic2&&a.complete==='yes'&&!a.easy&&!a.stopReason&&!a.snapshot.finalRir){
   const goal=+a.snapshot.rir
@@ -1570,6 +1573,7 @@ function applyActions(s,w,days){
     else if(rules.some(r=>r.kind==='cut')&&x.s>1){
      x.s--
      if(x.repsBySet)x.repsBySet=x.repsBySet.slice(0,x.s)
+     if(x.classic2)for(const k of ['valuesBySet','setNotes','setupsBySet'])if(x[k])x[k]=x[k].slice(0,x.s)
      if(x.classic2)delete x.calibration
      x.modification='review'
     }else continue
@@ -1852,7 +1856,7 @@ function trainingPoints(s,before=170){
  for(const [id,log] of Object.entries(s.logs||{})){
   const a=log.snapshot?.classic2&&log.calibration?classic2Observation(log):log
   const [w,i]=id.split('-').map(Number),m=a.snapshot?.model
-  if(!m||w*10+i>=before)continue
+  if(!m||a.snapshot.primer||w*10+i>=before)continue
   const match=a.snapshot?.testKey||(!a.snapshot?.modification&&s.c&&s.reviews?.[blockStart(w)]?movements(s,w).find(t=>t.tracks.includes(id.slice(id.indexOf('-')+1)))?.key:null)
   const focus=s.reviews?.[blockStart(w)]?.[match]?.focus
   const reason=m.kind==='box'&&a.snapshot.boxSetup!=null&&a.snapshot.boxSetup!==(s.boxSetup||'')?'Box setup changed':(['support','range','bottom'].includes(focus)?'Modified work':observationReason(a,w,s.evidenceVersion===2))||
@@ -2792,7 +2796,7 @@ function workSetup(x,z,mode){
 }
 function sameWorkSetup(a,b,mode){
  const n=a?.snapshot?.n
- const setup=r=>workSetup(r.snapshot,r.sets?.[0]?.setup||{},mode)
+ const setup=r=>workSetup(r.snapshot,r.snapshot?.setupsBySet?r.snapshot.reference:r.sets?.[0]?.setup||{},mode)
  // Compare setup across visits. Each visit's bodyweight and total load
  // are checked against that visit's prescription in measuredSetsIssue.
  return !!n&&n===b?.snapshot?.n&&compatibleSetup(n,setup(a),setup(b),true)
@@ -2866,6 +2870,7 @@ function measuredSetsIssue(a,strict,mode='progress'){
  const depth=x.model?.kind==='depth',unit=depth?x.model.partial?'Target cm':'Deficit cm':'kg'
  if(sets.some(r=>r.unit!==unit))return depth?'Depth units or direction differ from the prescription':'Check the load units'
  if(sets.some(r=>!specified(r.value)||!Number.isFinite(+r.value)||+r.value<0))return depth?'Missing or invalid set depth':'Missing or invalid set load'
+ if(x.classic2&&(x.valuesBySet||x.setupsBySet))return classic2MeasuredRows(a,strict,mode)
  const minimum=mode==='progress'&&!a.aux&&(depth||isWeightedPull(x)||n==='Weighted dip'||n==='Box HSPU')
  if(!minimum&&sets.some(r=>+r.value!==+first.value))return depth?'Depth differs between sets':'Load differs between sets'
  const value=depth?a.modelValue:a.actualLoad
@@ -3062,6 +3067,6 @@ function equipmentIssue(s,n,w,row){
  const bw=specified(row.setup?.bw)?+row.setup.bw:bodyAt(s,w)
  if((isWeightedPull({n})||(s.c.adaptive||s.c.pull==='general')&&adaptiveStationPull(n)&&+row.value>0)&&(!pullAllowed(s,w,row.value)||bw+Number(row.value)>+s.c.stationKg))return 'The combined load exceeds the active pulling station limit.'
  if(n==='Weighted dip'&&!dipAllowed(s,w,row.value,bw))return 'Check the active dip station, setup and combined load.'
- if(n==='Box HSPU'&&!vestAllowed(s,row.value))return 'The measured vest exceeds the active limit.'
+ if(n==='Box HSPU'&&!(s.c.classic2?classic2VestAllowed(s,row.value):vestAllowed(s,row.value)))return s.c.classic2?'Check the measured vest against the wearable minimum, balanced step and limit.':'The measured vest exceeds the active limit.'
  return ''
 }

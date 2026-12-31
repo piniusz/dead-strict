@@ -126,7 +126,7 @@ function details(profile=false){
   (station?num('stationKg','Verified combined station limit (kg) · 0 if unknown',0,600,.25):'')+
   (d.push==='dip'?num('dipLimit','Dip station · Combined limit (kg)',0,600,.25)+'<label>Dip setup<textarea rows="1" class="expandField" id="dipSetup" maxlength="80" placeholder="Bar type and spacing">'+esc(d.dipSetup||'')+'</textarea></label>':'')+
   (wall?num('block','Wall head target (cm)')+num('shallow','Volume box deficit (cm)')+
-   (d.adaptive?'':num('deep','Strength box deficit (cm)')+num('volumeVest','Volume test vest (kg)',0,40,.25)+num('vest','Strength test vest (kg)',0,40,.25)+num('vestLimit','Vest limit (kg)',0,40,.25)+(d.classic2?num('vestStep','Smallest vest step (kg)',.25,40,.25):'')+check('fixedVest','Fixed vest · Only use tested vest loads')):'')+
+   (d.adaptive?'':num('deep','Strength box deficit (cm)')+num('volumeVest','Volume test vest (kg)',0,40,.25)+num('vest','Strength test vest (kg)',0,40,.25)+num('vestLimit','Vest limit (kg)',0,40,.25)+(d.classic2?classic2VestFields(d):'')+check('fixedVest','Fixed vest · Only use tested vest loads')):'')+
   '</div><p>Use secure equipment and a rated station for pull-ups and dips.</p><button class="primary wide">Apply settings</button></form>')
  if(activeStation)$('#stationKg').closest('.group').insertAdjacentHTML('beforeend',
   '<p class="detail">Active station limit · '+(state.c.stationKg?esc(state.c.stationKg)+' kg':'Unverified')+'. A lower limit also applies to open workouts. For a higher active limit, use More → Goal settings.</p>')
@@ -205,7 +205,7 @@ function rowTarget(x){
   if(x.s&&/^(?:[\d.]+ cm (?:head target|deficit)|Floor level|\+[\d.]+ kg(?: vest| added)?|No vest|Bodyweight|Assist ~[\d.]+ kg|No added load|Set weight)$/.test(part))labels.push(part)
   else if(part)detail.push(part)
  }
- if(x.s&&x.loadKg>0&&!labels.length)labels.push('+'+x.loadKg+' kg')
+ if(x.s&&!x.valuesBySet&&x.loadKg>0&&!labels.length)labels.push('+'+x.loadKg+' kg')
  return {labels,detail:detail.join(' · ')}
 }
 function dayHTML(d,i,w,print=false){
@@ -214,17 +214,19 @@ function dayHTML(d,i,w,print=false){
  const rows=ordered.map(({x,j})=>{
   if(x.replaced||x.optionalOff)return ''
   const id=[w,i,j].join('-'),done=!!state.checks[id],entry=state.logs?.[id]
-  const reps=x.s&&!String(x.r).includes('/')?dose(x):x.r,rest=x.rest?x.rest+' min':'–'
+  const reps=x.s&&(x.valuesBySet||x.setNotes||!String(x.r).includes('/'))?dose(x):x.r,rest=x.rest?x.rest+' min':'–'
+  const stage=stageLabel(x)
+  const name=esc(x.n)+(stage?' <span class="doseStage">'+esc(stage)+'</span>':'')
   const setup=x.n==='Box HSPU'&&x.boxSetup?'<span class="detail">'+esc(x.boxSetup)+'</span>':''
   // Keep the longer final-set instruction beside the prescription, clear
   // of the narrow Rest column on phones and in the printed table.
   const effort=x.adaptive&&x.s&&isolationFinishRir(x)?'<span class="detail">'+esc(prescribedRirText(x))+'</span>':''
-  if(print)return '<div class="row"><div><b class="exname">'+esc(x.n)+'</b><span class="detail">'+esc(x.note)+'</span>'+setup+effort+sessionBasis(x,true)+'</div><div class="dose">'+esc(reps)+'</div><div>'+esc(effort?x.rir+'→'+x.finalRir:x.rir)+'</div><div>'+rest+'</div></div>'
+  if(print)return '<div class="row"><div><b class="exname">'+name+'</b><span class="detail">'+esc(x.note)+'</span>'+setup+effort+sessionBasis(x,true)+'</div><div class="dose">'+esc(reps)+'</div><div>'+esc(effort?x.rir+'→'+x.finalRir:x.rir)+'</div><div>'+rest+'</div></div>'
   const locked=j>=d.list.length||previewing(state,w)||x.untested||state.readiness?.[w+'-'+i]==='rest'
   const canLog=!locked&&!!(x.id||x.auxId||entry)
-  const explainable=state.tests&&x.id&&(x.steps||x.classic2)&&x.s
+  const explainable=state.tests&&(x.id||x.primer)&&(x.steps||x.classic2)&&x.s
   const status=entry?verdictLabel(entry,state,id)+' · Edit log':x.paused?'Review pause':state.imported?.[id]?'Review synced sets':
-   x.status?x.status+' · Log '+(x.auxId?'accessory':'exercise'):''
+   x.status?x.status+' · Log '+(x.primer?'primer':x.auxId?'accessory':'exercise'):''
   const label=canLog?(entry?'Edit log for ':x.paused?'Review pause for ':state.imported?.[id]?'Review synced sets for ':'Log '):(done?'Untick ':'Complete ')
   const circle=locked||x.paused&&!canLog?'':'<button class="tick" aria-label="'+label+esc(x.n)+'" '+
    (canLog?'data-log':'aria-pressed="'+done+'" data-tick')+'="'+id+'"><span class="mark">'+(done?ic('check',16):canLog?ic('add',15):'')+'</span></button>'
@@ -235,7 +237,7 @@ function dayHTML(d,i,w,print=false){
    (canLog&&status?'<button class="log" data-log="'+id+'">'+esc(status)+'</button>':'')+
    (canLog&&done&&!entry?'<button class="untick" data-untick="'+id+'">Untick</button>':'')
   return '<div class="row liftRow'+(done?' done':'')+'">'+circle+
-   '<div class="liftBody"><b class="exname">'+esc(x.n)+'</b>'+
+   '<div class="liftBody"><b class="exname">'+name+'</b>'+
    '<div class="prescription"><span class="dose">'+esc(reps)+'</span>'+target.labels.map(v=>'<span class="loadTarget">'+esc(v)+'</span>').join('')+'</div>'+
    effort+(detail?'<span class="detail">'+esc(detail)+'</span>':'')+setup+(x.adjustment||x.checkSetup?'<span class="effortNote">'+esc(x.adjustment?.reason||x.checkSetup)+'</span>':explainable?'':sessionBasis(x,false))+
    (actions?'<div class="liftActions">'+actions+'</div>':'')+'</div>'+
@@ -267,7 +269,7 @@ function render(){
  $('#print').onclick=()=>{$('.printonly').innerHTML=weeks.map(n=>'<section class="printweek"><h3>Week '+n+' · '+label(c)+'</h3><p>'+(previewing(state,n)?'Projected block · Review before training. ':'')+(c.classic2?weekNote(n):recovery(n)?testScheduleText(state,n):'Progress only if recovered. RIR = reps left in reserve.')+'</p>'+sessionWeek(state,n).map((d,i)=>dayHTML(d,i,n,true)).join('')+'</section>').join('');window.print()}
 }
 function progressionHelp(c){
- if(c.classic2)return 'Classic 2.0 learns how changes in load or depth affect your reps. Log your first set and how many clean reps you had left (RIR) to check a new target. For skill work, stop at the first loss of control. Confirm recovery the next morning. Retest specific goals in weeks 4, 8 and 16. Week 12 is lighter only if performance declines.'
+ if(c.classic2)return 'Log each set at the displayed difficulty. Enter how many clean reps you had left on the first set (RIR). Explore tries one harder set. Establish adds more sets there. Consolidate repeats the full dose at that difficulty. Small weight increases can apply to all sets at once. Stop if form slips. Confirm recovery the next morning. Retest specific goals in weeks 4, 8 and 16. Week 12 is lighter only if performance declines.'
  if(c.adaptive)return 'Log your actual sets and confirm recovery on a later day. Repeat a target when the setup changes or control slips. Progress within each range before increasing difficulty. Weeks 4, 8 and 16 are lighter. Review recovery in week 12.'
  if(classicExtras(c)){
   const specific=adaptiveSpecific(c.push)||adaptiveSpecific(c.pull)
@@ -369,7 +371,7 @@ function feedback(id){
  if(pulling&&x.paused&&!old.snapshot)return recoveryDialog()
  const resume=!pulling&&(x.paused||old.resumed)
  const base=old.snapshot?.originalTarget||x.originalTarget
- show(x.n,'<form id="feedback"><p>Week '+w+' · '+day.day+' · '+(resume?'Return with one easy assisted set only if cleared.':dose(x)+' · '+esc(x.note))+'</p>'+
+ show(x.n,'<form id="feedback"><p>Week '+w+' · '+day.day+' · '+(resume?'Return with one easy assisted set only if cleared.':esc(dose(x))+' · '+esc(x.note))+'</p>'+
  (x.adaptive&&x.s&&!resume&&isolationFinishRir(x)?'<p class="detail">'+esc(prescribedRirText(x))+'</p>':'')+
  (resume?'<label class="field"><input type="checkbox" required checked id="ready">Comfortable and cleared to resume</label>':'')+
  (base?'<p>Optional step-up · Review uses '+esc(dose(base))+(base.kg?' at +'+esc(base.kg)+' kg':'')+'. Log the reps you completed.</p>':'')+
@@ -576,10 +578,11 @@ function assessment(from=0,scroll=true){
   if(t.weighted&&(!a.kg||!get('kg').validity.valid)){box.textContent='Enter the tested added weight.';return}
   if(isWeightedPull({n:t.name})&&(!c.stationKg||c.kg+a.kg>c.stationKg)){box.textContent='Verify the combined station limit in Training details.';return}
   if(t.name==='Weighted dip'&&!dipAllowed({c,evidenceVersion:2},1,a.kg,a.bw)){box.textContent='Verify the dip setup and station limit in Training details.';return}
+  if(c.classic2&&boxDay(t)&&!classic2VestAllowed({c,evidenceVersion:2},a.vest)){box.textContent='Choose bodyweight or a wearable load. Check the vest minimum, step and limit in Training details.';return}
   const check=skillBaselineIssue(t,a)
   if(check){box.textContent=check;return}
   const sample={c,week:1,checks:{},logs:{},tests:{1:{[t.key]:a}},evidenceVersion:2}
-  const rows=plan(sample,1,true).flatMap(d=>d.list.filter(x=>x.key===t.key&&x.s).map(x=>d.day+' · '+dose(x)+(x.loadKg!=null?' · +'+x.loadKg+' kg':'')))
+  const rows=plan(sample,1,true).flatMap(d=>d.list.filter(x=>x.key===t.key&&x.s).map(x=>d.day+' · '+dose(x)+(!x.valuesBySet&&x.loadKg!=null?' · +'+x.loadKg+' kg':'')))
   box.textContent=rows.length?'Week 1 · '+rows.join(' / '):'Use a repeatable, comfortable setup.'
  }
  else if(isWeightedPull({n:t.name})){
@@ -622,6 +625,7 @@ function assessment(from=0,scroll=true){
    }
   }
   if(t.name==='Weighted dip'&&!dipAllowed({c,evidenceVersion:2},1,r.kg,r.bw))return saveProblem('Enter the bar setup and a verified dip station limit in Training details.')
+  if(c.classic2&&boxDay(t)&&!classic2VestAllowed({c,evidenceVersion:2},r.vest))return saveProblem(t.name+' · Check the vest minimum, step and limit in Training details.')
   if(boxDay(t)&&!vestAllowed({c,evidenceVersion:2},r.vest)){toast('Set a sufficient vest limit or fixed vest in Training details.');return}
   if(isWeightedPull({n:t.name})&&(!c.stationKg||r.kg+c.kg>c.stationKg||!r.grip)){toast('Verify station capacity in Training details and select the tested grip.');return}
  }
@@ -646,10 +650,10 @@ function waveTable(weeks,w){
  if(!state.logs)return ''
  const blocks=weeks.map(n=>sessionWeek(state,n,true))
  const rows=[]
- blocks[0].forEach((d,i)=>d.list.forEach((x,j)=>{
- if(!x.id&&!(classicExtras(state.c)&&x.adaptiveRole==='general'))return
+ blocks[0].forEach((d,i)=>displaySlots(d,state.c).forEach(({x,j})=>{
+ if(!x.id&&!x.primer&&!(classicExtras(state.c)&&x.adaptiveRole==='general'))return
  const ref=blocks.map(days=>days[i]?.list[j])
- const depth=ref.map(y=>y?.note?.match(/^[0-9.]+ cm (?:head target|deficit)/)?.[0]).find(Boolean)
+ const depth=!(x.classic2&&x.model?.kind==='depth')&&ref.map(y=>y?.note?.match(/^[0-9.]+ cm (?:head target|deficit)/)?.[0]).find(Boolean)
  const cells=ref.map((y,k)=>{
  if(!y||usesRangeSlots(state.c)&&y.n!==x.n)return '<td>—</td>'
  if(y.replaced){
@@ -658,10 +662,10 @@ function waveTable(weeks,w){
  }
  const kg=y.note.match(/(?:^|· )([+][0-9.]+ kg|Bodyweight|Assist ~[0-9.]+ kg)/)?.[1]
  const easy=state.c.classic2?classic2Recovery(state,weeks[k]):recovery(weeks[k])
- const extra=y.model?.applied&&y.model.kind==='depth'?Math.abs(y.model.next)+' cm':kg&&kg!=='Bodyweight'?kg:(kg?'BW':easy?'Easy':'')
- return '<td class="'+(weeks[k]===w?'current':'')+'">'+(y.s?y.repsBySet?esc(dose(y)):esc(setCount(y))+'×'+y.r:y.r)+(extra&&y.s?'<small>'+esc(extra)+'</small>':'')+'</td>'
+ const extra=y.valuesBySet||y.setNotes?'':(y.model?.applied||y.classic2)&&y.model?.kind==='depth'?Math.abs(y.model.next)+' cm':kg&&kg!=='Bodyweight'?kg:(kg?'BW':easy?'Easy':'')
+ return '<td class="'+(weeks[k]===w?'current':'')+'">'+(y.s?y.repsBySet||y.setNotes||y.valuesBySet?esc(dose(y)):esc(setCount(y))+'×'+y.r:y.r)+(extra&&y.s?'<small>'+esc(extra)+'</small>':'')+'</td>'
  })
- rows.push('<tr><th scope="row"><small>'+d.day+'</small>'+esc(x.n)+(depth?'<small>'+esc(depth)+'</small>':'')+'</th>'+cells.join('')+'</tr>')
+ rows.push('<tr><th scope="row"><small>'+d.day+'</small>'+esc(x.n)+(x.primer?'<small>Primer</small>':'')+(depth?'<small>'+esc(depth)+'</small>':'')+'</th>'+cells.join('')+'</tr>')
  }))
  if(!rows.length)return ''
  return '<p class="detail">Forecast · Assumes clean work. Use the day card below for confirmed targets.</p><div class="wave"><table aria-label="Four-week targets"><thead><tr><th scope="col">Sets × reps</th>'+weeks.map(n=>'<th scope="col" class="'+(n===w?'current':'')+'">W'+n+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>'
@@ -775,10 +779,14 @@ function editAccessories(){
  draw(start)
 }
 
+function reserveConfidence(m){
+ if(!m.rirConfidence)return ''
+ return 'RIR confidence · '+m.rirConfidence+'. '+(m.bias>0?'Recent retests suggest you had less reserve than logged. The plan subtracts '+(+Number(m.bias).toFixed(2))+' from your reported RIR.':'Keep the same setup at the next retest to check the estimate.')
+}
 function classic2ModelText(m){
  if(!Number.isFinite(m.rate)||!Number.isFinite(m.predicted)||!m.confidence)return 'Record first-set reps and reserve to check the estimate.'
  const unit=m.kind==='depth'?'cm':'kg'
- return 'Estimated first-set capacity · '+m.predicted+' reps. About '+(+m.rate.toFixed(2))+' '+unit+' per rep · '+m.confidence.toLowerCase()+' confidence. Log your actual reserve.'
+ return 'Estimated first-set capacity · '+m.predicted+' reps. About '+(+m.rate.toFixed(2))+' '+unit+' per rep · '+m.confidence.toLowerCase()+' confidence. '+(reserveConfidence(m)||'Log your actual reserve.')
 }
 function calibrationFields(a,x){
  const m=a.snapshot?.model||x.model

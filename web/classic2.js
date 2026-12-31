@@ -39,6 +39,7 @@ function classic2Plan(s,w,forecast=false){
  const days=classic2Slots(s,w)
  if(!s.tests||!s.logs)return days
  prescribeAdaptiveSlots(s,w,forecast,days,movements(s,w))
+ classic2Primer(s,w,days)
  applyActions(s,w,days)
  for(const [i,d] of days.entries()){
   d.tips=[classic2Recovery(s,w)?'Use easier setups. Retest only when fresh.':w===15?'Taper · Keep familiar exercises and leave extra reserve.':'Log first-set reserve to check the prediction. Keep range and technique consistent.']
@@ -73,18 +74,31 @@ function classic2Decision(s,t,start,fresh,mode){
   if(z&&benchmarkCapacity(fresh)<targetAt(z,0)+1+Math.max(0,z.model.next+fresh.depth)/z.model.rate)
    return {...r,action:'Repeat',reason:'The fresh wall test does not support these reps with reserve. Rebuild with singles.',doseTest:{...fresh},reviewHold:true}
  }
+ if(verified&&r.action==='Advance'){
+  const observed={...s,tests:{...s.tests,[start]:{[t.key]:fresh}}}
+  const signal=classic2Reliability(observed,t,start,fresh)
+  if(signal.conflict)return {...r,action:'Repeat',reason:'The fresh test fell below first-set estimates. Hold new trials and discount reserve by '+signal.bias+' until a matching retest.',doseTest:{...fresh},reviewHold:true}
+ }
  if(r.action==='Advance'&&(!isWeightedPull({n:t.name})||!(fresh?.max>8)))r.reason='Continue from recovered work. Check the first set at each new difficulty.'
  return r
 }
 function classic2Carry(s,tests){
- return adaptiveCycleCarry(s,tests,classic2Slots(s,14))
+ const carry=adaptiveCycleCarry(s,tests,classic2Slots(s,14))
+ carry.reliability={}
+ for(const t of movements(s,16)){
+  const signal=classic2Reliability(s,t,17,tests[t.key])
+  if(signal.checks)carry.reliability[t.key]=signal
+ }
+ return carry
 }
 function classic2CarrySlot(s,carry,x,t,proven,fresh,end){
  const snap=proven.a.snapshot,date=adaptiveCarryDate(s,t,proven,fresh,end)
  if(!date||fresh?.skip||fresh&&fresh.max<prescribedTest(s,16,t)?.max-1)return
  const slot={n:x.n,key:t.key,date,s:snap.s,r:snap.r,reference:snap.reference}
- if(snap.skillAttempts)slot.skillAttempts=snap.skillAttempts
+ for(const k of ['progression','valuesBySet','setupsBySet','setNotes','skillAttempts'])if(snap[k]!=null)slot[k]=structuredClone(snap[k])
  if(snap.repsBySet)slot.repsBySet=snap.repsBySet.slice()
+ if(snap.model)slot.model={...snap.model}
+ if(t.weighted)slot.loadKg=snap.loadKg
  if(boxDay(t))Object.assign(slot,{loadKg:snap.loadKg,boxSetup:snap.boxSetup})
  ;(carry.slots??={})[x.track]=slot
 }
@@ -95,12 +109,16 @@ function classic2Dose(s,w,x,t,base,visits,blocked,changed){
  const history=visits.work.filter(r=>!r.a.easy&&!r.a.snapshot.modification&&!r.a.resumed)
  const prior=state.adaptiveCarry?.slots?.[x.track]
  if(!history.length&&prior?.key===t.key&&prior.n===x.n&&adaptiveCarryCurrent(state,w,prior.date)&&
-    compatibleSetup(x.n,prior.reference,base.setupValues,true)&&(!boxDay(t)||prior.boxSetup===(s.boxSetup||'')&&vestAllowed(s,prior.loadKg))){
+    compatibleSetup(x.n,prior.reference,base.setupValues,true)&&(!boxDay(t)||prior.boxSetup===(s.boxSetup||'')&&classic2VestAllowed(s,prior.loadKg))&&
+    (!t.weighted||prior.reference?.bw===bodyAt(s,w))){
   history.push({a:{snapshot:prior},w:0,good:false})
  }
  const last=history.at(-1),report=visits.feedback.at(-1)
  blocked=!!(blocked||report&&!report.good||s.imported?.[x.id]||s.checks?.[x.id]||
   (s.interventions||[]).some(r=>actionMatches(x,r,w,+x.track.split('-')[0])))
+ const reliability=classic2Reliability(s,t,w)
+ x.rirBias=reliability.bias;x.rirConflict=reliability.conflict;x.rirConfidence=reliability.rirConfidence
+ changed=changed||x.rirConflict||w>=13
  x.rir=2
  if(x.adaptiveRole==='practice'){
   x.s=2;x.r=2;x.rir=3;x.loadKg=0;x.grip=safeGrip(base.grip)
@@ -110,13 +128,13 @@ function classic2Dose(s,w,x,t,base,visits,blocked,changed){
   adaptiveWeighted(state,w,t,base,x,{...visits,work:history},false,blocked,changed)
  }else if(t.name==='Wall HSPU partials')classic2Wall(state,w,x,t,base,history,blocked,changed)
  else if(boxDay(t))classic2Box(state,w,x,t,base,history,blocked,changed)
- else classic2Skill(s,w,x,t,base,history,blocked)
+ else classic2Skill(s,w,x,t,base,history,blocked||x.rirConflict,changed)
  if(!x.calibration&&!x.adaptiveSkill&&!t.seconds&&!x.light&&x.s>1&&+x.rir>0&&x.adaptiveRole!=='practice'){
-  x.calibration={kind:'reps',confidence:'Low',allowUp:!changed&&!blocked&&!!last?.good&&+x.rir>=2}
+  x.calibration={kind:'reps',confidence:'Low',allowUp:!changed&&!blocked&&!x.rirConflict&&w<13&&!!last?.good&&+x.rir>=2,bias:x.rirBias}
  }
 }
 function classic2Light(s,w,x,deload,taper){
- delete x.calibration;delete x.repsBySet
+ classic2ClearStage(x);delete x.repsBySet
  if(x.skillAttempts){
   x.skillAttempts=taper?4:3
   x.note=x.skillAttempts+' easy attempts · Keep entries and exits controlled'
@@ -134,7 +152,9 @@ function classic2Light(s,w,x,deload,taper){
  }else if(x.loadKg!=null){
   const step=+s.c.increment||2.5
   const kg=x.n==='Box HSPU'?0:+Math.max(0,Math.floor(((bodyAt(s,w)+x.loadKg)*.9-bodyAt(s,w))/step)*step).toFixed(2)
-  x.note=x.note.replace('+'+x.loadKg+' kg',kg?'+'+kg+' kg':'Bodyweight')
+  const label=kg?'+'+kg+' kg':'Bodyweight'
+  if(x.n==='Box HSPU')x.note=x.note.split(' · ')[0]+' · Bodyweight · 1 s pause'
+  else x.note=label+' · '+x.note.replace(/^\+[\d.]+ kg · /,'')
   x.loadKg=kg
   if(x.model)x.model.next=kg
  }
@@ -149,14 +169,17 @@ function classic2Adjusted(a){
  if(a.stopReason||a.form!=='yes'||a.slow!=='no'||a.setupChanged||rows?.length!==z.s||!c?.first||!Array.isArray(c.targets)||!c.targets.length)return false
  return rows.every((r,i)=>{
   const change=c.targets.find(t=>t.number===i+1)
+  let ref=classic2SetRef(z,i)
+  if(change&&c.field==='value'&&z.model?.kind==='depth'&&z.model.partial)
+   ref={...ref,direction:change.value?'Raised target':'Floor'}
   return r.number===i+1&&r.reps>=(change?.reps??targetAt(z,i))&&
-   +r.value===+(change?.value??c.first.value)&&compatibleSetup(z.n,z.reference,r.setup)
+   +r.value===+(change?.value??z.valuesBySet?.[i]??c.first.value)&&compatibleSetup(z.n,ref,r.setup)
  })
 }
 function classic2Observation(a){
  if(!classic2Adjusted(a))return a
  const first=a.sets[0]
- return {...a,sets:[first],actual:String(first.reps),modelValue:first.value,snapshot:{...a.snapshot,s:1}}
+ return {...a,sets:[first],actual:String(first.reps),modelValue:first.value,snapshot:{...a.snapshot,s:1,valuesBySet:undefined}}
 }
 function classic2Learn(s,w,x,t,base){
  const spec=modelSpec(s,t,base)
@@ -164,9 +187,11 @@ function classic2Learn(s,w,x,t,base){
  const fit=fitModel(s,spec,w*10+Number(x.track.split('-')[0]))
  const bw=bodyAt(s,w),weighted=t.weighted
  const recent=fit.clean.filter(p=>!p.cycle&&!p.benchmark&&p.track===x.track&&w-p.w<=4&&p.w>=(base.week||1))
+  .map(p=>({...p,capacity:Math.max(parseInt(s.logs[p.id]?.actual)||0,p.capacity-x.rirBias)}))
  const capacity=at=>rollingCapacity(base,spec.base,at,weighted?bw-(base.bw||bw):0,fit.learned,recent,w,weighted,bw)
  const limit=Math.min(policyLimit(s,spec),fit.settings.limit??Infinity)
- return {spec,bw,rate:fit.learned,confidence:fit.confidence,capacity,recent,limit}
+ const min=spec.kind==='box'?+s.c.vestMin||spec.step:spec.step
+ return {spec,bw,rate:fit.learned,confidence:fit.confidence,capacity,recent,limit,min}
 }
 // The hardware step is a rounding constraint. Choose the largest supported
 // change inside the confidence cap, never rounding up into the RIR buffer.
@@ -175,10 +200,11 @@ function classic2Predict(model,origin,target,allowed=()=>true){
  const {spec,confidence,capacity,rate,limit}=model
  const step=spec.step
  if(!(Number.isFinite(step)&&step>=.25&&Number.isFinite(rate)&&rate>0))return origin
- const cap=spec.kind==='depth'?(confidence==='High'?2:1):confidence==='High'?5:confidence==='Medium'?3:Math.min(step,spec.kind==='box'?1:5)
- const available=Math.min(cap,limit-origin,(capacity(origin)-target)*rate)
- for(let n=Math.floor((available+1e-8)/step);n>0;n--){
-  const next=+(origin+n*step).toFixed(2)
+ const cap=spec.kind==='depth'?(confidence==='High'?2:1):confidence==='High'?5:confidence==='Medium'?3:spec.kind==='box'?Math.max(1,origin===0?model.min:step):Math.min(step,5)
+ const available=Math.min(cap,2*rate,limit-origin,(capacity(origin)-target)*rate)
+ const first=spec.kind==='box'&&origin===0?model.min:step
+ for(let n=Math.floor((available-first+1e-8)/step);n>=0;n--){
+  const next=+(origin+first+n*step).toFixed(2)
   if(allowed(next))return next
  }
  return origin
@@ -187,10 +213,19 @@ function classic2Model(x,fit,next,trial,allowUp){
  if(!fit||x.light)return
  const {spec,bw,rate,confidence,capacity,limit}=fit
  const predicted=+capacity(next).toFixed(1)
- x.model={...spec,rate,confidence,bw,next,predicted,applied:true}
+ x.model={...spec,rate,confidence,bw,next,predicted,applied:true,bias:x.rirBias,rirConfidence:x.rirConfidence}
  if(spec.kind==='depth')x.model.partial=next<=0
- x.calibration={kind:spec.kind,rate,step:spec.step,confidence,trial,predicted,allowUp:!!allowUp&&!trial,limit}
- if(trial)x.basis='Two recovered top sessions · Try the new '+(spec.kind==='depth'?'depth':'load')+'. Check reserve after set one.'
+ x.calibration={kind:spec.kind,rate,step:spec.step,confidence,trial,predicted,allowUp:!!allowUp&&!trial&&!x.progression&&!x.rirConflict,bias:x.rirBias,limit}
+ if(x.progression){
+  const p=x.progression
+  if(x.valuesBySet){
+   if(spec.kind==='depth')x.note=x.handHeight?'Hands raised '+x.handHeight+' cm':'Hands on floor'
+   else if(spec.kind==='box')x.note=x.note.split(' · ')[0]+' · 1 s pause'
+   else x.note=x.note.replace(/^\+[\d.]+ kg · /,'')
+  }
+  x.basis=p.state+' · '+p.top+' of '+x.s+' sets at the new '+(spec.kind==='depth'?'depth':'load')+'. Check first-set reserve.'
+ }
+ if(x.rirConflict)x.basis='Retest below estimates · Reserve discounted by '+x.rirBias+'. Hold new trials until confirmed.'
 }
 function classic2Weighted(s,w,t,base,x,history,earned,blocked){
  if(x.light)return
@@ -198,7 +233,6 @@ function classic2Weighted(s,w,t,base,x,history,earned,blocked){
  const origin=x.loadKg,low=volume?6:3
  const permitted=v=>isWeightedPull(x)?pullAllowed(s,w,v):dipAllowed(s,w,v)
  const next=earned?classic2Predict(fit,origin,low+2,permitted):origin
- const trial=next>origin
  const last=history.at(-1)
  if(!x.weightedRecovery&&!x.restoredLoad&&!base.carried&&fit&&
     (!last||last.w<(base.week||1)&&(base.kg===origin||base.max<prescribedTest(s,base.week-1,t)?.max))&&
@@ -218,79 +252,129 @@ function classic2Weighted(s,w,t,base,x,history,earned,blocked){
    return
   }
  }
- if(trial){
-  x.s=3;x.r=low;delete x.repsBySet
-  x.note=x.note.replace('+'+origin+' kg','+'+next+' kg')
-  x.loadKg=next
+ const ramp=!x.weightedRecovery&&!x.restoredLoad&&classic2Ramp(x,fit,history,origin,next,3,blocked||x.rirConflict)
+ if(ramp){
+  adaptiveReps(x,[0,1,2].map(i=>i<ramp.top?low:volume?8:4))
+  x.loadKg=ramp.candidate
+  x.note=x.note.replace('+'+origin+' kg','+'+x.loadKg+' kg')
  }else if(last?.a.snapshot.calibration?.trial&&!last.good&&!x.weightedRecovery){
   x.basis='The trial was not confirmed. Repeat the last proven load.'
  }else if(earned)x.basis='Hold the load until reserve and equipment allow a higher target.'
- classic2Model(x,fit,next,trial,earned&&!blocked)
+ classic2Model(x,fit,x.loadKg,!!ramp?.newTrial,earned&&!blocked)
 }
-// A new difficulty starts as a trial. A failed trial cannot make its own
-// target the baseline for a second visit.
+// An unsuccessful trial returns to a full prescription. Never treat a
+// mixed visit as evidence that *all* sets were done at the harder setting.
 function classic2Previous(history){
  const last=history.at(-1),snap=last?.a.snapshot
- if(snap?.calibration?.trial&&!last.good)return history.at(-2)?.a.snapshot
+ if(last?.w&&!last.good&&(snap.calibration?.trial||classic2Pending(snap))){
+  return history.slice(0,-1).findLast(r=>!classic2Pending(r.a.snapshot)&&(!r.a.snapshot.calibration?.trial||r.good))?.a.snapshot
+ }
  return snap
 }
 function classic2Wall(s,w,x,t,base,history,blocked,changed){
  const ref=base.depth??s.c.block,fit=classic2Learn(s,w,x,t,base)
  const carry=s.adaptiveCarry?.wall
  const prior=classic2Previous(history),last=history.at(-1)
- let depth=prior?.model?.kind==='depth'?-prior.model.next:ref
+ let depth=prior?.model?.kind==='depth'?-(classic2Pending(prior)?prior.progression.base:prior.model.next):ref
  if(!prior&&carry?.reference===ref&&adaptiveCarryCurrent(s,w,carry.date))depth=carry.depth
  const backoff=adaptiveWallBackoff(history,ref)
  if(backoff!=null){depth=backoff;x.wallBackoff=true}
  const baseline=benchmarkCapacity(base)
- if(last?.w<(base.week||1)&&!base.carried&&depth<ref&&baseline+(depth-ref)/fit.rate<2){
+ const fresh=last?.w<(base.week||1)&&!base.carried
+ if(fresh&&depth<ref&&baseline+(depth-ref)/fit.rate<2){
   depth=Math.min(ref,Math.ceil(ref-Math.max(0,baseline-2)*fit.rate))
  }
  if(baseline<2)depth=Math.min(60,Math.max(depth,ref+1))
  const advance=!blocked&&last?.good&&backoff==null
- const earned=advance&&!changed&&adaptivePair(history,z=>z.model?.next===-depth&&z.s===4&&z.r===2&&!z.repsBySet)
+ const earned=advance&&!changed&&adaptivePair(history,z=>!z.valuesBySet&&z.model?.next===-depth&&z.s===4&&z.r>=2)
  const next=earned?classic2Predict(fit,-depth,2):-depth
- const trial=next>-depth
- if(trial)depth=-next
- const measured=fit.recent.filter(p=>p.value===-depth).slice(-2)
- // A double needs either a matching test or two measured first sets with
- // room for three. Never infer that extra rep from a planned RIR.
- const capacity=baseline+(-ref+depth)/fit.rate
- const doubles=capacity>=3||measured.length===2&&measured.every(p=>p.capacity>=3)
- const ladder=[[1,1,1],[1,1,1,1],[1,1,1,1,1],[2,1,1,1],[2,2,1,1],[2,2,2,1],[2,2,2,2]]
- const index=prior?.model?.next===-depth?ladder.findIndex(values=>values.length===prior.s&&values.every((v,i)=>v===targetAt(prior,i))):-1
- const start=capacity>=4?3:0
- const position=trial||backoff!=null?0:index<0?start:index+Number(advance)
- adaptiveReps(x,ladder[Math.min(position,doubles?6:2)])
- x.rir=1;x.rest=4;x.handHeight=depth<0?s.c.handHeight:0
+ const pending=classic2Pending(prior)
+ const unsafe=pending&&fresh&&baseline+(-ref-prior.progression.candidate)/fit.rate<2-1e-8
+ const ramp=!unsafe&&backoff==null&&classic2Ramp(x,fit,history,-depth,next,4,blocked||x.rirConflict)
+ if(ramp){
+  depth=-ramp.candidate
+  adaptiveReps(x,[[1,2,2,1],[1,1,2,2],[1,1,1,2],[1,1,1,1]][ramp.top-1])
+ }else{
+  const ladder=[[1,1,1],[1,1,1,1],[1,1,1,1,1],[2,1,1,1],[2,2,1,1],[2,2,2,1],[2,2,2,2],
+   [3,2,2,2],[3,3,2,2],[3,3,3,2],[3,3,3,3]]
+  const capacity=baseline+(depth-ref)/fit.rate
+  const index=!pending&&prior?.model?.next===-depth?ladder.findIndex(values=>values.length===prior.s&&values.every((v,i)=>v===targetAt(prior,i))):-1
+  const newHeight=depth<ref
+  const confirmed=adaptivePair(history,(z,a)=>!z.valuesBySet&&z.model?.next===-depth&&z.r===1&&
+   (!newHeight||z.s===4)&&parseInt(a.firstRir)-x.rirBias>=2&&(!specified(a.lastRir)||parseInt(a.lastRir)>=2)&&
+   !a.sets.some(r=>specified(r.rir)&&parseInt(r.rir)<2))
+  const doubles=depth===ref&&baseline>=3||!x.rirConflict&&(confirmed||index>=3&&(!fresh||capacity>=3))
+  const start=depth===ref&&baseline>=4?3:0
+  let position=backoff!=null?0:index<0?start:index+Number(advance)
+  if(doubles&&index>=1&&advance)position=Math.max(3,position)
+  const cap=doubles?(capacity>=4?10:6):newHeight?1:2
+  adaptiveReps(x,ladder[Math.min(position,cap)])
+  x.basis=doubles?'Build one clean rep at a time. Keep the benchmark height fixed.':
+   newHeight?'Confirm four singles twice with two reps in reserve before doubles.':'Build to five clean singles. Confirm three-rep capacity before doubles.'
+ }
+ const confirm=depth<ref&&x.s===4&&x.r===1&&!x.valuesBySet&&!x.repsBySet
+ x.rir=confirm&&baseline+(depth-ref)/fit.rate>=3-1e-8?2:1
+ x.rest=4;x.handHeight=depth<0?s.c.handHeight:0
  x.note=wallGuide(s,depth)
- x.basis=doubles?'Build to 4 × 2 twice with one rep in reserve. Keep the benchmark height fixed.':
-  'Build to five clean singles. Confirm three-rep capacity before doubles.'
  if(baseline<2)x.basis='Use an easier height. Stop if a clean single would be maximal.'
- classic2Model(x,fit,-depth,trial,false)
+ classic2Model(x,fit,-depth,!!ramp?.newTrial,false)
+ if(confirm&&!x.rirConflict)x.basis='Consolidate · Confirm four singles twice with at least two reps in reserve before doubles.'
 }
 function classic2Box(s,w,x,t,base,history,blocked,changed){
- const deep=boxDay(t)==='strength',low=deep?3:5,high=deep?5:8
+ const deep=boxDay(t)==='strength',low=deep?3:5,high=deep?5:10
  const fit=classic2Learn(s,w,x,t,base)
  const prior=classic2Previous(history),last=history.at(-1)
- const origin=s.c.fixedVest?fit.spec.base:prior?.loadKg??fit.spec.base
- const advance=!blocked&&last?.good
- const earned=advance&&!changed&&!s.c.fixedVest&&adaptivePair(history,z=>z.loadKg===origin&&z.s===3&&z.r===high&&!z.repsBySet)
- const next=earned?classic2Predict(fit,origin,low+2,v=>vestAllowed(s,v)):origin
- const trial=next>origin
+ const split=classic2Pending(prior)&&prior.progression
+ const incompatible=split&&(!classic2VestAllowed(s,split.candidate)||!classic2VestChange(s,split.candidate,split.base)||s.c.fixedVest)
+ const previous=s.c.fixedVest?fit.spec.base:incompatible?(classic2VestAllowed(s,split.base)?split.base:fit.spec.base):prior?.loadKg??fit.spec.base
  const capacity=benchmarkCapacity(base)
- const initial=Math.max(1,Math.min(low,capacity-2))
- const sets=deep?2:3
- const fresh=prior&&prior.loadKg===next&&last.w<(base.week||1)&&!base.carried
- let total=trial?low*3:prior?adaptiveUnits(prior)+Number(advance):initial*sets
- if(fresh&&fit.capacity(next)<targetAt(prior,0)+2)total=Math.min(total,Math.max(1,Math.floor(fit.capacity(next))-2)*prior.s)
- const count=deep&&!trial&&total<=initial*2?2:3
- total=Math.min(high*count,Math.max(count,total))
- adaptiveReps(x,Array.from({length:count},(_,i)=>Math.floor(total/count)+Number(i<total%count)))
- x.rir=capacity<=2&&next===fit.spec.base?1:2;x.rest=deep?4:3
- x.loadKg=next;x.boxDepth=parseFloat(t.setup);x.boxSetup=s.boxSetup||''
- x.note=boxNote(t,next)+' · 1 s pause'
- x.basis='Build to 3 × '+high+' on two recovered visits. Match foot marks and keep the pause.'
- if(deep&&s.c.days===3&&s.c.push==='wall'&&s.c.p===2)x.basis+=' Optional warm-up before box work · 1–2 easy assisted wall singles if fresh.'
- classic2Model(x,fit,next,trial,earned&&!changed)
+ const weak=previous>fit.spec.base&&last?.w<(base.week||1)&&!base.carried&&
+  capacity+(fit.spec.base-previous)/fit.rate<low+1-1e-8
+ const origin=weak?fit.spec.base:previous
+ const advance=!weak&&!incompatible&&!blocked&&last?.good
+ const earned=deep&&advance&&!changed&&!s.c.fixedVest&&adaptivePair(history,z=>!z.valuesBySet&&z.loadKg===origin&&z.s===3&&
+  Array.from({length:3},(_,j)=>targetAt(z,j)).every(r=>r>=low))
+ let next=earned?classic2Predict(fit,origin,low+2,v=>classic2VestAllowed(s,v)):origin
+ // Don't prescribe stripping individual plates. Wait for a small enough
+ // cost for all sets or a split the athlete can actually perform.
+ while(next>origin&&!classic2Micro(fit,origin,next)&&!classic2VestChange(s,next,origin)){
+  const smaller=+(next-fit.spec.step).toFixed(2)
+  next=smaller>origin&&classic2VestAllowed(s,smaller)?smaller:origin
+ }
+ const ramp=deep&&!weak&&!incompatible&&classic2Ramp(x,fit,history,origin,next,3,blocked||x.rirConflict)
+ const kg=ramp?ramp.candidate:origin
+ const start=Math.max(1,Math.min(low,capacity-2))
+ const headroom=Math.floor(capacity+(fit.spec.base-kg)/fit.rate+1e-8)
+ const reserveRoom=!deep&&!x.rirConflict&&advance&&adaptivePair(history,(z,a)=>
+  z.loadKg===kg&&targetAt(z,0)>=headroom-2&&parseInt(a.firstRir)-x.rirBias>=3)
+ // A recovered ninth rep at the same weight remains earned until a
+ // fresh test changes the available reserve.
+ const keep=!deep&&prior&&!x.rirConflict&&last.w>=(base.week||1)&&prior.loadKg===kg?targetAt(prior,0):1
+ const ceiling=Math.min(high,Math.max(1,keep,headroom-(deep&&kg>0?1:2)+Number(!!reserveRoom)))
+ if(ramp){
+  const hard=Math.max(1,Math.min(high,Math.floor(fit.capacity(kg)-1.5+1e-8)))
+  adaptiveReps(x,[0,1,2].map(i=>i<ramp.top?hard:Math.max(low,targetAt(prior,i))))
+ }else{
+  const decline=!deep&&[...adaptiveDeclines(s,Math.max(1,w-3),w)].some(n=>recoveryGroup(n)==='push')
+  let total=prior&&!weak&&!incompatible?adaptiveUnits(prior):start*(deep?2:3)
+  if(advance&&!decline){
+   if(deep&&prior.s===2&&start===3)total=8
+   else if(!deep||total<9||headroom>=6&&adaptivePair(history,z=>z.loadKg===kg&&z.s===3&&targetAt(z,2)>=3))total++
+  }
+  const count=deep&&total<=start*2?2:3
+  total=Math.min(ceiling*count,Math.max(count,total))
+  adaptiveReps(x,Array.from({length:count},(_,i)=>Math.floor(total/count)+Number(i<total%count)))
+  x.basis=deep?'Build three paused sets. Add wearable load when reserve allows.':
+   'Volume · Add one total rep up to 3 × 10 with two in reserve. Maintain during pressing declines.'
+  if(!deep&&total===ceiling*count)x.basis=ceiling===high?
+   'Maintain 3 × 10 with two in reserve. Prioritize the wall and deeper box.':
+   'Volume · Hold '+count+' × '+ceiling+' to leave two in reserve. Confirm extra capacity on two first sets or at retest.'
+ }
+ x.rir=capacity<=2&&kg===fit.spec.base?1:deep&&headroom<=targetAt(x,0)+1?1:2
+ x.rest=deep?4:3
+ x.loadKg=kg;x.boxDepth=parseFloat(t.setup);x.boxSetup=s.boxSetup||''
+ x.note=boxNote(t,kg)+' · 1 s pause'
+ classic2Model(x,fit,kg,!!ramp?.newTrial,earned&&!changed)
+ if(weak)x.basis='The new test no longer supports the vest load. Rebuild at the tested setup.'
+ if(capacity<=1)holdExercise(x,'Use an easier setup and retest before resuming box work.')
 }
