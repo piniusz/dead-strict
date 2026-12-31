@@ -117,14 +117,14 @@ function classic2Reliability(s,t,w,closing){
    const recent=values.slice(-3).sort((a,b)=>a-b)
    return recent[Math.floor((recent.length-1)/2)]-test.max
   }
-  const error=medianError(allEstimates)
+  // Harder sets can expose an overestimate but cannot dilute an exact one.
+  const exactError=exactEstimates.length>=2?medianError(exactEstimates):-Infinity
+  const error=Math.max(medianError(allEstimates),exactError)
   if(error>=1){
    const bias=Math.min(4,result.conflict?(result.error+error)/2:error/2)
    result={bias,error,checks:result.checks,conflict:true,rirConfidence:'Low'}
   }else if(exactEstimates.length>=2){
    // A harder set can contradict a test but cannot validate reserve at it.
-   const exactError=medianError(exactEstimates)
-   if(exactError>=1)continue
    const checks=result.checks+1
    result={bias:0,error:exactError,checks,conflict:false,rirConfidence:result.conflict||checks===1?'Medium':'High'}
   }
@@ -208,14 +208,13 @@ function classic2Primer(s,w,days){
  const t=movements(s,w).find(z=>z.key===wall.key)
  const visits=adaptiveHistory(s,w+1,wall,t),last=visits.feedback.at(-1)
  if(last&&!last.good||visits.afterLight)return
- // A routine, clean next-morning check keeps the Friday preview. A
- // report or a missed check needs a later recovered wall visit too.
+ // A confirmed clean check can arrive later in the weekend. A flagged
+ // primer also needs a subsequent recovered regular wall visit.
  for(const [id,a] of Object.entries(s.logs)){
   const week=parseInt(id)
   if(!a.snapshot?.primer||week>=w)continue
   if(a.joints!=='ok'||s.evidenceVersion===2&&!recoveryConfirmed(a))return
-  const nextMorning=trainingDayNumber({workoutDate:a.morning?.date})===trainingDayNumber(a)+1
-  if(nextMorning&&a.stopReason!=='Pain'&&!(+a.discomfort>0)&&a.form!=='no')continue
+  if(a.stopReason!=='Pain'&&!(+a.discomfort>0)&&a.form!=='no')continue
   if(!last?.good||last.w<=week||!(last.a.workoutDate>a.workoutDate))return
  }
  const ref=prescribedTest(s,w,t)

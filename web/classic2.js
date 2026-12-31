@@ -441,7 +441,10 @@ function classic2Box(s,w,x,t,base,history,blocked,changed){
  const ceiling=Math.min(high,Math.max(1,keep,headroom-2+Number(!!reserveRoom)))
  if(ramp){
   const hard=Math.max(1,Math.min(deep?high:8,headroom-2))
-  adaptiveReps(x,[0,1,2].map(i=>i<ramp.top?hard:Math.max(low,targetAt(prior,i))))
+  // A fresh test can raise the top set before the old back-offs catch up.
+  const backCap=Math.min(high,Math.max(low,Math.floor(fit.capacity(ramp.base)-2+1e-8)))
+  const back=i=>Math.min(backCap,Math.max(low,hard,targetAt(prior,i)))
+  adaptiveReps(x,[0,1,2].map(i=>i<ramp.top?hard:back(i)))
  }else{
   // A vest switch cancels the split. Keep the recovered work at the
   // fallback load, subject to the same fresh-test ceiling as other visits.

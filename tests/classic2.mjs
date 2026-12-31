@@ -51,6 +51,14 @@ for(let cycle=0;cycle<3;cycle++){
  const results=[]
  for(let w=1;w<=16;w++){
   const all=rows(s,w),specific=all.filter(x=>x.key),[wall,volume,deep]=specific
+  for(const x of [volume,deep])for(const [j,kg] of (x.valuesBySet||[]).entries()){
+   if(kg<x.valuesBySet[0])assert(api.targetAt(x,j)>=api.targetAt(x,0),
+    'Cycle '+(cycle+1)+' W'+w+' · '+api.dose(x))
+  }
+  if(cycle===1&&[5,6].includes(w)){
+   assert.deepEqual(deep.valuesBySet,w===5?[6,3,3]:[6,6,3])
+   assert.deepEqual(reps(deep),[4,4,4])
+  }
   if(cycle===2&&w===3)thirdCycle=clone(s)
   assert.deepEqual(mains(clone(s),w).map(shape),specific.map(shape))
   assert.equal(specific.filter(x=>x.calibration?.trial).length<=1,true)
@@ -73,7 +81,7 @@ for(let cycle=0;cycle<3;cycle++){
    assert.deepEqual(api.sessionWeek(s,w).map(d=>d.benchmarks.map(b=>b.t.key)),specific.map(x=>[x.key]))
   }
   if(!cycle&&!wall.light){
-   if(w>1&&w!==5&&w!==9)assert(!preview,'A saved Friday needs a later clean Monday')
+   assert(preview,'Confirmed clean Friday keeps the primer preview')
    assert(!volume.loadKg&&volume.r<=10)
    if(w===9){
     weekNine=clone(s)
@@ -432,13 +440,15 @@ console.log('PASS learned multi-step vest and depth changes, caps, failed trials
  const id=primer(state,1).auxId
  state.logs[id].morning.date='2026-08-15'
  assert(primer(state,2),'A clean next-day check keeps the normal preview')
+ state.logs[id].morning.date='2026-08-16'
+ assert(primer(state,2),'A clean Sunday check keeps the Friday preview')
  for(const patch of [{joints:''},{discomfort:2,location:'Elbow'},{form:'no'}]){
   const reported=clone(state)
   Object.assign(reported.logs[id],patch)
   assert(!reported.logs[id].stopReason)
   assert.equal(primer(reported,1).auxId,id)
   assert(!primer(reported,2))
-  if('joints' in patch)assert(!primer(api.morningResult(reported,dates(1,2)),2))
+  if('joints' in patch)assert(primer(api.morningResult(reported,dates(1,2)),2))
   const pending=logday(reported,2,0,null,{check:false})
   assert(!primer(pending,2))
   let clean=clone(api.morningResult(pending,dates(2,0)))

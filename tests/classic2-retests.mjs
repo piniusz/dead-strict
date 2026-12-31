@@ -154,7 +154,7 @@ console.log('PASS missing, submaximal, flagged, changed and stale evidence exclu
   const deep=lifts(changed,7)[2]
   assert.equal(deep.loadKg,0)
   assert(!deep.valuesBySet)
-  assert.equal(api.dose(deep),'3 × 3','Restore the last full BW work, excluding the mixed 4/3/3 trial')
+  assert.equal(api.dose(deep),'3 × 3','Restore the last full BW work, excluding the mixed-load trial')
  }
  state=logweek(logweek(state,7),8)
  const weak=review(state,9,(a,t)=>{if(api.boxDay(t)==='strength')a.max=2}).next
@@ -182,4 +182,27 @@ console.log('PASS missing, submaximal, flagged, changed and stale evidence exclu
  assert(deep.rirConflict&&deep.rirBias>0)
  assert.equal(deep.loadKg,1,'Retest at bodyweight checks optimistic ratings even after adding a vest')
  console.log('PASS harder sets supply a conservative lower bound without extrapolating from easier work')
+}
+{
+ // Two exact 8-rep estimates, then two heavier 7-rep estimates. The
+ // pooled median of the latest three hides the exact-load overestimate.
+ let state=fixture({...cfg,push:'none',pull:'chin',q:3,focus:[]},{'Weighted chin-up':7})
+ const [t]=api.movements(state)
+ for(const w of [1,2])state=logweek(state,w,c=>{
+  if(!c.x.key||c.x.adaptiveRole==='practice')return
+  for(const r of c.rows)r.value=w===1?30:31
+  c.f.first=String((w===1?8:7)-c.rows[0].reps)
+ })
+ const rows=api.historyFor(state,t,1,4).filter(({a})=>a.snapshot.adaptiveRole!=='practice')
+ assert.deepEqual(rows.map(({a,n})=>{
+  assert.equal(api.evidenceIssue(state,t,a,n),'')
+  return [a.sets[0].value,+a.sets[0].reps+parseInt(a.firstRir)]
+ }),[[30,8],[30,8],[31,7],[31,7]])
+ state.tests[5]={[t.key]:{...state.tests[1][t.key],date:'2026-09-04'}}
+ const signal=api.classic2Reliability(state,t,5)
+ assert.equal(signal.conflict,true)
+ assert.equal(signal.error,1)
+ assert.equal(signal.bias,.5)
+ assert.equal(signal.checks,0)
+ console.log('PASS harder sets cannot mask an exact-load RIR overestimate')
 }

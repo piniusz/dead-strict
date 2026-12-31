@@ -216,7 +216,7 @@ async function vestDuringTrial(){
   const t=run(s)
   let restored
   try{
-   assert.equal(api.dose(deep(t)),'2 × 4 at +2.5 kg + 1 × 3 at BW')
+   assert.equal(api.dose(deep(t)),'2 × 4 at +2.5 kg + 1 × 4 at BW')
    t.click('#dock [data-view=plan]')
    t.click('#boxLoads')
    t.click('#boxForm [name='+field+']')
